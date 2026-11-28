@@ -17,6 +17,26 @@ import {
   RecentCandidateItem,
 } from "../types/dashboard";
 import { getSubscriptionPlan, SUBSCRIPTION_PLANS } from "@/config/subscriptions";
+import { companyTenantService } from "./company-tenant.service";
+
+async function resolveDashboardCompanyScopeId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string | undefined,
+  targetCompanyId?: string
+): Promise<string | undefined> {
+  if (targetCompanyId) return targetCompanyId;
+  if (!userId) return undefined;
+
+  try {
+    const scope = await companyTenantService.resolveActiveCompanyScope(
+      userId,
+      supabase
+    );
+    return scope.companyId;
+  } catch {
+    return userId;
+  }
+}
 
 export async function getCompanyDashboardData(targetCompanyId?: string): Promise<CompanyDashboardData> {
   const supabase = await createClient();
@@ -24,20 +44,11 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
     data: { user },
   } = await supabase.auth.getUser();
 
-  let effectiveCompanyId = targetCompanyId;
-  if (!effectiveCompanyId) {
-    try {
-      const { cookies } = await import("next/headers");
-      const cookieStore = await cookies();
-      effectiveCompanyId = cookieStore.get("kanpro_active_company")?.value;
-    } catch {
-      // outside cookie context
-    }
-  }
-
-  if (!effectiveCompanyId && user?.id) {
-    effectiveCompanyId = user.id;
-  }
+  const effectiveCompanyId = await resolveDashboardCompanyScopeId(
+    supabase,
+    user?.id,
+    targetCompanyId
+  );
 
   let companyName = "Mi Empresa";
   let isCompanyEarlyAccess = true;
@@ -744,16 +755,11 @@ export async function getCompanyProfileData(targetCompanyId?: string) {
 
   if (!user) return null;
 
-  let effectiveCompanyId = targetCompanyId;
-  if (!effectiveCompanyId) {
-    try {
-      const { cookies } = await import("next/headers");
-      const cookieStore = await cookies();
-      effectiveCompanyId = cookieStore.get("kanpro_active_company")?.value;
-    } catch {
-      // outside cookie context
-    }
-  }
+  const effectiveCompanyId = await resolveDashboardCompanyScopeId(
+    supabase,
+    user.id,
+    targetCompanyId
+  );
 
   const companyScopeId = effectiveCompanyId || user.id;
 

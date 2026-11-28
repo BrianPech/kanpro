@@ -79,7 +79,8 @@ export function CompanyTopbarUser({
           const { data: companyProfile } = await supabase
             .from("company_profiles")
             .select("company_name, logo_url, verification_status")
-            .eq("id", authUser.id)
+            .or(`id.eq.${authUser.id},owner_id.eq.${authUser.id}`)
+            .limit(1)
             .maybeSingle();
 
           if (companyProfile) {

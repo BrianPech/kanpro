@@ -1,4 +1,14 @@
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
+import { getCompanyDashboardData } from "@/modules/company/services/company-dashboard";
+import { companyTenantService } from "@/modules/company/services/company-tenant.service";
+
+const mockDashboardSupabase = vi.hoisted(() => ({
+  client: null as unknown,
+}));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(async () => mockDashboardSupabase.client),
+}));
 
 describe("Fase 4: Empresa - Dashboard y Cálculo de Métricas KPIs en Tiempo Real", () => {
   interface MockEmployee {
@@ -162,5 +172,73 @@ describe("Fase 4: Empresa - Dashboard y Cálculo de Métricas KPIs en Tiempo Rea
     const after = calculateWorkforceKPIs(employees, invitations);
     expect(after.activeWorkers).toBe(0);
     expect(after.terminatedWorkers).toBe(1);
+  });
+
+  test("getCompanyDashboardData resuelve la empresa activa multi-tenant cuando no se envía targetCompanyId ni cookie", async () => {
+    const ownerUserId = "4186f16e-c0c5-42ce-96f1-87110b995968";
+    const multiTenantCompanyId = "e9cd9525-f4c2-4df2-86ec-39fd4f718d3e";
+    const queriedCompanyIds: Record<string, string[]> = {};
+
+    const makeTableChain = (table: string, rows: unknown[], singleRow: unknown = null) => {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        eq: (col: string, val: string) => {
+          if (col === "id" || col === "company_id") {
+            queriedCompanyIds[table] = [...(queriedCompanyIds[table] || []), val];
+          }
+          return chain;
+        },
+        in: () => chain,
+        gte: () => chain,
+        lte: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        maybeSingle: async () => ({ data: singleRow, error: null }),
+        then: (resolve: (val: { data: unknown[]; error: null }) => void) =>
+          resolve({ data: rows, error: null }),
+      };
+      return chain;
+    };
+
+    mockDashboardSupabase.client = {
+      auth: {
+        getUser: async () => ({ data: { user: { id: ownerUserId } }, error: null }),
+      },
+      from: (table: string) => {
+        if (table === "company_profiles") {
+          return makeTableChain(table, [], {
+            company_name: "Hotel Coral Preview Auth",
+            subscription_plan: "basic",
+          });
+        }
+        if (table === "company_employees") {
+          return makeTableChain(table, [
+            { id: "emp-1", full_name: "Carlos Méndez QA", status: "active", base_salary_monthly: 17000 },
+          ]);
+        }
+        if (table === "vacancies") {
+          return makeTableChain(table, [
+            { id: "vac-1", title: "Recepcionista Bilingüe QA", is_active: true, status: "active" },
+          ]);
+        }
+        return makeTableChain(table, []);
+      },
+    };
+
+    const resolveSpy = vi
+      .spyOn(companyTenantService, "resolveActiveCompanyScope")
+      .mockResolvedValue({ companyId: multiTenantCompanyId, role: "owner" });
+
+    const data = await getCompanyDashboardData();
+
+    expect(resolveSpy).toHaveBeenCalledWith(ownerUserId, mockDashboardSupabase.client);
+    expect(queriedCompanyIds.company_profiles).toContain(multiTenantCompanyId);
+    expect(queriedCompanyIds.company_employees).toContain(multiTenantCompanyId);
+    expect(queriedCompanyIds.vacancies).toContain(multiTenantCompanyId);
+    expect(data.companyName).toBe("Hotel Coral Preview Auth");
+    expect(data.kpis.activeEmployees).toBe(1);
+    expect(data.kpis.openVacanciesCount).toBe(1);
+
+    resolveSpy.mockRestore();
   });
 });
