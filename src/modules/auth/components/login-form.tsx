@@ -24,6 +24,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { createClient } from "@/lib/supabase/client";
+import { translateSupabaseAuthError } from "../services/auth-service";
 import { useLoginForm } from "../hooks/use-login-form";
 
 export function LoginForm() {
@@ -65,17 +66,21 @@ export function LoginForm() {
       });
       if (error) {
         throw new Error(
-          error.message || "No se pudo enviar el enlace de recuperación."
+          translateSupabaseAuthError(
+            error,
+            "No se pudo enviar el enlace de recuperación."
+          )
         );
       }
       setRecoveryEmail(trimmed);
       setRecoveryStep("sent");
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "No se pudo enviar el enlace de recuperación.";
-      setRecoveryError(msg);
+      setRecoveryError(
+        translateSupabaseAuthError(
+          err,
+          "No se pudo enviar el enlace de recuperación."
+        )
+      );
     } finally {
       setIsSendingRecovery(false);
     }

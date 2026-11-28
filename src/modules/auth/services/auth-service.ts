@@ -10,6 +10,109 @@ import {
 } from "../schemas/register.schema";
 import type { UserRole, AuthSuccessResponse } from "../types/auth.types";
 
+function extractAuthErrorDetails(error: unknown): {
+  code: string;
+  message: string;
+} {
+  if (typeof error === "string") {
+    return { code: "", message: error };
+  }
+  if (typeof error === "object" && error !== null) {
+    const rawCode =
+      "code" in error && typeof (error as { code: unknown }).code === "string"
+        ? (error as { code: string }).code
+        : "";
+    const rawMessage =
+      "message" in error &&
+      typeof (error as { message: unknown }).message === "string"
+        ? (error as { message: string }).message
+        : "";
+    return { code: rawCode.toLowerCase(), message: rawMessage };
+  }
+  return { code: "", message: "" };
+}
+
+export function translateSupabaseAuthError(
+  error: unknown,
+  fallback = "Ocurrió un error de autenticación. Inténtalo de nuevo."
+): string {
+  const { code, message } = extractAuthErrorDetails(error);
+  const normalized = message.trim().toLowerCase();
+
+  if (
+    code === "invalid_credentials" ||
+    normalized.includes("invalid login credentials") ||
+    normalized.includes("invalid grant")
+  ) {
+    return "Correo electrónico o contraseña incorrectos.";
+  }
+
+  if (code === "user_banned" || normalized.includes("user is banned")) {
+    return "Esta cuenta ha sido desactivada o suspendida.";
+  }
+
+  if (
+    code === "email_not_confirmed" ||
+    normalized.includes("email not confirmed")
+  ) {
+    return "Debes confirmar tu correo electrónico antes de iniciar sesión.";
+  }
+
+  if (
+    code === "user_already_exists" ||
+    code === "email_exists" ||
+    normalized.includes("user already registered") ||
+    normalized.includes("already been registered")
+  ) {
+    return "Ya existe una cuenta registrada con este correo electrónico. Por favor inicia sesión.";
+  }
+
+  if (
+    code === "over_email_send_rate_limit" ||
+    code === "over_request_rate_limit" ||
+    normalized.includes("rate limit") ||
+    normalized.includes("for security purposes, you can only request this")
+  ) {
+    return "Has realizado demasiadas solicitudes. Espera unos segundos e inténtalo de nuevo.";
+  }
+
+  if (
+    code === "otp_expired" ||
+    normalized.includes("token has expired") ||
+    normalized.includes("token is invalid")
+  ) {
+    return "El código o enlace ha expirado o no es válido. Solicita uno nuevo.";
+  }
+
+  if (
+    code === "same_password" ||
+    normalized.includes("new password should be different")
+  ) {
+    return "La nueva contraseña debe ser diferente a la actual.";
+  }
+
+  if (
+    code === "weak_password" ||
+    normalized.includes("password should be at least")
+  ) {
+    return "La contraseña no cumple con los requisitos mínimos de seguridad.";
+  }
+
+  if (code === "user_not_found" || normalized.includes("user not found")) {
+    return "No encontramos una cuenta asociada a esos datos.";
+  }
+
+  if (normalized.includes("failed to fetch")) {
+    return "Error de conexión. Verifica tu internet e inténtalo de nuevo.";
+  }
+
+  return message.trim() || fallback;
+}
+
+function toLocalizedAuthError(error: unknown): Error {
+  return new Error(translateSupabaseAuthError(error));
+}
+
 export const authService = {
   async signIn(data: LoginFormValues): Promise<AuthSuccessResponse> {
     // 1. Validar estrictamente datos de entrada con Zod
@@ -22,7 +125,7 @@ export const authService = {
         password: validatedData.password,
       });
 
-    if (authError) throw authError;
+    if (authError) throw toLocalizedAuthError(authError);
 
     if (authData.user) {
       // 1. Authoritative check from profiles table
@@ -73,7 +176,7 @@ export const authService = {
       },
     });
 
-    if (authError) throw authError;
+    if (authError) throw toLocalizedAuthError(authError);
 
     // Check if user already exists (Supabase returns empty identities when email is already registered)
     if (authData.user && Array.isArray(authData.user.identities) && authData.user.identities.length === 0) {
@@ -132,7 +235,7 @@ export const authService = {
       },
     });
 
-    if (authError) throw authError;
+    if (authError) throw toLocalizedAuthError(authError);
 
     // Check if user already exists (Supabase returns empty identities when email is already registered)
     if (authData.user && Array.isArray(authData.user.identities) && authData.user.identities.length === 0) {
@@ -186,7 +289,7 @@ export const authService = {
       },
     });
 
-    if (authError) throw authError;
+    if (authError) throw toLocalizedAuthError(authError);
 
     if (
       authData.user &&
@@ -237,7 +340,7 @@ export const authService = {
       },
     });
 
-    if (error) throw error;
+    if (error) throw toLocalizedAuthError(error);
   },
 
   async verifyEmailOtp(
@@ -261,7 +364,7 @@ export const authService = {
       type: "signup",
     });
 
-    if (error) throw error;
+    if (error) throw toLocalizedAuthError(error);
 
     if (data.user) {
       const { data: profile } = await supabase
@@ -299,14 +402,14 @@ export const authService = {
       redirectTo: `${origin}/auth/callback?next=/reset-password`,
     });
 
-    if (error) throw error;
+    if (error) throw toLocalizedAuthError(error);
   },
 
   async updatePassword(password: string): Promise<void> {
     const supabase = createClient();
     const { error } = await supabase.auth.updateUser({ password });
 
-    if (error) throw error;
+    if (error) throw toLocalizedAuthError(error);
   },
 
   async signInWithPhoneOtp(
@@ -326,7 +429,7 @@ export const authService = {
       },
     });
 
-    if (error) throw error;
+    if (error) throw toLocalizedAuthError(error);
   },
 
   async verifyPhoneOtp(
@@ -345,7 +448,7 @@ export const authService = {
       type: "sms",
     });
 
-    if (error) throw error;
+    if (error) throw toLocalizedAuthError(error);
 
     if (data.user) {
       // 1. Authoritative check from profiles table
@@ -391,6 +494,6 @@ export const authService = {
       },
     });
 
-    if (error) throw error;
+    if (error) throw toLocalizedAuthError(error);
   },
 };

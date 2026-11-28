@@ -5,6 +5,7 @@ import {
   companyOnboardingIdentitySchema,
   companyOnboardingOperationsSchema,
 } from "@/modules/auth/schemas/register.schema";
+import { translateSupabaseAuthError } from "@/modules/auth/services/auth-service";
 import { NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 
@@ -275,6 +276,47 @@ describe("Fase 1: Empresa - Registro, Autenticación y Guardias de Acceso", () =
 
       expect(res.status).toBe(307);
       expect(res.headers.get("location")).toBe("http://localhost:3000/dashboard/company");
+    });
+  });
+
+  describe("4. Traducción de errores de Supabase Auth al español (Toasts)", () => {
+    test("Traduce 'Invalid login credentials' a mensaje claro en español", () => {
+      expect(
+        translateSupabaseAuthError({
+          code: "invalid_credentials",
+          message: "Invalid login credentials",
+        })
+      ).toBe("Correo electrónico o contraseña incorrectos.");
+
+      expect(
+        translateSupabaseAuthError(new Error("Invalid login credentials"))
+      ).toBe("Correo electrónico o contraseña incorrectos.");
+    });
+
+    test("Traduce errores de cuenta suspendida, correo no confirmado y rate-limit al español", () => {
+      expect(translateSupabaseAuthError(new Error("User is banned"))).toBe(
+        "Esta cuenta ha sido desactivada o suspendida."
+      );
+      expect(translateSupabaseAuthError(new Error("Email not confirmed"))).toBe(
+        "Debes confirmar tu correo electrónico antes de iniciar sesión."
+      );
+      expect(
+        translateSupabaseAuthError({
+          code: "over_email_send_rate_limit",
+          message: "email rate limit exceeded",
+        })
+      ).toBe(
+        "Has realizado demasiadas solicitudes. Espera unos segundos e inténtalo de nuevo."
+      );
+    });
+
+    test("Conserva mensajes personalizados o ya localizados y aplica fallback en errores vacíos", () => {
+      expect(
+        translateSupabaseAuthError(new Error("Database error saving user"))
+      ).toBe("Database error saving user");
+      expect(translateSupabaseAuthError(null, "Error por defecto")).toBe(
+        "Error por defecto"
+      );
     });
   });
 });

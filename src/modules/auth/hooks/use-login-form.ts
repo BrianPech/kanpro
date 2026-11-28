@@ -4,7 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { loginSchema, type LoginFormValues } from "../schemas/login.schema";
-import { authService } from "../services/auth-service";
+import {
+  authService,
+  translateSupabaseAuthError,
+} from "../services/auth-service";
 
 export function useLoginForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -56,17 +59,10 @@ export function useLoginForm() {
       router.refresh();
     } catch (error: unknown) {
       console.error("Error en inicio de sesión:", error);
-      let errorMessage = "Credenciales inválidas.";
-      if (error instanceof Error) {
-        errorMessage = error.message;
-      } else if (
-        typeof error === "object" &&
-        error !== null &&
-        "message" in error &&
-        typeof (error as { message: unknown }).message === "string"
-      ) {
-        errorMessage = (error as { message: string }).message;
-      }
+      const errorMessage = translateSupabaseAuthError(
+        error,
+        "Correo electrónico o contraseña incorrectos."
+      );
       toast.error("Error al iniciar sesión", {
         description: errorMessage,
       });
