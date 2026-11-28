@@ -630,6 +630,57 @@ export class CompanyPayrollService {
       throw new Error("ID de empresa requerido.");
     }
 
+    if (typeof this.supabase.rpc === "function") {
+      const rpcItems = input.employees.map((emp) => ({
+        employee_id: emp.employeeId,
+        employee_name: emp.employeeName,
+        job_title: emp.jobTitle,
+        department: emp.department,
+        base_salary_period: emp.baseSalaryPeriod,
+        days_worked: emp.daysWorked,
+        overtime_hours: emp.overtimeHours,
+        overtime_pay: emp.overtimePay,
+        punctuality_bonus: emp.punctualityBonus,
+        attendance_bonus: emp.attendanceBonus,
+        performance_bonus: emp.performanceBonus,
+        unjustified_absences: emp.unjustifiedAbsences,
+        absence_deductions: emp.absenceDeductions,
+        late_arrivals: emp.lateArrivals,
+        delay_deductions: emp.delayDeductions,
+        imss_deduction: emp.imssDeduction,
+        isr_estimated: emp.isrEstimated,
+        total_perceptions: emp.totalPerceptions,
+        total_deductions: emp.totalDeductions,
+        net_pay: emp.netPayEstimated,
+        bank_name: emp.bankAccount?.bankName ?? null,
+        clabe: emp.bankAccount?.clabe ?? null,
+      }));
+
+      const { data: rpcPayrollId, error: rpcError } = await this.supabase.rpc(
+        "disperse_company_payroll_atomic",
+        {
+          p_company_id: companyId,
+          p_period_name: input.periodName,
+          p_period_type: input.periodType || "quincenal",
+          p_start_date: input.startDate,
+          p_end_date: input.endDate,
+          p_payout_date: input.payoutDate,
+          p_total_gross: input.totalGross,
+          p_total_overtime: input.totalOvertime,
+          p_total_bonuses: input.totalBonuses,
+          p_total_deductions: input.totalDeductions,
+          p_total_net: input.totalNet,
+          p_items: rpcItems,
+        }
+      );
+
+      if (rpcError || !rpcPayrollId) {
+        throw new Error(rpcError?.message || "Error al dispersar la nómina de forma atómica.");
+      }
+
+      return { payrollId: rpcPayrollId };
+    }
+
     let payrollId: string;
     const { data: existingPayroll } = await this.supabase
       .from("company_payrolls")

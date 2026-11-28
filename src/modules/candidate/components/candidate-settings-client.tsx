@@ -55,7 +55,7 @@ type SettingsView =
   | "twoFactorEnroll"
   | "twoFactorVerify";
 
-type SettingsOverlay = "email" | "sessions" | null;
+type SettingsOverlay = "email" | "sessions" | "privacy" | null;
 type ConfirmDialogType = "revokeSessions" | "signOut" | "disableTwoFactor" | null;
 
 interface TotpEnrollmentState {
@@ -1185,12 +1185,7 @@ export function CandidateSettingsClient({
           {/* 6. Privacidad y cuenta */}
           <button
             type="button"
-            onClick={() => {
-              setStatusBanner(null);
-              setDeleteError(null);
-              setDeleteConfirmation("");
-              setView("deleteAccount");
-            }}
+            onClick={() => setActiveOverlay("privacy")}
             className="group flex min-h-[76px] w-full cursor-pointer items-center gap-4 py-4 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <HugeiconsIcon
@@ -1299,6 +1294,7 @@ export function CandidateSettingsClient({
                   ? "Confirma tu correo"
                   : "Cambiar correo")}
               {activeOverlay === "sessions" && "Sesiones activas"}
+              {activeOverlay === "privacy" && "Privacidad y cuenta"}
             </SheetTitle>
 
             <SheetClose
@@ -1410,6 +1406,77 @@ export function CandidateSettingsClient({
                 type="button"
                 onClick={() => setActiveOverlay(null)}
                 className="mt-4 inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-3 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <HugeiconsIcon
+                  icon={CheckmarkCircle02Icon}
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span>Listo</span>
+              </button>
+            </div>
+          )}
+
+          {activeOverlay === "privacy" && (
+            <div className="mt-4 flex flex-col gap-5">
+              <p className="text-[16px] leading-[22px] text-muted-foreground">
+                Gestiona tu información desde Mi perfil.
+              </p>
+
+              <Link
+                href="/dashboard/candidate/profile"
+                onClick={() => setActiveOverlay(null)}
+                className="group flex min-h-[64px] w-full items-center gap-4 border-b border-border py-3 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <HugeiconsIcon
+                  icon={UserCircleIcon}
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="shrink-0 text-muted-foreground"
+                />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <p className="text-[14px] font-semibold leading-[19px] text-foreground">
+                    Mi información
+                  </p>
+                  <p className="text-[12px] font-medium leading-[17px] text-muted-foreground">
+                    Datos, currículum y documentos
+                  </p>
+                </div>
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="shrink-0 text-muted-foreground group-hover:text-foreground"
+                />
+              </Link>
+
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveOverlay(null);
+                    setStatusBanner(null);
+                    setDeleteError(null);
+                    setDeleteConfirmation("");
+                    setView("deleteAccount");
+                  }}
+                  className="inline-flex min-h-[48px] w-fit min-w-[144px] cursor-pointer items-center justify-center rounded-[8px] border border-destructive bg-background px-5 text-[14px] font-normal text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Eliminar cuenta
+                </button>
+                <p className="text-[14px] leading-[19px] text-muted-foreground">
+                  Eliminar la cuenta abre una revisión y confirmación
+                  independientes.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveOverlay(null)}
+                className="mt-2 inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-3 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <HugeiconsIcon
                   icon={CheckmarkCircle02Icon}

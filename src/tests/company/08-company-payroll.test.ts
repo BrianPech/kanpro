@@ -23,6 +23,11 @@ import {
   type PayrollRow,
   type PayrollItemRow,
 } from "@/modules/company/services/company-payroll";
+import {
+  SupabaseFiscalParametersRepository,
+  type FiscalParameterRow,
+  type IsrBracketValue,
+} from "@/modules/company/repositories/fiscal-parameters.repository";
 import type { PayrollEmployeeItem } from "@/modules/company/types/payroll";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
@@ -729,6 +734,210 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
       const result = await service.getCompanyPayrollData("comp-zero");
       expect(result.summary.employees[0]?.baseSalaryPeriod).toBe(0);
       expect(result.summary.employees[0]?.netPayEstimated).toBe(0);
+    });
+  });
+
+  describe("4. FiscalParametersRepository y Casos Dorados Fiscales 2026 (Fase 3 - Paso 3)", () => {
+    const SEEDED_FISCAL_ROWS: FiscalParameterRow[] = [
+      {
+        id: "fp-uma-2025",
+        parameter: "uma_diaria",
+        value: { diaria: 113.14, mensual: 3439.46, anual: 41273.52 },
+        vigencia_desde: "2025-02-01",
+        vigencia_hasta: "2026-01-31",
+        fuente: "INEGI (DOF 10-ene-2025)",
+        version: "2025.1",
+        created_at: "2026-11-26T00:00:00Z",
+        updated_at: "2026-11-26T00:00:00Z",
+      },
+      {
+        id: "fp-uma-2026",
+        parameter: "uma_diaria",
+        value: { diaria: 117.31, mensual: 3566.22, anual: 42794.64 },
+        vigencia_desde: "2026-02-01",
+        vigencia_hasta: "2027-01-31",
+        fuente: "INEGI (DOF 09-ene-2026)",
+        version: "2026.1",
+        created_at: "2026-11-26T00:00:00Z",
+        updated_at: "2026-11-26T00:00:00Z",
+      },
+      {
+        id: "fp-smg-2026",
+        parameter: "salario_minimo_general",
+        value: { general: 315.04, frontera_norte: 440.87 },
+        vigencia_desde: "2026-01-01",
+        vigencia_hasta: "2026-12-31",
+        fuente: "CONASAMI (DOF 09-dic-2025)",
+        version: "2026.1",
+        created_at: "2026-11-26T00:00:00Z",
+        updated_at: "2026-11-26T00:00:00Z",
+      },
+      {
+        id: "fp-sub-2026-01",
+        parameter: "subsidio_empleo_mensual",
+        value: { monto_mensual: 536.21, porcentaje_uma_mensual: 0.1559, tope_ingresos_mensual: 11492.66 },
+        vigencia_desde: "2026-01-01",
+        vigencia_hasta: "2026-01-31",
+        fuente: "SAT / Decreto Subsidio al Empleo (Transitorio Ene 2026)",
+        version: "2026.1",
+        created_at: "2026-11-26T00:00:00Z",
+        updated_at: "2026-11-26T00:00:00Z",
+      },
+      {
+        id: "fp-sub-2026-02",
+        parameter: "subsidio_empleo_mensual",
+        value: { monto_mensual: 535.65, porcentaje_uma_mensual: 0.1502, tope_ingresos_mensual: 11492.66 },
+        vigencia_desde: "2026-02-01",
+        vigencia_hasta: "2026-12-31",
+        fuente: "SAT / Decreto Subsidio al Empleo (Feb-Dic 2026)",
+        version: "2026.2",
+        created_at: "2026-11-26T00:00:00Z",
+        updated_at: "2026-11-26T00:00:00Z",
+      },
+      {
+        id: "fp-isr-2026",
+        parameter: "isr_brackets_quincenal",
+        value: [
+          { lowerLimit: 0.01, upperLimit: 416.7, fixedFee: 0, ratePercentage: 0.0192 },
+          { lowerLimit: 416.71, upperLimit: 3537.15, fixedFee: 7.95, ratePercentage: 0.064 },
+          { lowerLimit: 3537.16, upperLimit: 6216.15, fixedFee: 207.75, ratePercentage: 0.1088 },
+          { lowerLimit: 6216.16, upperLimit: 7225.95, fixedFee: 499.2, ratePercentage: 0.16 },
+          { lowerLimit: 7225.96, upperLimit: 8651.4, fixedFee: 660.75, ratePercentage: 0.1792 },
+          { lowerLimit: 8651.41, upperLimit: 17448.75, fixedFee: 916.2, ratePercentage: 0.2136 },
+          { lowerLimit: 17448.76, upperLimit: 27501.6, fixedFee: 2795.25, ratePercentage: 0.2352 },
+          { lowerLimit: 27501.61, upperLimit: 52505.25, fixedFee: 5159.7, ratePercentage: 0.3 },
+          { lowerLimit: 52505.26, upperLimit: 70006.95, fixedFee: 12660.75, ratePercentage: 0.32 },
+          { lowerLimit: 70006.96, upperLimit: 210020.7, fixedFee: 18261.3, ratePercentage: 0.34 },
+          { lowerLimit: 210020.71, upperLimit: null, fixedFee: 65866.05, ratePercentage: 0.35 },
+        ],
+        vigencia_desde: "2026-01-01",
+        vigencia_hasta: "2026-12-31",
+        fuente: "SAT Anexo 8 RMF 2026 (Art. 96 LISR)",
+        version: "2026.1",
+        created_at: "2026-11-26T00:00:00Z",
+        updated_at: "2026-11-26T00:00:00Z",
+      },
+    ];
+
+    function createMockSupabaseForFiscal(rows: FiscalParameterRow[] = SEEDED_FISCAL_ROWS) {
+      return {
+        from: vi.fn((table: string) => {
+          if (table !== "fiscal_parameters") return {};
+
+          let filtered = [...rows];
+          const query = {
+            select: vi.fn(() => query),
+            eq: vi.fn((col: string, val: string) => {
+              filtered = filtered.filter((r) => (r as Record<string, unknown>)[col] === val);
+              return query;
+            }),
+            lte: vi.fn((col: string, val: string) => {
+              filtered = filtered.filter((r) => String((r as Record<string, unknown>)[col]) <= val);
+              return query;
+            }),
+            or: vi.fn((expr: string) => {
+              const match = expr.match(/vigencia_hasta\.gte\.(\d{4}-\d{2}-\d{2})/);
+              if (match) {
+                const date = match[1];
+                filtered = filtered.filter((r) => r.vigencia_hasta === null || r.vigencia_hasta >= date);
+              }
+              return query;
+            }),
+            order: vi.fn((col: string, opts?: { ascending?: boolean }) => {
+              const dir = opts?.ascending === false ? -1 : 1;
+              filtered.sort((a, b) =>
+                String((a as Record<string, unknown>)[col]).localeCompare(
+                  String((b as Record<string, unknown>)[col])
+                ) * dir
+              );
+              return query;
+            }),
+            limit: vi.fn((n: number) => {
+              filtered = filtered.slice(0, n);
+              return query;
+            }),
+            maybeSingle: vi.fn(async () => ({ data: filtered[0] ?? null, error: null })),
+            then: (resolve: (value: { data: FiscalParameterRow[]; error: null }) => void) =>
+              resolve({ data: filtered, error: null }),
+          };
+          return query;
+        }),
+      } as unknown as SupabaseClient<Database>;
+    }
+
+    test("getParameter resuelve la vigencia exacta por periodDate (ene 2026 vs feb 2026)", async () => {
+      const repo = new SupabaseFiscalParametersRepository(createMockSupabaseForFiscal());
+
+      const umaEnero = await repo.getParameter("uma_diaria", "2026-01-15");
+      expect(umaEnero?.value.diaria).toBe(113.14);
+      expect(umaEnero?.version).toBe("2025.1");
+
+      const umaFebrero = await repo.getParameter("uma_diaria", "2026-02-15");
+      expect(umaFebrero?.value.diaria).toBe(117.31);
+      expect(umaFebrero?.value.mensual).toBe(3566.22);
+      expect(umaFebrero?.version).toBe("2026.1");
+
+      const subsidioEnero = await repo.getParameter("subsidio_empleo_mensual", "2026-01-20");
+      expect(subsidioEnero?.value.monto_mensual).toBe(536.21);
+
+      const subsidioFebrero = await repo.getParameter("subsidio_empleo_mensual", "2026-02-15");
+      expect(subsidioFebrero?.value.monto_mensual).toBe(535.65);
+
+      await expect(repo.getParameter("uma_diaria", "15/02/2026")).rejects.toThrow("Fecha de periodo inválida");
+    });
+
+    test("listForPeriod devuelve el paquete completo vigente y valida JSONB malformado", async () => {
+      const repo = new SupabaseFiscalParametersRepository(createMockSupabaseForFiscal());
+      const bundle = await repo.listForPeriod("2026-03-15");
+
+      expect(bundle.uma_diaria?.value.diaria).toBe(117.31);
+      expect(bundle.salario_minimo_general?.value.general).toBe(315.04);
+      expect(bundle.subsidio_empleo_mensual?.value.monto_mensual).toBe(535.65);
+      expect(bundle.isr_brackets_quincenal?.value).toHaveLength(11);
+
+      const corruptRepo = new SupabaseFiscalParametersRepository(
+        createMockSupabaseForFiscal([
+          { ...SEEDED_FISCAL_ROWS[1], value: { diaria: -10 } },
+        ])
+      );
+      await expect(corruptRepo.getParameter("uma_diaria", "2026-03-15")).rejects.toThrow(
+        'Valor inválido para parámetro fiscal "uma_diaria"'
+      );
+    });
+
+    test("Casos dorados 2026: tope IMSS 25 UMA (117.31), ISR Anexo 8 RMF 2026 y subsidio al empleo", async () => {
+      const repo = new SupabaseFiscalParametersRepository(createMockSupabaseForFiscal());
+      const bundle = await repo.listForPeriod("2026-03-15");
+
+      // 1. IMSS tope 25 UMA 2026 ($117.31 * 25 = $2,932.75 diario)
+      const uma2026 = bundle.uma_diaria!.value.diaria;
+      const monthlyHighSalary = 100000;
+      const sbcCapped2026 = Math.min((monthlyHighSalary / 30) * 1.0493, uma2026 * 25);
+      const imssGolden2026 = Math.round(sbcCapped2026 * 15 * 0.02725);
+      expect(imssGolden2026).toBe(1199);
+      // Evidencia del cambio esperado antes de migrar payroll-calculator.ts (hoy usa UMA 113.14 -> 1156)
+      expect(calculateIMSSWorkerShare(monthlyHighSalary)).toBe(1156);
+
+      // 2. ISR Quincenal Anexo 8 RMF 2026
+      const computeIsrWithTable = (base: number, brackets: IsrBracketValue[]) => {
+        const bracket = [...brackets].reverse().find((b) => base >= b.lowerLimit) ?? brackets[0];
+        return Math.max(0, Math.round(bracket.fixedFee + (base - bracket.lowerLimit) * bracket.ratePercentage));
+      };
+      const isrTable2026 = bundle.isr_brackets_quincenal!.value;
+      expect(computeIsrWithTable(5000, isrTable2026)).toBe(367);
+      expect(computeIsrWithTable(10000, isrTable2026)).toBe(1204);
+      // Evidencia de la tarifa anterior en payroll-calculator.ts (2025 -> 388 y 1313)
+      expect(calculateMexicanISR(5000)).toBe(388);
+      expect(calculateMexicanISR(10000)).toBe(1313);
+
+      // 3. Subsidio al empleo Feb-Dic 2026 ($535.65/mes, tope $11,492.66/mes)
+      const sub = bundle.subsidio_empleo_mensual!.value;
+      const calcSubsidioQuincenal = (monthlyBase: number) =>
+        monthlyBase <= sub.tope_ingresos_mensual
+          ? Number(((sub.monto_mensual / 30.4) * 15).toFixed(2))
+          : 0;
+      expect(calcSubsidioQuincenal(9582.47)).toBe(264.3);
+      expect(calcSubsidioQuincenal(12000)).toBe(0);
     });
   });
 });

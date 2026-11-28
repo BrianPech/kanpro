@@ -63,16 +63,60 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
-                },"applications": {
+                },"application_stage_events": {
                   Row: {
-                    "applied_at": string,"candidate_id": string,"hired_at": string | null,"id": string,"interview_details": Json | null,"interview_status": string | null,"notes": string | null,"rating": number | null,"scheduled_interview_at": string | null,"status": string,"updated_at": string,"vacancy_id": string
+                    "actor_id": string | null,"application_id": string,"company_id": string | null,"created_at": string,"id": string,"next_status": string,"previous_status": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "applied_at"?: string,"candidate_id": string,"hired_at"?: string | null,"id"?: string,"interview_details"?: Json | null,"interview_status"?: string | null,"notes"?: string | null,"rating"?: number | null,"scheduled_interview_at"?: string | null,"status"?: string,"updated_at"?: string,"vacancy_id": string
+                    "actor_id"?: string | null,"application_id": string,"company_id"?: string | null,"created_at"?: string,"id"?: string,"next_status": string,"previous_status"?: string | null
                   }
                   Update: {
-                    "applied_at"?: string,"candidate_id"?: string,"hired_at"?: string | null,"id"?: string,"interview_details"?: Json | null,"interview_status"?: string | null,"notes"?: string | null,"rating"?: number | null,"scheduled_interview_at"?: string | null,"status"?: string,"updated_at"?: string,"vacancy_id"?: string
+                    "actor_id"?: string | null,"application_id"?: string,"company_id"?: string | null,"created_at"?: string,"id"?: string,"next_status"?: string,"previous_status"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "application_stage_events_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "candidate_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "application_stage_events_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "application_stage_events_application_id_fkey"
+      columns: ["application_id"]
+isOneToOne: false
+      referencedRelation: "applications"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "application_stage_events_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "application_stage_events_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"applications": {
+                  Row: {
+                    "applied_at": string,"candidate_id": string,"company_id": string | null,"hired_at": string | null,"id": string,"interview_details": Json | null,"interview_status": string | null,"notes": string | null,"rating": number | null,"scheduled_interview_at": string | null,"status": string,"updated_at": string,"vacancy_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applied_at"?: string,"candidate_id": string,"company_id"?: string | null,"hired_at"?: string | null,"id"?: string,"interview_details"?: Json | null,"interview_status"?: string | null,"notes"?: string | null,"rating"?: number | null,"scheduled_interview_at"?: string | null,"status"?: string,"updated_at"?: string,"vacancy_id": string
+                  }
+                  Update: {
+                    "applied_at"?: string,"candidate_id"?: string,"company_id"?: string | null,"hired_at"?: string | null,"id"?: string,"interview_details"?: Json | null,"interview_status"?: string | null,"notes"?: string | null,"rating"?: number | null,"scheduled_interview_at"?: string | null,"status"?: string,"updated_at"?: string,"vacancy_id"?: string
                   }
                   Relationships: [
                     {
@@ -80,6 +124,18 @@ isOneToOne: true
       columns: ["candidate_id"]
 isOneToOne: false
       referencedRelation: "candidate_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "applications_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "applications_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "applications_vacancy_id_fkey"
@@ -265,18 +321,24 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "company_employees"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "fk_attendance_employee_tenant"
+      columns: ["employee_id","company_id"]
+isOneToOne: false
+      referencedRelation: "company_employees"
+      referencedColumns: ["id","company_id"]
     }
                   ]
                 },"company_branches": {
                   Row: {
-                    "address": string,"company_id": string,"created_at": string,"id": string,"is_headquarters": boolean,"lat": number | null,"lng": number | null,"name": string,"phone": string | null,"updated_at": string
+                    "address": string,"company_id": string,"created_at": string,"id": string,"is_headquarters": boolean,"lat": number | null,"lng": number | null,"name": string,"phone": string | null,"radius_meters": number,"source_hash": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address": string,"company_id": string,"created_at"?: string,"id"?: string,"is_headquarters"?: boolean,"lat"?: number | null,"lng"?: number | null,"name": string,"phone"?: string | null,"updated_at"?: string
+                    "address": string,"company_id": string,"created_at"?: string,"id"?: string,"is_headquarters"?: boolean,"lat"?: number | null,"lng"?: number | null,"name": string,"phone"?: string | null,"radius_meters"?: number,"source_hash"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "address"?: string,"company_id"?: string,"created_at"?: string,"id"?: string,"is_headquarters"?: boolean,"lat"?: number | null,"lng"?: number | null,"name"?: string,"phone"?: string | null,"updated_at"?: string
+                    "address"?: string,"company_id"?: string,"created_at"?: string,"id"?: string,"is_headquarters"?: boolean,"lat"?: number | null,"lng"?: number | null,"name"?: string,"phone"?: string | null,"radius_meters"?: number,"source_hash"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -295,14 +357,14 @@ isOneToOne: false
                   ]
                 },"company_contracts": {
                   Row: {
-                    "application_id": string | null,"candidate_id": string | null,"company_id": string,"company_signature_url": string | null,"company_signed": boolean,"contract_type": string,"created_at": string,"department": string,"employee_id": string | null,"employee_name": string | null,"employee_signature_url": string | null,"employee_signed": boolean,"end_date": string | null,"folio": string,"id": string,"job_title": string,"notes": string | null,"payment_frequency": string,"salary": number,"start_date": string,"status": string,"template_type": string,"updated_at": string
+                    "application_id": string | null,"candidate_id": string | null,"company_id": string,"company_signature_url": string | null,"company_signed": boolean,"company_signed_at": string | null,"contract_type": string,"created_at": string,"department": string,"document_sha256": string | null,"employee_id": string | null,"employee_name": string | null,"employee_signature_url": string | null,"employee_signed": boolean,"employee_signed_at": string | null,"end_date": string | null,"folio": string,"id": string,"job_title": string,"notes": string | null,"payment_frequency": string,"salary": number,"start_date": string,"status": string,"template_type": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "application_id"?: string | null,"candidate_id"?: string | null,"company_id": string,"company_signature_url"?: string | null,"company_signed"?: boolean,"contract_type": string,"created_at"?: string,"department": string,"employee_id"?: string | null,"employee_name"?: string | null,"employee_signature_url"?: string | null,"employee_signed"?: boolean,"end_date"?: string | null,"folio": string,"id"?: string,"job_title": string,"notes"?: string | null,"payment_frequency"?: string,"salary": number,"start_date": string,"status"?: string,"template_type"?: string,"updated_at"?: string
+                    "application_id"?: string | null,"candidate_id"?: string | null,"company_id": string,"company_signature_url"?: string | null,"company_signed"?: boolean,"company_signed_at"?: string | null,"contract_type": string,"created_at"?: string,"department": string,"document_sha256"?: string | null,"employee_id"?: string | null,"employee_name"?: string | null,"employee_signature_url"?: string | null,"employee_signed"?: boolean,"employee_signed_at"?: string | null,"end_date"?: string | null,"folio": string,"id"?: string,"job_title": string,"notes"?: string | null,"payment_frequency"?: string,"salary": number,"start_date": string,"status"?: string,"template_type"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "application_id"?: string | null,"candidate_id"?: string | null,"company_id"?: string,"company_signature_url"?: string | null,"company_signed"?: boolean,"contract_type"?: string,"created_at"?: string,"department"?: string,"employee_id"?: string | null,"employee_name"?: string | null,"employee_signature_url"?: string | null,"employee_signed"?: boolean,"end_date"?: string | null,"folio"?: string,"id"?: string,"job_title"?: string,"notes"?: string | null,"payment_frequency"?: string,"salary"?: number,"start_date"?: string,"status"?: string,"template_type"?: string,"updated_at"?: string
+                    "application_id"?: string | null,"candidate_id"?: string | null,"company_id"?: string,"company_signature_url"?: string | null,"company_signed"?: boolean,"company_signed_at"?: string | null,"contract_type"?: string,"created_at"?: string,"department"?: string,"document_sha256"?: string | null,"employee_id"?: string | null,"employee_name"?: string | null,"employee_signature_url"?: string | null,"employee_signed"?: boolean,"employee_signed_at"?: string | null,"end_date"?: string | null,"folio"?: string,"id"?: string,"job_title"?: string,"notes"?: string | null,"payment_frequency"?: string,"salary"?: number,"start_date"?: string,"status"?: string,"template_type"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -365,14 +427,14 @@ isOneToOne: false
                   ]
                 },"company_employees": {
                   Row: {
-                    "avatar_url": string | null,"bank_name": string | null,"base_salary_monthly": number | null,"clabe_account": string | null,"company_id": string,"created_at": string,"curp": string | null,"department": string | null,"email": string | null,"emergency_contact": Json | null,"employee_code": string | null,"employee_id": string | null,"full_name": string,"hire_date": string | null,"id": string,"job_title": string,"notes": string | null,"nss": string | null,"payment_frequency": string | null,"phone": string | null,"rfc": string | null,"status": Database["public"]['Enums']["employee_status"],"termination_date": string | null,"termination_reason": string | null,"updated_at": string,"work_schedule": string | null
+                    "avatar_url": string | null,"bank_name": string | null,"base_salary_monthly": number | null,"clabe_account": string | null,"company_id": string,"created_at": string,"curp": string | null,"department": string | null,"department_id": string | null,"email": string | null,"emergency_contact": Json | null,"employee_code": string | null,"employee_id": string | null,"full_name": string,"hire_date": string | null,"id": string,"job_title": string,"notes": string | null,"nss": string | null,"payment_frequency": string | null,"phone": string | null,"rfc": string | null,"status": Database["public"]['Enums']["employee_status"],"termination_date": string | null,"termination_reason": string | null,"updated_at": string,"work_schedule": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bank_name"?: string | null,"base_salary_monthly"?: number | null,"clabe_account"?: string | null,"company_id": string,"created_at"?: string,"curp"?: string | null,"department"?: string | null,"email"?: string | null,"emergency_contact"?: Json | null,"employee_code"?: string | null,"employee_id"?: string | null,"full_name"?: string,"hire_date"?: string | null,"id"?: string,"job_title": string,"notes"?: string | null,"nss"?: string | null,"payment_frequency"?: string | null,"phone"?: string | null,"rfc"?: string | null,"status"?: Database["public"]['Enums']["employee_status"],"termination_date"?: string | null,"termination_reason"?: string | null,"updated_at"?: string,"work_schedule"?: string | null
+                    "avatar_url"?: string | null,"bank_name"?: string | null,"base_salary_monthly"?: number | null,"clabe_account"?: string | null,"company_id": string,"created_at"?: string,"curp"?: string | null,"department"?: string | null,"department_id"?: string | null,"email"?: string | null,"emergency_contact"?: Json | null,"employee_code"?: string | null,"employee_id"?: string | null,"full_name"?: string,"hire_date"?: string | null,"id"?: string,"job_title": string,"notes"?: string | null,"nss"?: string | null,"payment_frequency"?: string | null,"phone"?: string | null,"rfc"?: string | null,"status"?: Database["public"]['Enums']["employee_status"],"termination_date"?: string | null,"termination_reason"?: string | null,"updated_at"?: string,"work_schedule"?: string | null
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bank_name"?: string | null,"base_salary_monthly"?: number | null,"clabe_account"?: string | null,"company_id"?: string,"created_at"?: string,"curp"?: string | null,"department"?: string | null,"email"?: string | null,"emergency_contact"?: Json | null,"employee_code"?: string | null,"employee_id"?: string | null,"full_name"?: string,"hire_date"?: string | null,"id"?: string,"job_title"?: string,"notes"?: string | null,"nss"?: string | null,"payment_frequency"?: string | null,"phone"?: string | null,"rfc"?: string | null,"status"?: Database["public"]['Enums']["employee_status"],"termination_date"?: string | null,"termination_reason"?: string | null,"updated_at"?: string,"work_schedule"?: string | null
+                    "avatar_url"?: string | null,"bank_name"?: string | null,"base_salary_monthly"?: number | null,"clabe_account"?: string | null,"company_id"?: string,"created_at"?: string,"curp"?: string | null,"department"?: string | null,"department_id"?: string | null,"email"?: string | null,"emergency_contact"?: Json | null,"employee_code"?: string | null,"employee_id"?: string | null,"full_name"?: string,"hire_date"?: string | null,"id"?: string,"job_title"?: string,"notes"?: string | null,"nss"?: string | null,"payment_frequency"?: string | null,"phone"?: string | null,"rfc"?: string | null,"status"?: Database["public"]['Enums']["employee_status"],"termination_date"?: string | null,"termination_reason"?: string | null,"updated_at"?: string,"work_schedule"?: string | null
                   }
                   Relationships: [
                     {
@@ -386,6 +448,12 @@ isOneToOne: false
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "company_employees_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "company_departments"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "company_employees_employee_id_fkey"
@@ -461,14 +529,14 @@ isOneToOne: false
                   ]
                 },"company_invoices": {
                   Row: {
-                    "amount": number,"company_id": string,"created_at": string,"currency": string,"id": string,"payment_method": string | null,"plan_name": string,"status": string
+                    "amount": number,"company_id": string,"created_at": string,"currency": string,"external_transaction_id": string | null,"id": string,"payment_method": string | null,"plan_name": string,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount"?: number,"company_id": string,"created_at"?: string,"currency"?: string,"id"?: string,"payment_method"?: string | null,"plan_name": string,"status"?: string
+                    "amount"?: number,"company_id": string,"created_at"?: string,"currency"?: string,"external_transaction_id"?: string | null,"id"?: string,"payment_method"?: string | null,"plan_name": string,"status"?: string
                   }
                   Update: {
-                    "amount"?: number,"company_id"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"payment_method"?: string | null,"plan_name"?: string,"status"?: string
+                    "amount"?: number,"company_id"?: string,"created_at"?: string,"currency"?: string,"external_transaction_id"?: string | null,"id"?: string,"payment_method"?: string | null,"plan_name"?: string,"status"?: string
                   }
                   Relationships: [
                     {
@@ -593,6 +661,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"company_payroll_cfdi_payloads": {
+                  Row: {
+                    "cfdi_pac_rfc": string | null,"cfdi_qr_code": string | null,"cfdi_sat_seal": string | null,"cfdi_uuid": string | null,"cfdi_xml": string | null,"company_id": string,"created_at": string,"payroll_item_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cfdi_pac_rfc"?: string | null,"cfdi_qr_code"?: string | null,"cfdi_sat_seal"?: string | null,"cfdi_uuid"?: string | null,"cfdi_xml"?: string | null,"company_id": string,"created_at"?: string,"payroll_item_id": string
+                  }
+                  Update: {
+                    "cfdi_pac_rfc"?: string | null,"cfdi_qr_code"?: string | null,"cfdi_sat_seal"?: string | null,"cfdi_uuid"?: string | null,"cfdi_xml"?: string | null,"company_id"?: string,"created_at"?: string,"payroll_item_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "company_payroll_cfdi_payloads_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "company_payroll_cfdi_payloads_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "company_payroll_cfdi_payloads_payroll_item_id_fkey"
+      columns: ["payroll_item_id"]
+isOneToOne: true
+      referencedRelation: "company_payroll_items"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"company_payroll_items": {
                   Row: {
                     "absence_deductions": number,"attendance_bonus": number,"bank_name": string | null,"base_salary_period": number,"cfdi_pac_rfc": string | null,"cfdi_qr_code": string | null,"cfdi_sat_seal": string | null,"cfdi_stamp_date": string | null,"cfdi_status": string,"cfdi_uuid": string | null,"cfdi_xml": string | null,"clabe": string | null,"company_id": string,"created_at": string,"days_worked": number,"delay_deductions": number,"department": string | null,"employee_id": string,"employee_name": string,"id": string,"imss_deduction": number,"isr_estimated": number,"job_title": string | null,"late_arrivals": number,"net_pay": number,"notes": string | null,"overtime_hours": number,"overtime_pay": number,"payroll_id": string,"performance_bonus": number,"punctuality_bonus": number,"total_deductions": number,"total_perceptions": number,"unjustified_absences": number,"updated_at": string
@@ -629,6 +729,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "company_payrolls"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "fk_payroll_items_employee_tenant"
+      columns: ["employee_id","company_id"]
+isOneToOne: false
+      referencedRelation: "company_employees"
+      referencedColumns: ["id","company_id"]
+    },{
+      foreignKeyName: "fk_payroll_items_payroll_tenant"
+      columns: ["payroll_id","company_id"]
+isOneToOne: false
+      referencedRelation: "company_payrolls"
+      referencedColumns: ["id","company_id"]
     }
                   ]
                 },"company_payrolls": {
@@ -659,14 +771,14 @@ isOneToOne: false
                   ]
                 },"company_profiles": {
                   Row: {
-                    "address_details": string | null,"banner_url": string | null,"branch_addresses": Json | null,"company_name": string,"company_size": string | null,"contact_phone": string | null,"corporate_email": string | null,"created_at": string,"credits_available": number,"description": string | null,"entity_type": Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance": number,"featured_vacancies_used": number,"fiscal_address": string,"id": string,"imss_patronal_registry": string | null,"industry": string,"leave_approval_config": Json | null,"legal_name": string | null,"legal_rep_name": string | null,"logo_url": string | null,"operation_hours": string | null,"owner_id": string | null,"payroll_impact_config": Json | null,"rating": number | null,"repse_registry": string | null,"rfc": string,"social_links": Json | null,"subscription_period_end": string | null,"subscription_plan": string,"subscription_status": string,"updated_at": string,"verification_status": Database["public"]['Enums']["verification_status"] | null,"website_url": string | null
+                    "address_details": string | null,"banner_url": string | null,"branch_addresses": Json | null,"company_name": string,"company_size": string | null,"contact_channel": string | null,"contact_phone": string | null,"corporate_email": string | null,"created_at": string,"credits_available": number,"description": string | null,"entity_type": Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance": number,"featured_vacancies_used": number,"fiscal_address": string,"id": string,"imss_patronal_registry": string | null,"industry": string,"leave_approval_config": Json | null,"legal_name": string | null,"legal_rep_name": string | null,"logo_url": string | null,"operation_hours": string | null,"owner_id": string | null,"payroll_impact_config": Json | null,"rating": number | null,"repse_registry": string | null,"rfc": string,"social_links": Json | null,"subscription_period_end": string | null,"subscription_plan": string,"subscription_status": string,"updated_at": string,"verification_status": Database["public"]['Enums']["verification_status"] | null,"website_url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_details"?: string | null,"banner_url"?: string | null,"branch_addresses"?: Json | null,"company_name": string,"company_size"?: string | null,"contact_phone"?: string | null,"corporate_email"?: string | null,"created_at"?: string,"credits_available"?: number,"description"?: string | null,"entity_type"?: Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance"?: number,"featured_vacancies_used"?: number,"fiscal_address": string,"id"?: string,"imss_patronal_registry"?: string | null,"industry": string,"leave_approval_config"?: Json | null,"legal_name"?: string | null,"legal_rep_name"?: string | null,"logo_url"?: string | null,"operation_hours"?: string | null,"owner_id"?: string | null,"payroll_impact_config"?: Json | null,"rating"?: number | null,"repse_registry"?: string | null,"rfc": string,"social_links"?: Json | null,"subscription_period_end"?: string | null,"subscription_plan"?: string,"subscription_status"?: string,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"website_url"?: string | null
+                    "address_details"?: string | null,"banner_url"?: string | null,"branch_addresses"?: Json | null,"company_name": string,"company_size"?: string | null,"contact_channel"?: string | null,"contact_phone"?: string | null,"corporate_email"?: string | null,"created_at"?: string,"credits_available"?: number,"description"?: string | null,"entity_type"?: Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance"?: number,"featured_vacancies_used"?: number,"fiscal_address": string,"id"?: string,"imss_patronal_registry"?: string | null,"industry": string,"leave_approval_config"?: Json | null,"legal_name"?: string | null,"legal_rep_name"?: string | null,"logo_url"?: string | null,"operation_hours"?: string | null,"owner_id"?: string | null,"payroll_impact_config"?: Json | null,"rating"?: number | null,"repse_registry"?: string | null,"rfc": string,"social_links"?: Json | null,"subscription_period_end"?: string | null,"subscription_plan"?: string,"subscription_status"?: string,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"website_url"?: string | null
                   }
                   Update: {
-                    "address_details"?: string | null,"banner_url"?: string | null,"branch_addresses"?: Json | null,"company_name"?: string,"company_size"?: string | null,"contact_phone"?: string | null,"corporate_email"?: string | null,"created_at"?: string,"credits_available"?: number,"description"?: string | null,"entity_type"?: Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance"?: number,"featured_vacancies_used"?: number,"fiscal_address"?: string,"id"?: string,"imss_patronal_registry"?: string | null,"industry"?: string,"leave_approval_config"?: Json | null,"legal_name"?: string | null,"legal_rep_name"?: string | null,"logo_url"?: string | null,"operation_hours"?: string | null,"owner_id"?: string | null,"payroll_impact_config"?: Json | null,"rating"?: number | null,"repse_registry"?: string | null,"rfc"?: string,"social_links"?: Json | null,"subscription_period_end"?: string | null,"subscription_plan"?: string,"subscription_status"?: string,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"website_url"?: string | null
+                    "address_details"?: string | null,"banner_url"?: string | null,"branch_addresses"?: Json | null,"company_name"?: string,"company_size"?: string | null,"contact_channel"?: string | null,"contact_phone"?: string | null,"corporate_email"?: string | null,"created_at"?: string,"credits_available"?: number,"description"?: string | null,"entity_type"?: Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance"?: number,"featured_vacancies_used"?: number,"fiscal_address"?: string,"id"?: string,"imss_patronal_registry"?: string | null,"industry"?: string,"leave_approval_config"?: Json | null,"legal_name"?: string | null,"legal_rep_name"?: string | null,"logo_url"?: string | null,"operation_hours"?: string | null,"owner_id"?: string | null,"payroll_impact_config"?: Json | null,"rating"?: number | null,"repse_registry"?: string | null,"rfc"?: string,"social_links"?: Json | null,"subscription_period_end"?: string | null,"subscription_plan"?: string,"subscription_status"?: string,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"website_url"?: string | null
                   }
                   Relationships: [
                     {
@@ -685,14 +797,14 @@ isOneToOne: false
                   ]
                 },"connections": {
                   Row: {
-                    "candidate_id": string,"created_at": string,"id": string,"initiated_by": string,"recruiter_id": string,"status": string,"updated_at": string,"vacancy_id": string | null
+                    "candidate_id": string,"company_id": string | null,"created_at": string,"id": string,"initiated_by": string,"recruiter_id": string,"status": string,"updated_at": string,"vacancy_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "candidate_id": string,"created_at"?: string,"id"?: string,"initiated_by"?: string,"recruiter_id": string,"status"?: string,"updated_at"?: string,"vacancy_id"?: string | null
+                    "candidate_id": string,"company_id"?: string | null,"created_at"?: string,"id"?: string,"initiated_by"?: string,"recruiter_id": string,"status"?: string,"updated_at"?: string,"vacancy_id"?: string | null
                   }
                   Update: {
-                    "candidate_id"?: string,"created_at"?: string,"id"?: string,"initiated_by"?: string,"recruiter_id"?: string,"status"?: string,"updated_at"?: string,"vacancy_id"?: string | null
+                    "candidate_id"?: string,"company_id"?: string | null,"created_at"?: string,"id"?: string,"initiated_by"?: string,"recruiter_id"?: string,"status"?: string,"updated_at"?: string,"vacancy_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -706,6 +818,18 @@ isOneToOne: false
       columns: ["candidate_id"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "connections_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "connections_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "connections_recruiter_id_fkey"
@@ -761,13 +885,13 @@ isOneToOne: false
       foreignKeyName: "document_access_requests_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
-      referencedRelation: "candidate_directory"
+      referencedRelation: "company_directory"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "document_access_requests_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "company_profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -815,6 +939,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"fiscal_parameters": {
+                  Row: {
+                    "created_at": string,"fuente": string,"id": string,"parameter": string,"updated_at": string,"value": NonNullable<Json>,"version": string,"vigencia_desde": string,"vigencia_hasta": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"fuente": string,"id"?: string,"parameter": string,"updated_at"?: string,"value": NonNullable<Json>,"version"?: string,"vigencia_desde": string,"vigencia_hasta"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"fuente"?: string,"id"?: string,"parameter"?: string,"updated_at"?: string,"value"?: NonNullable<Json>,"version"?: string,"vigencia_desde"?: string,"vigencia_hasta"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"job_categories": {
                   Row: {
                     "created_at": string,"id": string,"is_active": boolean,"name": string,"slug": string
@@ -855,6 +993,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "notifications_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notifications_archive": {
+                  Row: {
+                    "archived_at": string,"created_at": string,"description": string,"id": string,"is_read": boolean,"target_vacancy_id": string | null,"title": string,"type": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string,"created_at": string,"description": string,"id": string,"is_read"?: boolean,"target_vacancy_id"?: string | null,"title": string,"type": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "archived_at"?: string,"created_at"?: string,"description"?: string,"id"?: string,"is_read"?: boolean,"target_vacancy_id"?: string | null,"title"?: string,"type"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notifications_archive_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "candidate_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_archive_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
@@ -1039,14 +1203,14 @@ isOneToOne: false
                   ]
                 },"vacancies": {
                   Row: {
-                    "benefits": (string)[] | null,"category": string,"category_id": string | null,"company_id": string,"contact_email": string | null,"contact_phone": string | null,"created_at": string,"currency": string | null,"description": string,"education_level": string,"employment_type": string,"experience_required": string,"expires_at": string | null,"featured_until": string | null,"id": string,"is_active": boolean,"is_featured": boolean,"is_promoted": boolean,"location": string,"modality": string,"payment_frequency": string,"positions_available": number,"preferred_contact_method": string,"recruiter_id": string,"requirements": string | null,"salary_max": number | null,"salary_min": number | null,"shift_schedule": string,"skills": (string)[] | null,"status": string,"tags": (string)[] | null,"title": string,"updated_at": string,"zone": string,"zone_id": string | null
+                    "benefits": (string)[] | null,"category": string,"category_id": string | null,"company_id": string,"contact_email": string | null,"contact_phone": string | null,"created_at": string,"currency": string | null,"description": string,"education_level": string,"employment_type": string,"experience_required": string,"expires_at": string | null,"featured_until": string | null,"id": string,"is_active": boolean,"is_featured": boolean,"is_promoted": boolean,"location": string,"modality": string,"payment_frequency": string,"positions_available": number,"preferred_contact_method": string,"recruiter_id": string | null,"requirements": string | null,"salary_max": number | null,"salary_min": number | null,"shift_schedule": string,"skills": (string)[] | null,"status": string,"tags": (string)[] | null,"title": string,"updated_at": string,"zone": string,"zone_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "benefits"?: (string)[] | null,"category": string,"category_id"?: string | null,"company_id": string,"contact_email"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"currency"?: string | null,"description": string,"education_level"?: string,"employment_type": string,"experience_required"?: string,"expires_at"?: string | null,"featured_until"?: string | null,"id"?: string,"is_active"?: boolean,"is_featured"?: boolean,"is_promoted"?: boolean,"location"?: string,"modality"?: string,"payment_frequency"?: string,"positions_available"?: number,"preferred_contact_method"?: string,"recruiter_id": string,"requirements"?: string | null,"salary_max"?: number | null,"salary_min"?: number | null,"shift_schedule"?: string,"skills"?: (string)[] | null,"status"?: string,"tags"?: (string)[] | null,"title": string,"updated_at"?: string,"zone": string,"zone_id"?: string | null
+                    "benefits"?: (string)[] | null,"category": string,"category_id"?: string | null,"company_id": string,"contact_email"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"currency"?: string | null,"description": string,"education_level"?: string,"employment_type": string,"experience_required"?: string,"expires_at"?: string | null,"featured_until"?: string | null,"id"?: string,"is_active"?: boolean,"is_featured"?: boolean,"is_promoted"?: boolean,"location"?: string,"modality"?: string,"payment_frequency"?: string,"positions_available"?: number,"preferred_contact_method"?: string,"recruiter_id"?: string | null,"requirements"?: string | null,"salary_max"?: number | null,"salary_min"?: number | null,"shift_schedule"?: string,"skills"?: (string)[] | null,"status"?: string,"tags"?: (string)[] | null,"title": string,"updated_at"?: string,"zone": string,"zone_id"?: string | null
                   }
                   Update: {
-                    "benefits"?: (string)[] | null,"category"?: string,"category_id"?: string | null,"company_id"?: string,"contact_email"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"currency"?: string | null,"description"?: string,"education_level"?: string,"employment_type"?: string,"experience_required"?: string,"expires_at"?: string | null,"featured_until"?: string | null,"id"?: string,"is_active"?: boolean,"is_featured"?: boolean,"is_promoted"?: boolean,"location"?: string,"modality"?: string,"payment_frequency"?: string,"positions_available"?: number,"preferred_contact_method"?: string,"recruiter_id"?: string,"requirements"?: string | null,"salary_max"?: number | null,"salary_min"?: number | null,"shift_schedule"?: string,"skills"?: (string)[] | null,"status"?: string,"tags"?: (string)[] | null,"title"?: string,"updated_at"?: string,"zone"?: string,"zone_id"?: string | null
+                    "benefits"?: (string)[] | null,"category"?: string,"category_id"?: string | null,"company_id"?: string,"contact_email"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"currency"?: string | null,"description"?: string,"education_level"?: string,"employment_type"?: string,"experience_required"?: string,"expires_at"?: string | null,"featured_until"?: string | null,"id"?: string,"is_active"?: boolean,"is_featured"?: boolean,"is_promoted"?: boolean,"location"?: string,"modality"?: string,"payment_frequency"?: string,"positions_available"?: number,"preferred_contact_method"?: string,"recruiter_id"?: string | null,"requirements"?: string | null,"salary_max"?: number | null,"salary_min"?: number | null,"shift_schedule"?: string,"skills"?: (string)[] | null,"status"?: string,"tags"?: (string)[] | null,"title"?: string,"updated_at"?: string,"zone"?: string,"zone_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1161,6 +1325,12 @@ isOneToOne: false
 "admin_manage_staff":
 { Args: { "p_actor_profile_id": string,"p_data"?: Json,"p_operation": string,"p_target_profile_id": string }; Returns: undefined
                            },
+"disperse_company_payroll_atomic":
+{ Args: { "p_company_id": string,"p_end_date": string,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string
+                           },
+"downgrade_company_to_basic":
+{ Args: { "p_company_id": string }; Returns: undefined
+                           },
 "employee_respond_to_incident":
 { Args: { "p_acknowledge": boolean,"p_incident_id": string,"p_statement": string }; Returns: {
               "acknowledged_at": string | null,
@@ -1239,6 +1409,9 @@ isOneToOne: false
       } },
 "get_user_company_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
+                           },
+"hire_candidate_atomic":
+{ Args: { "p_application_id": string,"p_candidate_id": string,"p_company_id": string,"p_contract_type": string,"p_department": string,"p_document_sha256"?: string,"p_folio": string,"p_job_title": string,"p_monthly_salary": number,"p_notes"?: string,"p_payment_frequency": string,"p_salary": number,"p_signature_url"?: string,"p_start_date": string,"p_template_type": string }; Returns: Json
                            },
 "lft_vacation_days_for_year":
 { Args: { "p_year": number }; Returns: number

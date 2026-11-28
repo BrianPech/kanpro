@@ -193,10 +193,10 @@ export class CompanyEmployeeService {
 
     if (!updatedEmployee) {
       // Fallback a tabla applications si corresponde a una postulación histórica
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error: appErr } = await (supabase.from as any)("applications")
+      const { error: appErr } = await supabase
+        .from("applications")
         .update({
-          status: "Baja",
+          status: "Descartado",
           notes: `Motivo de baja: ${input.reason}. ${input.notes ? `Detalles: ${input.notes}` : ""}`.trim(),
           updated_at: new Date().toISOString(),
         })
@@ -337,7 +337,67 @@ export class CompanyEmployeeService {
     input: HireCandidateInput,
     adminClient?: SupabaseClient<Database>
   ): Promise<{ employeeRecordId: string; folio: string }> {
-    // 1. Verificar postulación y vacante
+    const paymentFrequency = input.paymentFrequency || "quincenal";
+    const normalizedMonthlySalary = toMonthlyEquivalentSalary(
+      input.salary,
+      paymentFrequency
+    );
+    const templateTypeLabels: Record<string, string> = {
+      indeterminado: "Contrato por Tiempo Indeterminado (Planta)",
+      determinado: "Contrato por Tiempo Determinado",
+      periodo_prueba: "Periodo de Prueba (90 días)",
+      capacitacion_inicial: "Capacitación Inicial",
+      obra_determinada: "Contrato por Obra Determinada",
+    };
+    const contractTypeLabel =
+      templateTypeLabels[input.templateType] || "Contrato Laboral Formal";
+    const folio =
+      input.contractFolio ||
+      `KAN-CTR-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+
+    // Ruta transaccional ACID en PostgreSQL (bloquea vacante y postulación con FOR UPDATE)
+    if (typeof supabase.rpc === "function") {
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        "hire_candidate_atomic",
+        {
+          p_company_id: companyId,
+          p_application_id: input.applicationId,
+          p_candidate_id: input.candidateId,
+          p_job_title: input.jobTitle.trim(),
+          p_department: input.department.trim(),
+          p_start_date: input.startDate,
+          p_salary: input.salary,
+          p_payment_frequency: paymentFrequency,
+          p_monthly_salary: normalizedMonthlySalary,
+          p_contract_type: contractTypeLabel,
+          p_template_type: input.templateType || "indeterminado",
+          p_folio: folio,
+          p_signature_url: input.signatureData ?? undefined,
+          p_document_sha256: input.documentHash ?? undefined,
+          p_notes: input.documentHash
+            ? `Certificado SHA-256: ${input.documentHash}`
+            : undefined,
+        }
+      );
+
+      if (rpcError || !rpcData) {
+        throw new Error(
+          rpcError?.message || "No se pudo formalizar la contratación del candidato."
+        );
+      }
+
+      const parsedRpc = rpcData as {
+        employee_record_id?: string;
+        folio?: string;
+      };
+
+      return {
+        employeeRecordId: parsedRpc.employee_record_id || "",
+        folio: parsedRpc.folio || folio,
+      };
+    }
+
+    // 1. Verificar postulación y vacante (fallback para mocks unitarios sin .rpc)
     const { data: app, error: appError } = await supabase
       .from("applications")
       .select(`
@@ -432,12 +492,6 @@ export class CompanyEmployeeService {
 
     let employeeRecordId: string;
 
-    const paymentFrequency = input.paymentFrequency || "quincenal";
-    const normalizedMonthlySalary = toMonthlyEquivalentSalary(
-      input.salary,
-      paymentFrequency
-    );
-
     if (existingEmp) {
       const { data: updatedEmp } = await supabase
         .from("company_employees")
@@ -486,16 +540,6 @@ export class CompanyEmployeeService {
     }
 
     // 5. Generar contrato formal
-    const templateTypeLabels: Record<string, string> = {
-      indeterminado: "Contrato por Tiempo Indeterminado (Planta)",
-      determinado: "Contrato por Tiempo Determinado",
-      periodo_prueba: "Periodo de Prueba (90 días)",
-      capacitacion_inicial: "Capacitación Inicial",
-      obra_determinada: "Contrato por Obra Determinada",
-    };
-    const contractTypeLabel = templateTypeLabels[input.templateType] || "Contrato Laboral Formal";
-    const folio = input.contractFolio || `KAN-CTR-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
-
     const { error: contractErr } = await supabase
       .from("company_contracts")
       .insert({

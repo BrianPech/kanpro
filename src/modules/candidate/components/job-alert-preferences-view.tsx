@@ -574,22 +574,26 @@ export function JobAlertPreferencesView({
             </SheetClose>
           </div>
 
-          {/* Sheet: Puesto de interés */}
+          {/* Sheet: Puesto de interés (Figma 365:5359) */}
           {openSheet === "role" && (
             <div className="mt-4 flex flex-col gap-5">
-              <p className="text-[14px] leading-[19px] text-muted-foreground">
-                Escribe el puesto principal que estás buscando.
+              <p className="text-[16px] leading-[22px] text-muted-foreground">
+                Indica el puesto o área en la que te gustaría trabajar.
               </p>
-              <label className="flex flex-col gap-2 text-[12px] font-semibold text-foreground">
-                Puesto deseado
+              <label className="flex flex-col gap-2 text-[12px] font-medium leading-[17px] text-foreground">
+                ¿Qué puesto buscas?
                 <input
                   type="text"
                   value={draftRole}
                   onChange={(e) => setDraftRole(e.target.value)}
-                  placeholder="Ej. Auxiliar administrativo"
-                  className="h-[56px] rounded-[8px] border border-input bg-background px-4 text-[14px] font-normal text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring"
+                  placeholder="Auxiliar administrativo"
+                  className="h-[56px] rounded-[8px] border border-input bg-background px-4 text-[14px] font-normal text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </label>
+              <p className="text-[14px] leading-[19px] text-muted-foreground">
+                Este dato continúa el que elegiste durante el registro. Tus
+                sectores de interés se administran por separado.
+              </p>
               <button
                 type="button"
                 onClick={handleApplySheet}
@@ -601,7 +605,7 @@ export function JobAlertPreferencesView({
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-                <span>Usar selección</span>
+                <span>Guardar puesto</span>
               </button>
             </div>
           )}

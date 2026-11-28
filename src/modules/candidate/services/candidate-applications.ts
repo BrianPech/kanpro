@@ -63,26 +63,8 @@ export class CandidateApplicationsService {
       throw new Error(error.message || "Error al procesar la postulación.");
     }
 
-    // 4. Enviar notificación in-app a la empresa
-    try {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("full_name")
-        .eq("id", userId)
-        .maybeSingle();
-
-      const candidateName = profile?.full_name || "Un nuevo candidato";
-
-      await supabase.from("notifications").insert({
-        user_id: vacancy.company_id,
-        title: "¡Nueva postulación recibida!",
-        description: `${candidateName} se ha postulado para la vacante "${vacancy.title}".`,
-        type: "new_application",
-      });
-    } catch {
-      // Notificación opcional/silenciosa
-    }
-
+    // La notificación multi-tenant a los miembros de la empresa se emite de forma
+    // atómica en PostgreSQL mediante el trigger trg_notify_company_on_new_application.
     return {
       alreadyApplied: false,
       applicationId: data?.id,

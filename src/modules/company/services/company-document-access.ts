@@ -202,8 +202,16 @@ export class CompanyDocumentAccessService {
 
     const allowedDocTypes = Array.isArray(accessReq.requested_documents)
       ? accessReq.requested_documents
-          .map((docType) => String(docType).trim().toLowerCase())
-          .filter(Boolean)
+          .flatMap((docType) => {
+            const clean = String(docType).trim().toLowerCase();
+            if (clean === "ine" || clean === "ine_passport") {
+              return ["ine", "ine_passport"];
+            }
+            if (clean === "rfc" || clean === "constancia_situacion_fiscal") {
+              return ["rfc", "constancia_situacion_fiscal"];
+            }
+            return clean ? [clean] : [];
+          })
       : [];
 
     if (allowedDocTypes.length === 0) {

@@ -20,10 +20,11 @@ import {
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { cleanCityName, formatPaymentFrequencyLabel } from "@/lib/formatters";
 import { applyToVacancyAction } from "@/modules/candidate/actions/applications";
@@ -198,6 +199,7 @@ export function CandidateVacancyDetailView({
   } | null>(initialApplication);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [isDataHelpOpen, setIsDataHelpOpen] = React.useState(false);
   const [, startSaveTransition] = React.useTransition();
 
   const companyName = company?.company_name?.trim() || "Empresa";
@@ -419,32 +421,79 @@ export function CandidateVacancyDetailView({
               </h1>
             </div>
 
-            <Popover>
-              <PopoverTrigger
+            <button
+              type="button"
+              onClick={() => setIsDataHelpOpen(true)}
+              aria-label="Datos que compartes"
+              className="-mr-2 inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <HugeiconsIcon
+                icon={AlertCircleIcon}
+                size={24}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          </header>
+
+          {/* Sheet: Datos que compartes (Figma 365:5564) */}
+          <Sheet open={isDataHelpOpen} onOpenChange={setIsDataHelpOpen}>
+            <SheetContent
+              side="bottom"
+              showCloseButton={false}
+              className="mx-auto flex w-full max-w-[460px] max-h-[calc(100dvh-64px)] flex-col gap-4 rounded-t-[24px] border-t border-border bg-background px-6 pt-4 pb-[calc(24px+env(safe-area-inset-bottom,0px))] shadow-xl"
+            >
+              <div className="flex h-[48px] items-center justify-between gap-2">
+                <SheetTitle className="text-[20px] font-semibold leading-[28px] text-foreground">
+                  Datos que compartes
+                </SheetTitle>
+                <SheetClose
+                  render={
+                    <button
+                      type="button"
+                      aria-label="Cerrar"
+                      className="-mr-2 inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  }
+                >
+                  <HugeiconsIcon
+                    icon={Cancel01Icon}
+                    size={24}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </SheetClose>
+              </div>
+
+              <div className="flex flex-col gap-4">
+                <p className="text-[16px] leading-[22px] text-foreground">
+                  La empresa recibirá tu perfil profesional y tus datos de
+                  contacto para revisar esta postulación.
+                </p>
+                <p className="text-[14px] leading-[19px] text-muted-foreground">
+                  Incluye el currículum que revisaste, tu nombre, correo y
+                  teléfono de contacto.
+                </p>
+                <p className="text-[14px] leading-[19px] text-muted-foreground">
+                  Puedes revisar esa información antes de enviar.
+                </p>
+              </div>
+
+              <button
                 type="button"
-                aria-label="Información sobre datos compartidos"
-                className="-mr-2 inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => setIsDataHelpOpen(false)}
+                className="mt-2 inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-3 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <HugeiconsIcon
-                  icon={AlertCircleIcon}
-                  size={24}
+                  icon={CheckmarkCircle02Icon}
+                  size={20}
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                side="bottom"
-                className="w-[300px] rounded-[16px] border border-border bg-background p-4 text-[14px] leading-[19px] text-foreground shadow-lg"
-              >
-                <p className="font-semibold text-foreground">Datos compartidos</p>
-                <p className="mt-1 text-muted-foreground">
-                  Al postularte, {companyName} recibirá tu currículum y tus datos
-                  de contacto únicamente para evaluar tu candidatura.
-                </p>
-              </PopoverContent>
-            </Popover>
-          </header>
+                <span>Entendido</span>
+              </button>
+            </SheetContent>
+          </Sheet>
 
           <div className="mt-6 flex flex-col gap-6">
             <VacancySummaryCard

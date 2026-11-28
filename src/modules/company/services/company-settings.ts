@@ -55,7 +55,6 @@ export class CompanySettingsService {
   ): Promise<{ success: boolean }> {
     const { error } = await supabase
       .from("company_profiles")
-      // @ts-expect-error contact_channel is an extended column in company_profiles
       .update({ contact_channel: channel, updated_at: new Date().toISOString() })
       .eq("id", companyId);
 
@@ -127,6 +126,22 @@ export class CompanySettingsService {
     const periodEnd = new Date();
     periodEnd.setDate(periodEnd.getDate() + 30);
 
+    if (plan === "basic" && typeof supabase.rpc === "function") {
+      const { error: rpcErr } = await supabase.rpc("downgrade_company_to_basic", {
+        p_company_id: companyId,
+      });
+      if (rpcErr) {
+        console.error("Error downgrading subscription plan via RPC:", rpcErr);
+        throw new Error("No se pudo actualizar el plan de suscripción.");
+      }
+      return {
+        success: true,
+        plan,
+        planPrice,
+        featuredAllowance,
+      };
+    }
+
     const { error: updateErr } = await supabase
       .from("company_profiles")
       .update({
@@ -152,6 +167,7 @@ export class CompanySettingsService {
         currency: "MXN",
         status: "paid",
         payment_method: `Transacción Verificada (${verifiedTransactionId})`,
+        external_transaction_id: verifiedTransactionId,
       });
     }
 
