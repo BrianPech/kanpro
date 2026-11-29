@@ -23,11 +23,12 @@ describe("DEMO progressive module rollout", () => {
     expect(isCompanyRouteAllowed("/dashboard/company/attendance", enabled)).toBe(true);
     expect(isCompanyRouteAllowed("/dashboard/company/leaves", enabled)).toBe(true);
     expect(isCompanyRouteAllowed("/dashboard/company/incidents", enabled)).toBe(true);
+    expect(isCompanyRouteAllowed("/dashboard/company/payroll", enabled)).toBe(true);
 
     // Locked in Week 2
     expect(isCompanyRouteAllowed("/dashboard/company/evaluations", enabled)).toBe(false);
     expect(getLockedModuleBadge("/dashboard/company/evaluations", enabled)).toBe("Semana 3");
-    expect(getLockedModuleBadge("/dashboard/company/payroll", enabled)).toBe("Semana 4");
+    expect(getLockedModuleBadge("/dashboard/company/reports", enabled)).toBe("Semana 4");
 
     // Week 1 phase still locks Week 2 routes
     const phase1 = getModulesForPhase(1);

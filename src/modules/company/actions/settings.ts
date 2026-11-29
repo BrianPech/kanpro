@@ -430,6 +430,7 @@ export async function updatePayrollImpactConfigAction(
       input.leaveApprovalMode
     );
 
+    revalidatePath("/dashboard/company/rules");
     revalidatePath("/dashboard/company/settings");
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company/incidents");

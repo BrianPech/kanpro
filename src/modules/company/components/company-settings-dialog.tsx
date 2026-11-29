@@ -3,7 +3,6 @@
 import * as React from "react";
 import { useTheme } from "next-themes";
 import { getActiveCompanyContextAction } from "@/modules/company/actions/tenant-actions";
-import { CompanyWorkRulesPanel } from "./settings/company-work-rules-panel";
 import {
   X,
   Sun,
@@ -135,12 +134,6 @@ const SETTINGS_SECTIONS = [
     label: "Notificaciones",
     icon: Bell,
     description: "Canales de aviso y alertas automáticas",
-  },
-  {
-    id: "company_rules",
-    label: "Reglas de mi empresa",
-    icon: FileCheck2,
-    description: "Flujo de aprobación de vacaciones y políticas",
   },
 ];
 
@@ -1430,30 +1423,6 @@ export function CompanySettingsModal({
                         </div>
                       </div>
 
-                    </div>
-                  )}
-
-                  {/* 5. SECCIÓN: REGLAS DE MI EMPRESA */}
-                  {activeSection === "company_rules" && (
-                    <div className="w-full max-w-2xl mx-auto space-y-6 animate-in fade-in-50 duration-200">
-                      <div className="space-y-0.5 pb-2.5 border-b border-border/25">
-                        <h3 className="text-base font-[800] text-foreground tracking-tight">
-                          Reglas de mi empresa
-                        </h3>
-                        <p className="text-xs text-muted-foreground font-medium">
-                          Configura puntualidad, faltas, séptimo día, incapacidades, vacaciones, bonos y aprobación de permisos desde un solo lugar.
-                        </p>
-                      </div>
-
-                      <CompanyWorkRulesPanel
-                        companyId={activeCompanyId || undefined}
-                        initialPayrollImpactConfig={payrollImpactConfig}
-                        initialLeaveApprovalMode={leaveApprovalMode}
-                        onSaved={(savedConfig, savedApprovalMode) => {
-                          setPayrollImpactConfig(savedConfig);
-                          setLeaveApprovalMode(savedApprovalMode);
-                        }}
-                      />
                     </div>
                   )}
 

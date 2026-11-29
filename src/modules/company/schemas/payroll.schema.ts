@@ -48,6 +48,14 @@ export const payrollEmployeeItemSchema = z.object({
   hasValidBankDetails: z.boolean().optional(),
 });
 
+export const fiscalParametersVersionSchema = z.object({
+  periodDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  uma_diaria: z.string().min(1),
+  salario_minimo_general: z.string().min(1),
+  subsidio_empleo_mensual: z.string().min(1),
+  isr_brackets: z.record(z.string(), z.string()),
+});
+
 export const dispersePayrollSchema = z.object({
   periodName: z.string().min(1, "El nombre del periodo es obligatorio"),
   startDate: z
@@ -65,6 +73,7 @@ export const dispersePayrollSchema = z.object({
   totalBonuses: z.number().nonnegative("El total de bonos no puede ser negativo"),
   totalDeductions: z.number().nonnegative("El total de deducciones no puede ser negativo"),
   totalNet: z.number().nonnegative("El total neto no puede ser negativo"),
+  fiscalParametersVersion: fiscalParametersVersionSchema.optional().nullable(),
   employees: z.array(payrollEmployeeItemSchema).min(1, "Debe haber al menos un colaborador para dispersar"),
 });
 

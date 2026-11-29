@@ -126,7 +126,7 @@ const CONFIG_MODULES = [
     icon: SlidersHorizontal,
     badge: "Reglas",
     badgeColor: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20",
-    sectionId: "company_rules",
+    href: "/dashboard/company/rules",
   },
 ];
 

@@ -87,7 +87,7 @@ export const COMPANY_MODULES: readonly CompanyModuleDefinition[] = [
     label: "Configuración de Cuenta",
     description: "Preferencias, notificaciones y seguridad de la empresa",
     week: 1,
-    routePrefixes: ["/dashboard/company/settings"],
+    routePrefixes: ["/dashboard/company/settings", "/dashboard/company/rules"],
     alwaysEnabled: true,
   },
   {
@@ -132,6 +132,7 @@ export const COMPANY_MODULES: readonly CompanyModuleDefinition[] = [
     description: "Cálculo de periodos salariales, deducciones y timbrado",
     week: 4,
     routePrefixes: ["/dashboard/company/payroll"],
+    alwaysEnabled: true,
   },
   {
     key: "reports",

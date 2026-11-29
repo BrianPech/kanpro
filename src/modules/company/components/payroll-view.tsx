@@ -2,36 +2,66 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  CreditCard,
-  Calendar,
+  Analytics01Icon,
+  BankIcon,
+  Calculator01Icon,
+  GiftIcon,
+  Invoice01Icon,
+} from "@hugeicons/core-free-icons";
+import {
   DollarSign,
-  Download,
-  CheckCircle2,
   Clock,
-  ArrowLeft,
   FileSpreadsheet,
   Building2,
   Receipt,
   Users,
-  Sparkles,
   Search,
-  Filter,
   Plus,
   Eye,
   Edit2,
-  UserCheck,
   AlertTriangle,
   Loader2,
   Layers,
   ShieldCheck,
+  CreditCard,
 } from "@/components/ui/icons";
-import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+} from "@/components/ui/empty";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,11 +71,15 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { PayrollSummaryData, WorkforceKPIs } from "../types/dashboard";
 import { PayrollEmployeeItem, PayrollPeriodSummary } from "../types/payroll";
+import type { FiscalParameterBundle } from "../repositories/fiscal-parameters.repository";
 import { PayrollSlipModal } from "./payroll/payroll-slip-modal";
 import { AdjustPayrollItemModal } from "./payroll/adjust-payroll-item-modal";
+import { PayrollSpecialRunsTab } from "./payroll/payroll-special-runs-tab";
+import { PayrollSettlementTab } from "./payroll/payroll-settlement-tab";
+import { PayrollExportsTab } from "./payroll/payroll-exports-tab";
+import { PayrollReportsComplianceTab } from "./payroll/payroll-reports-compliance-tab";
 import {
   adjustEmployeeBonusesAction,
   disperseCompanyPayrollAction,
@@ -57,19 +91,33 @@ import {
 } from "../utils/bank-layout-generator";
 import { CompanyPageHeader } from "./shared/company-page-header";
 import { CompanyStatusBadge } from "./shared/company-status-badge";
+import { AttentionBanner } from "./shared/attention-banner";
 
 interface PayrollViewProps {
   payrollSummary?: PayrollPeriodSummary;
   companyName?: string;
   kpis?: WorkforceKPIs;
   payroll?: PayrollSummaryData;
+  fiscalBundle?: FiscalParameterBundle | null;
+  fiscalBlockError?: {
+    periodDate: string;
+    missingParameters: string[];
+  } | null;
+}
+
+function formatMXN(amount: number): string {
+  return `$${amount.toLocaleString("es-MX", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 export function PayrollView({
   payrollSummary,
   companyName = "Mi Empresa",
-  kpis,
   payroll: fallbackPayroll,
+  fiscalBundle = null,
+  fiscalBlockError = null,
 }: PayrollViewProps) {
   const router = useRouter();
   const periodName =
@@ -79,6 +127,7 @@ export function PayrollView({
   const startDate = payrollSummary?.startDate || "2026-09-01";
   const endDate = payrollSummary?.endDate || "2026-09-15";
   const payoutDate = payrollSummary?.payoutDate || endDate;
+  const fiscalVersion = payrollSummary?.fiscalParametersVersion;
 
   const resolveViewStatus = (
     status?: PayrollPeriodSummary["status"],
@@ -94,29 +143,41 @@ export function PayrollView({
   const [employees, setEmployees] = useState<PayrollEmployeeItem[]>(
     payrollSummary?.employees || []
   );
-  const [currentStatus, setCurrentStatus] = useState<"borrador" | "calculada" | "pagada" | "timbrada">(
-    resolveViewStatus(payrollSummary?.status, fallbackPayroll?.status)
-  );
+  const [currentStatus, setCurrentStatus] = useState<
+    "borrador" | "calculada" | "pagada" | "timbrada"
+  >(resolveViewStatus(payrollSummary?.status, fallbackPayroll?.status));
 
   useEffect(() => {
     setPeriodId(payrollSummary?.periodId || "");
     setEmployees(payrollSummary?.employees || []);
     setCurrentStatus(resolveViewStatus(payrollSummary?.status, fallbackPayroll?.status));
   }, [payrollSummary, fallbackPayroll?.status]);
+
   const [searchQuery, setSearchQuery] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState<string>("all");
   const [isDispersing, setIsDispersing] = useState(false);
   const [isStamping, setIsStamping] = useState(false);
 
-  // Modals state
-  const [selectedSlipEmployee, setSelectedSlipEmployee] = useState<PayrollEmployeeItem | null>(null);
-  const [selectedAdjustEmployee, setSelectedAdjustEmployee] = useState<PayrollEmployeeItem | null>(null);
+  const [selectedSlipEmployee, setSelectedSlipEmployee] =
+    useState<PayrollEmployeeItem | null>(null);
+  const [selectedAdjustEmployee, setSelectedAdjustEmployee] =
+    useState<PayrollEmployeeItem | null>(null);
 
-  const filteredEmployees = employees.filter(
-    (e) =>
+  const departments = Array.from(
+    new Set(employees.map((e) => e.department).filter(Boolean))
+  ).sort();
+
+  const filteredEmployees = employees.filter((e) => {
+    const matchesSearch =
       e.employeeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       e.jobTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.department.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+      e.department.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesDept = departmentFilter === "all" || e.department === departmentFilter;
+    return matchesSearch && matchesDept;
+  });
+
+  const umaDiaria = fiscalBundle?.uma_diaria?.value.diaria ?? 117.31;
+  const salarioMinimoGeneral = fiscalBundle?.salario_minimo_general?.value.general ?? 315.04;
 
   const totalGrossCalculated = employees.reduce((acc, curr) => acc + curr.totalPerceptions, 0);
   const totalDeductionsCalculated = employees.reduce((acc, curr) => acc + curr.totalDeductions, 0);
@@ -126,6 +187,15 @@ export function PayrollView({
     (e) => !e.bankAccount?.clabe || !/^\d{18}$/.test(e.bankAccount.clabe.trim())
   );
 
+  const statusBadgeProps =
+    currentStatus === "timbrada"
+      ? { status: "success" as const, label: "Timbrada SAT 4.0" }
+      : currentStatus === "pagada"
+        ? { status: "success" as const, label: "Dispersada" }
+        : currentStatus === "borrador"
+          ? { status: "neutral" as const, label: "Borrador" }
+          : { status: "warning" as const, label: "Por Dispersar" };
+
   const handleAdjustBonus = async (
     employeeId: string,
     punctuality: number,
@@ -134,7 +204,6 @@ export function PayrollView({
   ) => {
     const prevEmployees = [...employees];
 
-    // Actualización optimista
     setEmployees((prev) =>
       prev.map((emp) => {
         if (emp.employeeId === employeeId) {
@@ -143,7 +212,9 @@ export function PayrollView({
             emp.overtimePay +
             punctuality +
             attendance +
-            performance;
+            performance +
+            (emp.vacationPremiumPay ?? 0) +
+            (emp.imssComplementPay ?? 0);
           const netPayEstimated = Math.max(0, totalPerceptions - emp.totalDeductions);
           return {
             ...emp,
@@ -175,8 +246,9 @@ export function PayrollView({
       }
 
       toast.success("Bonos guardados en base de datos", {
-        description: "El cálculo de la pre-nómina ha sido actualizado permanentemente.",
+        description: "La pre-nómina se actualizará con el recálculo fiscal correspondiente.",
       });
+      router.refresh();
     } catch (err: unknown) {
       setEmployees(prevEmployees);
       const message = err instanceof Error ? err.message : "Error al actualizar bonos.";
@@ -203,12 +275,13 @@ export function PayrollView({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      const skippedMsg = result.skippedCount && result.skippedCount > 0
-        ? ` (${result.skippedCount} excluido(s) por falta de CLABE válida)`
-        : "";
+      const skippedMsg =
+        result.skippedCount && result.skippedCount > 0
+          ? ` (${result.skippedCount} excluido(s) por falta de CLABE válida)`
+          : "";
 
       toast.success("Layout de Dispersión Bancaria Generado", {
-        description: `Se descargó exitosamente: ${result.fileName} con ${result.includedCount ?? employees.length} registros${skippedMsg}.`,
+        description: `Se descargó ${result.fileName} con ${result.includedCount ?? employees.length} registros${skippedMsg}.`,
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Error al generar layout bancario.";
@@ -226,7 +299,7 @@ export function PayrollView({
 
     if (
       !confirm(
-        `¿Deseas confirmar la dispersión de la ${periodName} por un monto total neto de $${totalNetCalculated.toLocaleString()} MXN para ${employees.length} empleados?`
+        `¿Deseas confirmar la dispersión de la ${periodName} por un monto total neto de ${formatMXN(totalNetCalculated)} MXN para ${employees.length} empleados?`
       )
     ) {
       return;
@@ -247,6 +320,7 @@ export function PayrollView({
         ),
         totalDeductions: totalDeductionsCalculated,
         totalNet: totalNetCalculated,
+        fiscalParametersVersion: payrollSummary?.fiscalParametersVersion ?? null,
         employees,
       });
 
@@ -261,7 +335,7 @@ export function PayrollView({
       }
       setCurrentStatus("pagada");
       toast.success("Nómina dispersada y registrada con éxito", {
-        description: `Se procesó la orden por $${totalNetCalculated.toLocaleString()} MXN respaldada en Supabase.`,
+        description: `Se procesó la orden por ${formatMXN(totalNetCalculated)} MXN respaldada en Supabase.`,
       });
       router.refresh();
     } catch (err: unknown) {
@@ -280,7 +354,8 @@ export function PayrollView({
 
     if (!periodId || periodId.startsWith("payroll-")) {
       toast.error("Dispersión requerida", {
-        description: "Primero debes procesar y dispersar la nómina antes de emitir los CFDI fiscales ante el SAT.",
+        description:
+          "Primero debes procesar y dispersar la nómina antes de emitir los CFDI fiscales ante el SAT.",
       });
       return;
     }
@@ -307,7 +382,8 @@ export function PayrollView({
       });
       router.refresh();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Error inesperado al conectar con el PAC.";
+      const message =
+        err instanceof Error ? err.message : "Error inesperado al conectar con el PAC.";
       toast.error("Error de timbrado fiscal", { description: message });
     } finally {
       setIsStamping(false);
@@ -318,427 +394,601 @@ export function PayrollView({
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300 font-sans">
       {/* Header Unificado */}
       <CompanyPageHeader
-        title="Nómina, Percepciones & Dispersión"
-        description={`Pre-nómina para la ${periodName} (${startDate} al ${endDate}). Cálculo automático de LFT, IMSS, ISR y asistencias.`}
-      >
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Dropdown de layouts bancarios */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="font-bold text-xs flex items-center gap-1.5"
-                >
-                  <FileSpreadsheet className="size-3.5" />
-                  <span>Descargar Layout Bancario</span>
-                </Button>
-              }
+        title="Nómina & Dispersión"
+        description={`Pre-nómina para ${periodName} (${startDate} al ${endDate}). Cálculo conforme a LFT, ISR Art. 96 e IMSS 2.375%.`}
+        badge={
+          <div className="flex items-center gap-2 flex-wrap">
+            <CompanyStatusBadge
+              status={fiscalBlockError ? "destructive" : statusBadgeProps.status}
+              label={fiscalBlockError ? "Cálculo Bloqueado" : statusBadgeProps.label}
             />
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuLabel className="text-xs font-bold">
-                Formatos de Banca Empresarial
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => handleDownloadLayout("csv_universal")}
-                className="text-xs font-medium cursor-pointer"
+            {fiscalVersion && (
+              <Badge
+                variant="outline"
+                className="text-xs font-medium text-muted-foreground font-mono"
               >
-                <FileSpreadsheet className="size-3.5 mr-2 text-emerald-600" />
-                <span>CSV Universal (Banca / Excel)</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleDownloadLayout("bbva")}
-                className="text-xs font-medium cursor-pointer"
-              >
-                <Building2 className="size-3.5 mr-2 text-blue-600" />
-                <span>Layout BBVA (.TXT)</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleDownloadLayout("banorte")}
-                className="text-xs font-medium cursor-pointer"
-              >
-                <Building2 className="size-3.5 mr-2 text-red-600" />
-                <span>Layout Banorte B-Net (.TXT)</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleDownloadLayout("stp")}
-                className="text-xs font-medium cursor-pointer"
-              >
-                <Layers className="size-3.5 mr-2 text-indigo-600" />
-                <span>Layout STP SPEI Masivo (.CSV)</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <Button
-            size="sm"
-            onClick={handleDispersePayout}
-            disabled={isDispersing || currentStatus === "pagada" || currentStatus === "timbrada" || employees.length === 0}
-            className="font-bold text-xs flex items-center gap-1.5"
-          >
-            {isDispersing ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                <span>Dispersando...</span>
-              </>
-            ) : (
-              <>
-                <Receipt className="size-4" />
-                <span>
-                  {currentStatus === "pagada" || currentStatus === "timbrada"
-                    ? "Nómina Dispersada"
-                    : "Aprobar & Dispersar Nómina"}
-                </span>
-              </>
+                {`UMA ${fiscalVersion.uma_diaria} · Sub ${fiscalVersion.subsidio_empleo_mensual}`}
+              </Badge>
             )}
-          </Button>
-
-          {/* Botón de Timbrado SAT 4.0 */}
-          <Button
-            size="sm"
-            variant={currentStatus === "timbrada" ? "secondary" : "default"}
-            onClick={handleStampPayroll}
-            disabled={isStamping || currentStatus === "timbrada" || employees.length === 0}
-            className="font-bold text-xs flex items-center gap-1.5"
-          >
-            {isStamping ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                <span>Timbrando con PAC...</span>
-              </>
-            ) : currentStatus === "timbrada" ? (
-              <>
-                <ShieldCheck className="size-4" />
-                <span>Timbrada SAT (4.0)</span>
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="size-4" />
-                <span>Timbrar SAT 4.0</span>
-              </>
-            )}
-          </Button>
-        </div>
-      </CompanyPageHeader>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-            <span>Total Percepciones Brutas</span>
-            <DollarSign className="size-4 text-primary" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-foreground font-mono">
-            ${totalGrossCalculated.toLocaleString()} MXN
-          </div>
-          <p className="text-[11px] text-muted-foreground font-medium">
-            Sueldos base + bonos de quincena
-          </p>
-        </Card>
-
-        <Card className="p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-            <span>Horas Extras Autorizadas</span>
-            <Clock className="size-4 text-indigo-600 dark:text-indigo-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-indigo-600 dark:text-indigo-400 font-mono">
-            +${totalOvertimeCalculated.toLocaleString()} MXN
-          </div>
-          <p className="text-[11px] text-muted-foreground font-medium">
-            Integradas con tarifa 200%/300% LFT
-          </p>
-        </Card>
-
-        <Card className="p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-            <span>Deducciones Totales</span>
-            <AlertTriangle className="size-4 text-destructive" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-destructive font-mono">
-            -${totalDeductionsCalculated.toLocaleString()} MXN
-          </div>
-          <p className="text-[11px] text-muted-foreground font-medium">
-            Faltas, retardos, IMSS e ISR Art. 96
-          </p>
-        </Card>
-
-        <Card className="p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-            <span>Dispersión Neta Total</span>
-            <Badge
-              className={cn(
-                "border-none text-[10px]",
-                currentStatus === "pagada"
-                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold"
-                  : "bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold"
-              )}
-            >
-              {currentStatus === "pagada" ? "Dispersada" : "Por Dispersar"}
+            <Badge variant="secondary" className="text-[11px] font-medium">
+              PAC Sandbox
             </Badge>
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">
-            ${totalNetCalculated.toLocaleString()} MXN
+        }
+      >
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <FileSpreadsheet className="size-4" />
+                <span>Layout Bancario</span>
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuLabel className="text-xs font-semibold">
+              Formatos de Banca Empresarial
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => handleDownloadLayout("csv_universal")}
+              className="text-xs cursor-pointer"
+            >
+              <FileSpreadsheet className="size-3.5 mr-2 text-primary" />
+              <span>CSV Universal (Banca / Excel)</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => handleDownloadLayout("bbva")}
+              className="text-xs cursor-pointer"
+            >
+              <Building2 className="size-3.5 mr-2 text-muted-foreground" />
+              <span>Layout BBVA (.TXT)</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => handleDownloadLayout("banorte")}
+              className="text-xs cursor-pointer"
+            >
+              <Building2 className="size-3.5 mr-2 text-muted-foreground" />
+              <span>Layout Banorte B-Net (.TXT)</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => handleDownloadLayout("stp")}
+              className="text-xs cursor-pointer"
+            >
+              <Layers className="size-3.5 mr-2 text-muted-foreground" />
+              <span>Layout STP SPEI Masivo (.CSV)</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Button
+          size="sm"
+          variant={currentStatus === "pagada" || currentStatus === "timbrada" ? "secondary" : "default"}
+          onClick={handleDispersePayout}
+          disabled={
+            isDispersing ||
+            currentStatus === "pagada" ||
+            currentStatus === "timbrada" ||
+            employees.length === 0
+          }
+          className="gap-1.5"
+        >
+          {isDispersing ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              <span>Dispersando...</span>
+            </>
+          ) : (
+            <>
+              <Receipt className="size-4" />
+              <span>
+                {currentStatus === "pagada" || currentStatus === "timbrada"
+                  ? "Nómina Dispersada"
+                  : "Aprobar & Dispersar"}
+              </span>
+            </>
+          )}
+        </Button>
+
+        <Button
+          size="sm"
+          variant={currentStatus === "pagada" ? "default" : "outline"}
+          onClick={handleStampPayroll}
+          disabled={isStamping || currentStatus === "timbrada" || employees.length === 0}
+          className="gap-1.5"
+        >
+          {isStamping ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              <span>Timbrando...</span>
+            </>
+          ) : currentStatus === "timbrada" ? (
+            <>
+              <ShieldCheck className="size-4" />
+              <span>Timbrada SAT 4.0</span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="size-4" />
+              <span>Timbrar SAT 4.0</span>
+            </>
+          )}
+        </Button>
+      </CompanyPageHeader>
+
+      {/* Bloqueo estricto cuando faltan parámetros fiscales vigentes */}
+      {fiscalBlockError && (
+        <AttentionBanner
+          title={`Cálculo bloqueado para el periodo ${fiscalBlockError.periodDate}`}
+          description={`Faltan parámetros fiscales vigentes en la base de datos (${fiscalBlockError.missingParameters.join(", ")}). El motor bloquea el cálculo para evitar retenciones incorrectas hasta cargar las tablas vigentes.`}
+        />
+      )}
+
+      {/* Navegación interna de 5 pestañas estilo línea inferior con Hugeicons */}
+      <Tabs defaultValue="prenomina" className="space-y-4">
+        <div className="border-b border-border overflow-x-auto overflow-y-hidden">
+          <TabsList
+            variant="line"
+            className="group-data-horizontal/tabs:h-auto w-max min-w-full justify-start gap-2 sm:gap-6 rounded-none p-0 bg-transparent"
+          >
+            <TabsTrigger
+              value="prenomina"
+              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+            >
+              <HugeiconsIcon icon={Invoice01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
+              <span>Pre-nómina</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="especiales"
+              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+            >
+              <HugeiconsIcon icon={GiftIcon} size={18} strokeWidth={1.8} className="shrink-0" />
+              <span>Especiales</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="finiquitos"
+              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+            >
+              <HugeiconsIcon icon={Calculator01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
+              <span>Finiquitos</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="exportaciones"
+              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+            >
+              <HugeiconsIcon icon={BankIcon} size={18} strokeWidth={1.8} className="shrink-0" />
+              <span>Bancos, IDSE y SUA</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="reportes"
+              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+            >
+              <HugeiconsIcon icon={Analytics01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
+              <span>Reportes y Cumplimiento</span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="prenomina" className="space-y-4 mt-0">
+      {/* KPI Cards compactas */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <Card size="sm" className="gap-1 p-3 rounded-xl">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground truncate">
+              Percepciones Brutas
+            </span>
+            <div className="size-6 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <DollarSign className="size-3.5" />
+            </div>
           </div>
-          <p className="text-[11px] text-muted-foreground font-medium">
-            Monto transferido a {employees.length} empleados
+          <div className="text-lg font-bold text-foreground tracking-tight tabular-nums leading-tight">
+            {formatMXN(totalGrossCalculated)}{" "}
+            <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-tight truncate">
+            Sueldos base, bonos y prima
+          </p>
+        </Card>
+
+        <Card size="sm" className="gap-1 p-3 rounded-xl">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground truncate">
+              Horas Extras
+            </span>
+            <div className="size-6 rounded-md bg-info text-info-foreground flex items-center justify-center shrink-0">
+              <Clock className="size-3.5" />
+            </div>
+          </div>
+          <div className="text-lg font-bold text-foreground tracking-tight tabular-nums leading-tight">
+            +{formatMXN(totalOvertimeCalculated)}{" "}
+            <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-tight truncate">
+            Tarifa LFT 2x (9h/sem) y 3x
+          </p>
+        </Card>
+
+        <Card size="sm" className="gap-1 p-3 rounded-xl">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground truncate">
+              Deducciones Totales
+            </span>
+            <div className="size-6 rounded-md bg-error text-error-foreground flex items-center justify-center shrink-0">
+              <AlertTriangle className="size-3.5" />
+            </div>
+          </div>
+          <div className="text-lg font-bold text-destructive tracking-tight tabular-nums leading-tight">
+            -{formatMXN(totalDeductionsCalculated)}{" "}
+            <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-tight truncate">
+            Ausencias, IMSS 2.375% e ISR
+          </p>
+        </Card>
+
+        <Card size="sm" className="gap-1 p-3 rounded-xl">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground truncate">
+              Dispersión Neta
+            </span>
+            <div className="size-6 rounded-md bg-success text-success-foreground flex items-center justify-center shrink-0">
+              <CreditCard className="size-3.5" />
+            </div>
+          </div>
+          <div className="text-lg font-bold text-primary tracking-tight tabular-nums leading-tight">
+            {formatMXN(totalNetCalculated)}{" "}
+            <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-tight truncate">
+            {`${employees.length} colaborador${employees.length === 1 ? "" : "es"} en el periodo`}
           </p>
         </Card>
       </div>
 
-      {/* Missing Bank Account Warning Banner */}
+      {/* Alerta de cuentas CLABE faltantes (componente compartido) */}
       {employeesWithoutBank.length > 0 && (
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start sm:items-center gap-3 text-amber-900 dark:text-amber-200 text-xs">
-          <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
-          <div className="flex-1 leading-relaxed">
-            <span className="font-bold">Alerta para Dispersión Bancaria: </span>
-            {employeesWithoutBank.length} colaborador(es) no cuentan con una cuenta CLABE de 18 dígitos registrada. Quedarán excluidos automáticamente de los archivos de dispersión hasta registrar sus datos bancarios.
-          </div>
-        </div>
+        <AttentionBanner
+          title="Cuentas bancarias pendientes para dispersión"
+          description={`${employeesWithoutBank.length} colaborador(es) no cuentan con una CLABE de 18 dígitos registrada y serán excluidos de los archivos bancarios hasta completar sus datos.`}
+          actions={[
+            { label: "Completar en Plantilla", href: "/dashboard/company/employees" },
+          ]}
+        />
       )}
 
-      {/* Main Breakdown Table */}
-      <Card className="p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Buscar empleado, puesto o departamento..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 w-full"
-            />
+      {/* Tabla de Pre-Nómina */}
+      <Card className="overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-border flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
+            <div className="relative flex-1 max-w-md">
+              <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Buscar colaborador, puesto o departamento..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 w-full"
+              />
+            </div>
+
+            {departments.length > 1 && (
+              <Select
+                value={departmentFilter}
+                onValueChange={(val) => val && setDepartmentFilter(val)}
+              >
+                <SelectTrigger className="w-full sm:w-48">
+                  <SelectValue placeholder="Departamento" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos los departamentos</SelectItem>
+                  {departments.map((dept) => (
+                    <SelectItem key={dept} value={dept}>
+                      {dept}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
-          <Badge
-            variant="outline"
-            className="text-xs font-bold font-mono self-start sm:self-center"
-          >
-            {`${filteredEmployees.length} empleados en pre-nómina`}
-          </Badge>
+          <div className="flex items-center gap-2 self-start sm:self-center">
+            <Badge variant="secondary" className="text-xs font-medium tabular-nums">
+              {`${filteredEmployees.length} de ${employees.length} colaboradores`}
+            </Badge>
+          </div>
         </div>
 
         {employees.length === 0 ? (
-          <div className="p-12 text-center bg-muted/20 rounded-xl border border-dashed border-border/60 space-y-3">
-            <Users className="size-8 text-muted-foreground mx-auto stroke-1" />
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-foreground">
-                No hay empleados activos en la plantilla
-              </p>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Para calcular la nómina y dispersión bancaria, agrega empleados en el módulo de Plantilla o contrata candidatos desde reclutamiento.
-              </p>
-            </div>
-            <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/company/employees" />}
-              variant="outline"
-              size="sm"
-              className="mt-2 font-bold text-xs"
-            >
-              <Plus className="size-3.5 mr-1" />
-              Ir a Plantilla de Empleados
-            </Button>
+          <div className="p-8">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Users className="size-5" />
+                </EmptyMedia>
+                <EmptyTitle>No hay colaboradores activos en la plantilla</EmptyTitle>
+                <EmptyDescription>
+                  Agrega colaboradores en Plantilla o contrata candidatos para calcular la
+                  nómina y generar layouts de dispersión bancaria.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/company/employees" />}
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                >
+                  <Plus className="size-4" />
+                  <span>Ir a Plantilla</span>
+                </Button>
+              </EmptyContent>
+            </Empty>
           </div>
         ) : filteredEmployees.length === 0 ? (
-          <div className="p-8 text-center bg-muted/20 rounded-xl border border-dashed border-border/60">
-            <p className="text-xs text-muted-foreground">
-              No se encontraron empleados que coincidan con la búsqueda.
-            </p>
+          <div className="p-8">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Search className="size-5" />
+                </EmptyMedia>
+                <EmptyTitle>Sin resultados para tu búsqueda</EmptyTitle>
+                <EmptyDescription>
+                  No se encontraron colaboradores que coincidan con &ldquo;{searchQuery}&rdquo;.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           </div>
         ) : (
-          <div className="space-y-3">
-            {filteredEmployees.map((emp) => (
-              <div
-                key={emp.id}
-                className="p-4 rounded-xl border border-border/50 bg-background hover:border-border transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-              >
-                <div className="flex items-start gap-3.5 min-w-0">
-                  <Avatar className="size-11 rounded-xl shrink-0 border border-border/40">
-                    <AvatarImage src={emp.avatarUrl || ""} />
-                    <AvatarFallback className="rounded-xl text-xs font-bold bg-muted text-muted-foreground">
-                      {emp.employeeName.slice(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className="min-w-[240px]">Colaborador</TableHead>
+                  <TableHead className="text-right">Días</TableHead>
+                  <TableHead className="text-right">Percepciones</TableHead>
+                  <TableHead className="text-right">ISR / IMSS</TableHead>
+                  <TableHead className="text-right">Deducciones</TableHead>
+                  <TableHead className="text-right">Neto a Pagar</TableHead>
+                  <TableHead>Estado / Banco</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredEmployees.map((emp) => {
+                  const totalBonuses =
+                    emp.punctualityBonus + emp.attendanceBonus + emp.performanceBonus;
+                  const hasValidClabe = Boolean(
+                    emp.bankAccount?.clabe && /^\d{18}$/.test(emp.bankAccount.clabe.trim())
+                  );
 
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-sm font-extrabold text-foreground truncate">
-                        {emp.employeeName}
-                      </h4>
-                      <span className="text-xs text-muted-foreground font-medium">
-                        • {emp.jobTitle} ({emp.department})
-                      </span>
-                      {emp.cfdi?.status === "timbrado" ? (
-                        <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-none text-[10px] font-bold py-0 h-4">
-                          SAT CFDI
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px] text-muted-foreground border-border/60 py-0 h-4">
-                          Sin Timbre
-                        </Badge>
-                      )}
-                    </div>
+                  return (
+                    <TableRow key={emp.id}>
+                      <TableCell>
+                        <div className="flex items-start gap-3">
+                          <Avatar className="size-9 rounded-lg shrink-0 border border-border">
+                            <AvatarImage src={emp.avatarUrl || ""} />
+                            <AvatarFallback className="rounded-lg text-xs font-semibold bg-muted text-muted-foreground">
+                              {emp.employeeName.slice(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
 
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground font-semibold flex-wrap">
-                      <span>
-                        Sueldo Base:{" "}
-                        <strong className={emp.baseSalaryPeriod <= 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground"}>
-                          ${emp.baseSalaryPeriod.toLocaleString()}
-                        </strong>
-                      </span>
-                      {emp.baseSalaryPeriod <= 0 && (
-                        <>
-                          <span>•</span>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
-                            <AlertTriangle className="size-3 shrink-0" />
-                            <span>Sueldo base $0 —</span>
-                            <Link href="/dashboard/company/employees" className="underline hover:opacity-80">
-                              Configurar en Plantilla
-                            </Link>
-                          </span>
-                        </>
-                      )}
-                      <span>•</span>
-                      <span>
-                        Días:{" "}
-                        <strong className="text-foreground">{emp.daysWorked}</strong>
-                      </span>
-                      {emp.overtimeHours > 0 && (
-                        <>
-                          <span>•</span>
-                          <span className="text-indigo-600 dark:text-indigo-400 font-bold">
-                            +{emp.overtimeHours}h Extra (+${emp.overtimePay.toLocaleString()})
-                          </span>
-                        </>
-                      )}
-                      {(emp.punctualityBonus > 0 ||
-                        emp.attendanceBonus > 0 ||
-                        emp.performanceBonus > 0) && (
-                        <>
-                          <span>•</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                            +${emp.punctualityBonus + emp.attendanceBonus + emp.performanceBonus} Bonos
-                          </span>
-                        </>
-                      )}
-                      {emp.unjustifiedAbsences > 0 && (
-                        <>
-                          <span>•</span>
-                          <span className="text-destructive font-bold">
-                            -{emp.unjustifiedAbsences} Falta (-${emp.absenceDeductions})
-                          </span>
-                        </>
-                      )}
-                      {((emp.incidentDelays ?? 0) > 0 || (emp.delayAbsenceEquivalents ?? 0) > 0) && (
-                        <>
-                          <span>•</span>
-                          <span className="text-amber-700 dark:text-amber-300 font-semibold">
-                            {emp.incidentDelays ?? 0} retardos → {emp.delayAbsenceEquivalents ?? 0}{" "}
-                            {(emp.delayAbsenceEquivalents ?? 0) === 1 ? "falta" : "faltas"} (−$
-                            {(emp.delayConversionDeduction ?? 0).toLocaleString()})
-                          </span>
-                        </>
-                      )}
-                      {(emp.absorbedIncidentsCount ?? 0) > 0 && (
-                        <>
-                          <span>•</span>
-                          <Badge
+                          <div className="min-w-0 space-y-1">
+                            <div className="font-semibold text-sm text-foreground truncate">
+                              {emp.employeeName}
+                            </div>
+                            <div className="text-xs text-muted-foreground truncate">
+                              {emp.jobTitle} · {emp.department}
+                            </div>
+
+                            {/* Señales contextuales del periodo */}
+                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                              {emp.baseSalaryPeriod <= 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-warning text-warning-foreground border-transparent text-[11px] gap-1"
+                                >
+                                  <AlertTriangle className="size-3" />
+                                  <span>Sueldo $0 —</span>
+                                  <Link
+                                    href="/dashboard/company/employees"
+                                    className="underline hover:opacity-80"
+                                  >
+                                    Configurar
+                                  </Link>
+                                </Badge>
+                              )}
+                              {emp.overtimeHours > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-info text-info-foreground border-transparent text-[11px]"
+                                >
+                                  {`+${emp.overtimeHours}h extra (${formatMXN(emp.overtimePay)})`}
+                                </Badge>
+                              )}
+                              {totalBonuses > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-success text-success-foreground border-transparent text-[11px]"
+                                >
+                                  {`+${formatMXN(totalBonuses)} bonos`}
+                                </Badge>
+                              )}
+                              {(emp.vacationPremiumPay ?? 0) > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-success text-success-foreground border-transparent text-[11px]"
+                                >
+                                  {`Prima vac. +${formatMXN(emp.vacationPremiumPay ?? 0)}`}
+                                </Badge>
+                              )}
+                              {emp.unjustifiedAbsences > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-error text-error-foreground border-transparent text-[11px]"
+                                >
+                                  {`-${emp.unjustifiedAbsences} falta(s)`}
+                                </Badge>
+                              )}
+                              {(emp.suspensionDays ?? 0) > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-error text-error-foreground border-transparent text-[11px]"
+                                >
+                                  {`Suspensión ${emp.suspensionDays}d`}
+                                </Badge>
+                              )}
+                              {((emp.incidentDelays ?? 0) > 0 ||
+                                (emp.delayAbsenceEquivalents ?? 0) > 0) && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-warning text-warning-foreground border-transparent text-[11px]"
+                                >
+                                  {`${emp.incidentDelays ?? 0} retardos → ${emp.delayAbsenceEquivalents ?? 0} ${(emp.delayAbsenceEquivalents ?? 0) === 1 ? "falta" : "faltas"} (−$${(emp.delayConversionDeduction ?? 0).toLocaleString()})`}
+                                </Badge>
+                              )}
+                              {(emp.imssDisabilityDays ?? 0) > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-info text-info-foreground border-transparent text-[11px]"
+                                >
+                                  {`Incapacidad IMSS: ${emp.imssDisabilityDays}d${(emp.imssComplementPay ?? 0) > 0 ? ` (+${formatMXN(emp.imssComplementPay ?? 0)} comp.)` : ""}`}
+                                </Badge>
+                              )}
+                              {(emp.absorbedIncidentsCount ?? 0) > 0 && (
+                                <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                                  {`${emp.absorbedIncidentsCount} ${emp.absorbedIncidentsCount === 1 ? "absorbida por asistencia" : "absorbidas por asistencia"}`}
+                                </Badge>
+                              )}
+                              {(emp.deferredIncidentsCount ?? 0) > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-warning text-warning-foreground border-transparent text-[11px]"
+                                >
+                                  {`${emp.deferredIncidentsCount} pasa(n) al siguiente periodo`}
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="text-right tabular-nums text-sm font-medium text-foreground">
+                        {emp.daysWorked}
+                      </TableCell>
+
+                      <TableCell className="text-right tabular-nums">
+                        <div className="text-sm font-semibold text-foreground">
+                          {formatMXN(emp.totalPerceptions)}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Base {formatMXN(emp.baseSalaryPeriod)}
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="text-right tabular-nums">
+                        <div className="text-xs font-medium text-foreground">
+                          ISR {formatMXN(emp.isrEstimated)}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          IMSS {formatMXN(emp.imssDeduction)}
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="text-right tabular-nums text-sm font-medium text-destructive">
+                        -{formatMXN(emp.totalDeductions)}
+                      </TableCell>
+
+                      <TableCell className="text-right tabular-nums">
+                        <span className="text-sm font-bold text-primary">
+                          {formatMXN(emp.netPayEstimated)}
+                        </span>
+                      </TableCell>
+
+                      <TableCell>
+                        <div className="flex flex-col gap-1 items-start">
+                          {emp.cfdi?.status === "timbrado" ? (
+                            <CompanyStatusBadge status="success" label="SAT CFDI" />
+                          ) : (
+                            <CompanyStatusBadge status="neutral" label="Sin Timbre" />
+                          )}
+                          {hasValidClabe && emp.bankAccount ? (
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {emp.bankAccount.bankName} ••••{emp.bankAccount.clabe.slice(-4)}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-medium text-warning-foreground">
+                              Sin CLABE válida
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
                             variant="outline"
-                            className="text-[10px] py-0 h-4 text-muted-foreground border-border/60"
+                            onClick={() => setSelectedAdjustEmployee(emp)}
+                            className="h-8 px-2.5 text-xs gap-1"
                           >
-                            {emp.absorbedIncidentsCount}{" "}
-                            {emp.absorbedIncidentsCount === 1
-                              ? "absorbida por asistencia"
-                              : "absorbidas por asistencia"}
-                          </Badge>
-                        </>
-                      )}
-                      {(emp.imssDisabilityDays ?? 0) > 0 && (
-                        <>
-                          <span>•</span>
-                          <Badge
+                            <Edit2 className="size-3.5" />
+                            <span>Bonos</span>
+                          </Button>
+                          <Button
+                            size="sm"
                             variant="outline"
-                            className="text-[10px] py-0 h-4 text-sky-700 dark:text-sky-300 border-sky-500/30 bg-sky-500/10"
+                            onClick={() => setSelectedSlipEmployee(emp)}
+                            className="h-8 px-2.5 text-xs gap-1"
                           >
-                            Incapacidad IMSS: {emp.imssDisabilityDays}d (subsidio IMSS
-                            {(emp.imssComplementPay ?? 0) > 0
-                              ? ` +$${emp.imssComplementPay?.toLocaleString()} comp.`
-                              : ""}
-                            )
-                          </Badge>
-                        </>
-                      )}
-                      {(emp.deferredIncidentsCount ?? 0) > 0 && (
-                        <>
-                          <span>•</span>
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] py-0 h-4 text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10"
-                          >
-                            {emp.deferredIncidentsCount} pasa(n) al siguiente periodo
-                          </Badge>
-                        </>
-                      )}
-                      {emp.bankAccount?.clabe && /^\d{18}$/.test(emp.bankAccount.clabe.trim()) ? (
-                        <>
-                          <span>•</span>
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            {emp.bankAccount.bankName} ••••{emp.bankAccount.clabe.slice(-4)}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span>•</span>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
-                            <AlertTriangle className="size-3 shrink-0" />
-                            Sin cuenta CLABE (No dispersable)
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Net Pay and Actions */}
-                <div className="flex items-center gap-3 self-end lg:self-center shrink-0">
-                  <div className="text-right">
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase block">
-                      Pago Neto Estimado
-                    </span>
-                    <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
-                      ${emp.netPayEstimated.toLocaleString()} MXN
-                    </span>
-                  </div>
-
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setSelectedAdjustEmployee(emp)}
-                    className="h-8 px-2.5 rounded-lg text-xs font-bold border-border/70 flex items-center gap-1"
-                  >
-                    <Edit2 className="size-3" />
-                    <span>Ajustar Bonos</span>
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setSelectedSlipEmployee(emp)}
-                    className="h-8 px-2.5 rounded-lg text-xs font-bold border-border/70 flex items-center gap-1"
-                  >
-                    <Eye className="size-3" />
-                    <span>Ver Recibo</span>
-                  </Button>
-                </div>
-              </div>
-            ))}
+                            <Eye className="size-3.5" />
+                            <span>Recibo</span>
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
           </div>
         )}
       </Card>
+        </TabsContent>
 
-      {/* Modal 1: Individual Pay Slip */}
+        <TabsContent value="especiales" className="mt-0">
+          <PayrollSpecialRunsTab
+            employees={employees}
+            umaDiaria={umaDiaria}
+            periodEndDate={endDate}
+          />
+        </TabsContent>
+
+        <TabsContent value="finiquitos" className="mt-0">
+          <PayrollSettlementTab
+            employees={employees}
+            salarioMinimoGeneral={salarioMinimoGeneral}
+            defaultDate={endDate}
+          />
+        </TabsContent>
+
+        <TabsContent value="exportaciones" className="mt-0">
+          <PayrollExportsTab
+            employees={employees}
+            onDownloadBankLayout={handleDownloadLayout}
+          />
+        </TabsContent>
+
+        <TabsContent value="reportes" className="mt-0">
+          <PayrollReportsComplianceTab
+            employees={employees}
+            periodName={periodName}
+            periodEndDate={endDate}
+            fiscalBundle={fiscalBundle}
+          />
+        </TabsContent>
+      </Tabs>
+
+      {/* Modal 1: Recibo Individual */}
       <PayrollSlipModal
         isOpen={!!selectedSlipEmployee}
         onOpenChange={(open) => !open && setSelectedSlipEmployee(null)}
@@ -747,7 +997,7 @@ export function PayrollView({
         companyName={companyName}
       />
 
-      {/* Modal 2: Adjust Bonuses */}
+      {/* Modal 2: Ajustar Bonos */}
       <AdjustPayrollItemModal
         isOpen={!!selectedAdjustEmployee}
         onOpenChange={(open) => !open && setSelectedAdjustEmployee(null)}

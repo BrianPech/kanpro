@@ -16,6 +16,7 @@ import {
   resolveExpiredClarificationIncident,
 } from "@/modules/company/strategies/incident-payroll-impact.strategy";
 import { CompanyPayrollService } from "@/modules/company/services/company-payroll";
+import { createMockFiscalParametersRepo } from "./helpers/fiscal-parameters.fixture";
 import { CompanyIncidentsService } from "@/modules/company/services/company-incidents";
 import type {
   IncidentsRepository,
@@ -295,7 +296,7 @@ describe("B3 (1-3): Reglas de retardos, séptimo día, sin multa ilegal de $100 
       ]),
     };
 
-    const service = new CompanyPayrollService(buildPayrollClient({}), repo);
+    const service = new CompanyPayrollService(buildPayrollClient({}), repo, createMockFiscalParametersRepo());
     const { summary } = await service.getCompanyPayrollData("comp-A", refDate);
     const emp = summary.employees[0];
 
@@ -330,7 +331,8 @@ describe("B3 (1-3): Reglas de retardos, séptimo día, sin multa ilegal de $100 
           { employee_id: "emp-1", work_date: "2026-10-03", status: "retardo" },
         ],
       }),
-      repo
+      repo,
+      createMockFiscalParametersRepo()
     );
 
     const { summary } = await service.getCompanyPayrollData("comp-A", refDate);
@@ -419,7 +421,7 @@ describe("B3 (1-3): Reglas de retardos, séptimo día, sin multa ilegal de $100 
     );
 
     // Y en nómina, ya vencida se descuenta automáticamente como falta injustificada
-    const payrollService = new CompanyPayrollService(buildPayrollClient({}), repo);
+    const payrollService = new CompanyPayrollService(buildPayrollClient({}), repo, createMockFiscalParametersRepo());
     const { summary } = await payrollService.getCompanyPayrollData("comp-A", afterDeadline);
     expect(summary.employees[0].unjustifiedAbsences).toBe(1);
     expect(summary.employees[0].absenceDeductions).toBe(calculateAbsenceDeduction(12000, 1, "proporcional"));
@@ -427,6 +429,7 @@ describe("B3 (1-3): Reglas de retardos, séptimo día, sin multa ilegal de $100 
 
   test("H1: config null paga bonos 0; config explícito 5% paga 5% salvo incidencia", async () => {
     const refDate = new Date("2026-10-10T18:00:00.000Z");
+    const fiscalRepo = createMockFiscalParametersRepo();
     const emptyRepo: IncidentsRepository = {
       create: vi.fn(),
       updateStatus: vi.fn(),
@@ -440,7 +443,8 @@ describe("B3 (1-3): Reglas de retardos, séptimo día, sin multa ilegal de $100 
 
     const withNull = await new CompanyPayrollService(
       buildPayrollClient({ payrollImpactConfig: null }),
-      emptyRepo
+      emptyRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     expect(withNull.summary.employees[0].punctualityBonus).toBe(0);
     expect(withNull.summary.employees[0].attendanceBonus).toBe(0);
@@ -461,7 +465,8 @@ describe("B3 (1-3): Reglas de retardos, séptimo día, sin multa ilegal de $100 
     };
     const withFivePercent = await new CompanyPayrollService(
       buildPayrollClient({ payrollImpactConfig: explicitFivePercent }),
-      emptyRepo
+      emptyRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     expect(withFivePercent.summary.employees[0].punctualityBonus).toBe(300);
     expect(withFivePercent.summary.employees[0].attendanceBonus).toBe(300);
@@ -474,7 +479,8 @@ describe("B3 (1-3): Reglas de retardos, séptimo día, sin multa ilegal de $100 
     };
     const withDelay = await new CompanyPayrollService(
       buildPayrollClient({ payrollImpactConfig: explicitFivePercent }),
-      delayRepo
+      delayRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     expect(withDelay.summary.employees[0].punctualityBonus).toBe(0);
     expect(withDelay.summary.employees[0].attendanceBonus).toBe(300);

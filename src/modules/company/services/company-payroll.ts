@@ -5,17 +5,24 @@ import {
   PayrollEmployeeItem,
 } from "../types/payroll";
 import {
-  fromMonthlyEquivalentSalary,
   getMexicoDateISO,
   getPeriodDays,
 } from "@/lib/formatters";
 import {
   getFortnightPeriodInfo,
-  calculateMexicanISR,
-  calculateIMSSWorkerShare,
   calculateAbsenceDeduction,
+  calculateEmployeePayroll,
+  roundCurrency,
   FortnightPeriodInfo,
 } from "../utils/payroll-calculator";
+import { calculateVacationPremium } from "../utils/vacation-calculator";
+import {
+  SupabaseFiscalParametersRepository,
+  normalizeFiscalPeriodicity,
+  resolveRequiredPayrollFiscalParameters,
+  type FiscalParametersRepository,
+  type FiscalPeriodicity,
+} from "../repositories/fiscal-parameters.repository";
 import { parseCompanyWorkRulesConfig } from "../strategies/company-policies.parser";
 import {
   evaluatePeriodBonuses,
@@ -77,13 +84,17 @@ export interface CompanyPayrollDataResult {
 
 export class CompanyPayrollService {
   private readonly incidentsRepository: IncidentsRepository;
+  private readonly fiscalParametersRepository: FiscalParametersRepository;
 
   constructor(
     private readonly supabase: SupabaseClient<Database>,
-    incidentsRepository?: IncidentsRepository
+    incidentsRepository?: IncidentsRepository,
+    fiscalParametersRepository?: FiscalParametersRepository
   ) {
     this.incidentsRepository =
       incidentsRepository ?? new SupabaseIncidentsRepository(supabase);
+    this.fiscalParametersRepository =
+      fiscalParametersRepository ?? new SupabaseFiscalParametersRepository(supabase);
   }
 
   /**
@@ -150,6 +161,7 @@ export class CompanyPayrollService {
       attendanceRes,
       periodIncidents,
       leavesRes,
+      fiscalBundle,
     ] = await Promise.all([
       this.supabase
         .from("company_employees")
@@ -160,6 +172,7 @@ export class CompanyPayrollService {
           job_title,
           department,
           avatar_url,
+          hire_date,
           base_salary_monthly,
           payment_frequency,
           status,
@@ -178,6 +191,7 @@ export class CompanyPayrollService {
           status,
           dispersed_at,
           timbrada_at,
+          fiscal_parameters_version,
           company_payroll_items (*)
         `)
         .eq("company_id", companyId)
@@ -196,6 +210,7 @@ export class CompanyPayrollService {
         endDate
       ),
       leavesPromise,
+      this.fiscalParametersRepository.listForPeriod(endDate),
     ]);
 
     const incidentsByEmp = new Map<string, IncidentRow[]>();
@@ -243,6 +258,21 @@ export class CompanyPayrollService {
     const activeEmployees = employeesRes.data || [];
     const attendanceRecords: AttendanceRow[] = attendanceRes.data || [];
 
+    // Bloqueo estricto si faltan parámetros fiscales vigentes para el periodo y sus periodicidades
+    const requiredPeriodicities: FiscalPeriodicity[] =
+      activeEmployees.length > 0
+        ? activeEmployees.map((emp) =>
+            normalizeFiscalPeriodicity(
+              hasExplicitPeriodicity ? periodType : emp.payment_frequency || periodType
+            )
+          )
+        : [normalizeFiscalPeriodicity(periodType)];
+    const resolvedFiscal = resolveRequiredPayrollFiscalParameters(
+      fiscalBundle,
+      endDate,
+      requiredPeriodicities
+    );
+
     const attendanceByEmp = new Map<string, AttendanceRow[]>();
     attendanceRecords.forEach((att) => {
       const list = attendanceByEmp.get(att.employee_id) || [];
@@ -271,16 +301,14 @@ export class CompanyPayrollService {
       const effectiveFreq = hasExplicitPeriodicity
         ? periodType
         : emp.payment_frequency || periodType;
+      const empPeriodicity = normalizeFiscalPeriodicity(effectiveFreq);
       const periodDays = getPeriodDays(effectiveFreq);
-      const rawBaseSalaryPeriod = Math.round(
-        fromMonthlyEquivalentSalary(monthlySalary, effectiveFreq)
-      );
 
       const empAtt = attendanceByEmp.get(emp.id) || [];
       const attendanceAbsences = empAtt.filter((a) => a.status === "falta_injustificada").length;
       const lateArrivals = empAtt.filter((a) => a.status === "retardo").length;
 
-      // Impacto de incidencias aplicadas por RH (faltas, acumulación de retardos, incapacidades y reconocimientos)
+      // Impacto de incidencias aplicadas por RH (faltas, acumulación de retardos, suspensiones, incapacidades y reconocimientos)
       const resolvedEmpIncidents = (incidentsByEmp.get(emp.id) || []).map((i) => {
         const resolved = resolveExpiredClarificationIncident(i, refDate);
         return {
@@ -309,6 +337,11 @@ export class CompanyPayrollService {
       ).calculate({ monthlySalary, count: incidentDelays });
       const unjustifiedAbsences = attendanceAbsences + incidentImpact.absenceEquivalents;
 
+      // Suspensiones aprobadas en el periodo: días sin goce de salario
+      const suspensionDays = empIncidents
+        .filter((i) => i.category === "suspension" && (i.status === "aprobado" || i.status === "resuelto"))
+        .reduce((acc, inc) => acc + Math.max(1, Number(inc.dias_amparados) || 1), 0);
+
       // Incapacidades IMSS dentro del corte: nunca cuentan como falta ni se pagan como salario ordinario
       const imssIncidents = empIncidents.filter((i) => i.category === "incapacidad");
       let imssDisabilityDays = 0;
@@ -333,16 +366,21 @@ export class CompanyPayrollService {
         }
       }
 
-      // Permisos aprobados en el periodo (catálogo config: con goce íntegro vs sin goce)
+      // Permisos aprobados en el periodo (vacaciones -> prima vacacional 25%, con goce vs sin goce)
       const empLeaves = leavesByEmp.get(emp.id) || [];
       let paidLeaveDays = 0;
       let unpaidLeaveDays = 0;
-      let unpaidLeaveDeduction = 0;
+      let vacationDaysInPeriod = 0;
       const leaveBonusTriggers: Array<{ category: IncidentCategory; status: string; incident_date: string }> = [];
       for (const leave of empLeaves) {
         if (leave.request_type === "incapacidad_imss") continue;
         const overlapDays = countOverlapDays(leave.start_date, leave.end_date, startDate, endDate);
         if (overlapDays <= 0) continue;
+        if (leave.request_type === "vacaciones") {
+          paidLeaveDays += overlapDays;
+          vacationDaysInPeriod += overlapDays;
+          continue;
+        }
         const leaveKey = leave.request_type as LeaveCatalogueKey;
         if (!(leaveKey in workRules.leaveCatalogue)) continue;
         const leaveEffect = evaluateLeavePolicyEffect({
@@ -355,7 +393,6 @@ export class CompanyPayrollService {
           paidLeaveDays += overlapDays;
         } else {
           unpaidLeaveDays += overlapDays;
-          unpaidLeaveDeduction += leaveEffect.unpaidDeduction;
           if (leaveEffect.affectsBonuses) {
             leaveBonusTriggers.push({
               category: "falta_injustificada",
@@ -366,20 +403,14 @@ export class CompanyPayrollService {
         }
       }
 
-      // Días trabajados y salario ordinario pagado (IMSS y sin goce no se pagan como salario ordinario)
-      const daysWorked = Math.max(
-        0,
-        periodDays - unjustifiedAbsences - imssDisabilityDays - unpaidLeaveDays
-      );
-      const baseSalaryPeriod =
-        imssDisabilityDays > 0 || unpaidLeaveDays > 0
-          ? Math.round(
-              (monthlySalary / 30) *
-                Math.max(0, periodDays - imssDisabilityDays - unpaidLeaveDays)
-            )
-          : rawBaseSalaryPeriod;
+      const vacationPremiumPay =
+        vacationDaysInPeriod > 0
+          ? calculateVacationPremium(monthlySalary, vacationDaysInPeriod).premiumAmount
+          : 0;
 
       let overtimeHours = 0;
+      let doubleOvertimePay = 0;
+      let tripleOvertimePay = 0;
       let overtimePay = 0;
       const overtimeEntries = empAtt
         .filter((a) => Number(a.overtime_hours) > 0)
@@ -397,6 +428,8 @@ export class CompanyPayrollService {
           config: workRules,
         });
         overtimeHours = otResult.authorizedHoursPaid;
+        doubleOvertimePay = otResult.doublePay;
+        tripleOvertimePay = otResult.triplePay;
         overtimePay = otResult.totalOvertimePay;
       }
 
@@ -426,23 +459,34 @@ export class CompanyPayrollService {
           ? calculateAbsenceDeduction(monthlySalary, unjustifiedAbsences, "completo")
           : calculateAbsenceDeduction(monthlySalary, attendanceAbsences, impactConfig.seventhDayMode) +
             incidentImpact.deduction;
-      // Decisión 5 (Art. 107 LFT): eliminada multa fija de $100; el retardo se descuenta solo vía conversión por incidencia.
+      // Art. 107 LFT: prohibidas las multas; los retardos solo convierten a falta equivalente vía regla de empresa.
       const delayDeductions = 0;
-      const imssDeduction = calculateIMSSWorkerShare(monthlySalary);
 
-      const taxablePerceptions =
-        baseSalaryPeriod +
-        overtimePay +
-        punctualityBonus +
-        attendanceBonus +
-        performanceBonus +
-        imssComplementPay;
-      const isrEstimated = calculateMexicanISR(taxablePerceptions);
-
-      const totalPerceptions = taxablePerceptions;
-      const totalDeductions =
-        absenceDeductions + delayDeductions + unpaidLeaveDeduction + imssDeduction + isrEstimated;
-      const netPayEstimated = Math.max(0, totalPerceptions - totalDeductions);
+      const empIsrBrackets = resolvedFiscal.isrBracketsByPeriodicity[empPeriodicity]!.value;
+      const receipt = calculateEmployeePayroll({
+        monthlySalary,
+        periodicity: empPeriodicity,
+        periodDays,
+        hireDate: emp.hire_date,
+        periodEndDate: endDate,
+        unjustifiedAbsences,
+        absenceDeductions,
+        imssDisabilityDays,
+        unpaidLeaveDays,
+        suspensionDays,
+        doubleOvertimePay,
+        tripleOvertimePay,
+        punctualityBonus,
+        attendanceBonus,
+        performanceBonus,
+        vacationPremiumPay,
+        imssComplementPay,
+        infonavitDeduction: 0,
+        umaDiaria: resolvedFiscal.uma.value.diaria,
+        salarioMinimoGeneral: resolvedFiscal.salarioMinimo.value.general,
+        subsidioEmpleo: resolvedFiscal.subsidioEmpleo.value,
+        isrBrackets: empIsrBrackets,
+      });
 
       const clabeAccount = emp.clabe_account?.trim();
       const hasValidClabe = Boolean(clabeAccount && /^\d{18}$/.test(clabeAccount));
@@ -458,19 +502,30 @@ export class CompanyPayrollService {
         jobTitle: emp.job_title || "Puesto General",
         department: emp.department || "Operaciones",
         avatarUrl: emp.avatar_url,
-        baseSalaryPeriod,
-        daysWorked,
+        hireDate: emp.hire_date,
+        monthlySalary,
+        dailySalary: receipt.dailySalary,
+        baseSalaryPeriod: receipt.baseSalaryPeriod,
+        daysWorked: receipt.daysWorked,
         overtimeHours,
         overtimePay,
         punctualityBonus,
         attendanceBonus,
         performanceBonus,
+        vacationPremiumPay,
         unjustifiedAbsences,
         absenceDeductions,
         lateArrivals,
         delayDeductions,
-        imssDeduction,
-        isrEstimated,
+        imssDeduction: receipt.imssDeduction,
+        isrEstimated: receipt.isrEstimated,
+        infonavitDeduction: receipt.infonavitDeduction,
+        exemptAmount: receipt.exemptAmount,
+        taxableBase: receipt.taxableBase,
+        isrBeforeSubsidy: receipt.isrBeforeSubsidy,
+        employmentSubsidy: receipt.employmentSubsidy,
+        integrationFactor: receipt.integrationFactor,
+        sbcDaily: receipt.sbcDaily,
         incidentDelays,
         absenceEquivalents: incidentImpact.absenceEquivalents,
         delayAbsenceEquivalents: delayImpact.absenceEquivalents,
@@ -478,14 +533,15 @@ export class CompanyPayrollService {
         delaysPerAbsenceRule: impactConfig.delaysPerAbsence,
         delayDeductionDaysRule: impactConfig.delayDeductionDays,
         absorbedIncidentsCount: absorbedByAttendance.length,
+        suspensionDays,
         imssDisabilityDays,
         imssComplementPay,
         unpaidLeaveDays,
         paidLeaveDays,
         deferredIncidentsCount,
-        totalPerceptions,
-        totalDeductions,
-        netPayEstimated,
+        totalPerceptions: receipt.totalPerceptions,
+        totalDeductions: receipt.totalDeductions,
+        netPayEstimated: receipt.netPayEstimated,
         bankAccount,
         hasValidBankDetails: hasValidClabe,
         cfdi: savedItem?.cfdi_uuid
@@ -501,11 +557,11 @@ export class CompanyPayrollService {
           : undefined,
       });
 
-      sumGross += totalPerceptions;
-      sumOvertime += overtimePay;
-      sumBonuses += (punctualityBonus + attendanceBonus + performanceBonus);
-      sumDeductions += totalDeductions;
-      sumNet += netPayEstimated;
+      sumGross = roundCurrency(sumGross + receipt.totalPerceptions);
+      sumOvertime = roundCurrency(sumOvertime + overtimePay);
+      sumBonuses = roundCurrency(sumBonuses + punctualityBonus + attendanceBonus + performanceBonus);
+      sumDeductions = roundCurrency(sumDeductions + receipt.totalDeductions);
+      sumNet = roundCurrency(sumNet + receipt.netPayEstimated);
     }
 
     const currentStatus = (savedPayroll?.status as "borrador" | "calculada" | "dispersada" | "pagada" | "timbrada") || "calculada";
@@ -527,6 +583,7 @@ export class CompanyPayrollService {
       totalDeductions: sumDeductions,
       totalNet: sumNet,
       employeesCount: payrollEmployees.length,
+      fiscalParametersVersion: resolvedFiscal.versionSnapshot,
       employees: payrollEmployees,
     };
 
@@ -671,6 +728,7 @@ export class CompanyPayrollService {
           p_total_deductions: input.totalDeductions,
           p_total_net: input.totalNet,
           p_items: rpcItems,
+          p_fiscal_parameters_version: input.fiscalParametersVersion ?? null,
         }
       );
 
@@ -705,6 +763,9 @@ export class CompanyPayrollService {
           total_deductions: input.totalDeductions,
           total_net: input.totalNet,
           employees_count: input.employees?.length ?? 1,
+          ...(input.fiscalParametersVersion
+            ? { fiscal_parameters_version: input.fiscalParametersVersion }
+            : {}),
           updated_at: nowIso,
         })
         .eq("id", payrollId)
@@ -731,6 +792,9 @@ export class CompanyPayrollService {
           total_deductions: input.totalDeductions,
           total_net: input.totalNet,
           employees_count: input.employees.length,
+          ...(input.fiscalParametersVersion
+            ? { fiscal_parameters_version: input.fiscalParametersVersion }
+            : {}),
         })
         .select("id")
         .single();

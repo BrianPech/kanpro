@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
 import { BUSINESS_TIME_ZONE } from "@/lib/formatters";
 import { CompanyPayrollService } from "@/modules/company/services/company-payroll";
+import { createMockFiscalParametersRepo } from "./helpers/fiscal-parameters.fixture";
 import { CompanyTenantService } from "@/modules/company/services/company-tenant.service";
 import { calculateEarlyDepartureMinutes } from "@/modules/company/services/company-attendance";
 import { CompanyLeavesService } from "@/modules/company/services/company-leaves";
@@ -235,7 +236,11 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
       },
       leaves: [linkedLeave],
     });
-    const service = new CompanyPayrollService(client, buildIncidentsRepo([imssIncident]));
+    const service = new CompanyPayrollService(
+      client,
+      buildIncidentsRepo([imssIncident]),
+      createMockFiscalParametersRepo()
+    );
 
     const { summary } = await service.getCompanyPayrollData(
       "comp-A",
@@ -267,7 +272,11 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
         attendanceBonus: { enabled: false, amount: 0, type: "fixed", cancelledBy: [] },
       },
     });
-    const service = new CompanyPayrollService(client, buildIncidentsRepo([postCutoffDelay]));
+    const service = new CompanyPayrollService(
+      client,
+      buildIncidentsRepo([postCutoffDelay]),
+      createMockFiscalParametersRepo()
+    );
 
     const { summary } = await service.getCompanyPayrollData(
       "comp-A",
@@ -440,9 +449,11 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
     // Empresa nueva con el config guardado -> bonos 0
     const refDate = new Date("2026-10-10T18:00:00.000Z");
     const emptyRepo = buildIncidentsRepo([]);
+    const fiscalRepo = createMockFiscalParametersRepo();
     const newCompanyPayroll = await new CompanyPayrollService(
       buildPayrollClient({ payrollImpactConfig: savedConfig }),
-      emptyRepo
+      emptyRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-qa-reglas-new", refDate);
     expect(newCompanyPayroll.summary.employees[0].punctualityBonus).toBe(0);
     expect(newCompanyPayroll.summary.employees[0].attendanceBonus).toBe(0);
@@ -468,7 +479,8 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
     };
     const existingClean = await new CompanyPayrollService(
       buildPayrollClient({ payrollImpactConfig: backfilledConfig }),
-      emptyRepo
+      emptyRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     expect(existingClean.summary.employees[0].punctualityBonus).toBe(375);
     expect(existingClean.summary.employees[0].attendanceBonus).toBe(375);
@@ -477,6 +489,7 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
   test("H2: nómina con multiplicadores estándar 2x/3x topa horas extras dobles a 9/semana y respeta requiresPriorAuthorization", async () => {
     const refDate = new Date("2026-10-10T18:00:00.000Z");
     const emptyRepo = buildIncidentsRepo([]);
+    const fiscalRepo = createMockFiscalParametersRepo();
 
     // 12 horas en la misma semana (lun 5, mar 6, mie 7 oct 2026), salario $24,000 ($800/día, $100/h)
     const sameWeekEntries = [
@@ -487,7 +500,8 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
 
     const defaultCapRes = await new CompanyPayrollService(
       buildPayrollClient({ payrollImpactConfig: null, attendance: sameWeekEntries, monthlySalary: 24000 }),
-      emptyRepo
+      emptyRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     expect(defaultCapRes.summary.employees[0].overtimeHours).toBe(12);
     // 9h @ 2x ($1,800) + 3h @ 3x ($900) = $2,700 (no $2,400)
@@ -500,7 +514,8 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
     ];
     const twoWeeksRes = await new CompanyPayrollService(
       buildPayrollClient({ payrollImpactConfig: null, attendance: twoWeeksEntries, monthlySalary: 24000 }),
-      emptyRepo
+      emptyRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     expect(twoWeeksRes.summary.employees[0].overtimeHours).toBe(12);
     expect(twoWeeksRes.summary.employees[0].overtimePay).toBe(2400);
@@ -515,7 +530,8 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
         attendance: pendingEntries,
         monthlySalary: 24000,
       }),
-      emptyRepo
+      emptyRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     expect(strictPendingRes.summary.employees[0].overtimeHours).toBe(0);
     expect(strictPendingRes.summary.employees[0].overtimePay).toBe(0);
@@ -526,7 +542,8 @@ describe("Bloque 1: Integración de Reglas de mi empresa en Nómina, Asistencia,
         attendance: pendingEntries,
         monthlySalary: 24000,
       }),
-      emptyRepo
+      emptyRepo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     expect(openPendingRes.summary.employees[0].overtimeHours).toBe(12);
     expect(openPendingRes.summary.employees[0].overtimePay).toBe(2700);

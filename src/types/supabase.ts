@@ -745,14 +745,14 @@ isOneToOne: false
                   ]
                 },"company_payrolls": {
                   Row: {
-                    "company_id": string,"created_at": string,"dispersed_at": string | null,"employees_count": number,"end_date": string,"id": string,"notes": string | null,"payout_date": string,"period_name": string,"period_type": string,"start_date": string,"status": string,"timbrada_at": string | null,"total_bonuses": number,"total_deductions": number,"total_gross": number,"total_net": number,"total_overtime": number,"updated_at": string
+                    "company_id": string,"created_at": string,"dispersed_at": string | null,"employees_count": number,"end_date": string,"fiscal_parameters_version": Json | null,"id": string,"notes": string | null,"payout_date": string,"period_name": string,"period_type": string,"start_date": string,"status": string,"timbrada_at": string | null,"total_bonuses": number,"total_deductions": number,"total_gross": number,"total_net": number,"total_overtime": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"created_at"?: string,"dispersed_at"?: string | null,"employees_count"?: number,"end_date": string,"id"?: string,"notes"?: string | null,"payout_date": string,"period_name": string,"period_type"?: string,"start_date": string,"status"?: string,"timbrada_at"?: string | null,"total_bonuses"?: number,"total_deductions"?: number,"total_gross"?: number,"total_net"?: number,"total_overtime"?: number,"updated_at"?: string
+                    "company_id": string,"created_at"?: string,"dispersed_at"?: string | null,"employees_count"?: number,"end_date": string,"fiscal_parameters_version"?: Json | null,"id"?: string,"notes"?: string | null,"payout_date": string,"period_name": string,"period_type"?: string,"start_date": string,"status"?: string,"timbrada_at"?: string | null,"total_bonuses"?: number,"total_deductions"?: number,"total_gross"?: number,"total_net"?: number,"total_overtime"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "company_id"?: string,"created_at"?: string,"dispersed_at"?: string | null,"employees_count"?: number,"end_date"?: string,"id"?: string,"notes"?: string | null,"payout_date"?: string,"period_name"?: string,"period_type"?: string,"start_date"?: string,"status"?: string,"timbrada_at"?: string | null,"total_bonuses"?: number,"total_deductions"?: number,"total_gross"?: number,"total_net"?: number,"total_overtime"?: number,"updated_at"?: string
+                    "company_id"?: string,"created_at"?: string,"dispersed_at"?: string | null,"employees_count"?: number,"end_date"?: string,"fiscal_parameters_version"?: Json | null,"id"?: string,"notes"?: string | null,"payout_date"?: string,"period_name"?: string,"period_type"?: string,"start_date"?: string,"status"?: string,"timbrada_at"?: string | null,"total_bonuses"?: number,"total_deductions"?: number,"total_gross"?: number,"total_net"?: number,"total_overtime"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1326,7 +1326,7 @@ isOneToOne: false
 { Args: { "p_actor_profile_id": string,"p_data"?: Json,"p_operation": string,"p_target_profile_id": string }; Returns: undefined
                            },
 "disperse_company_payroll_atomic":
-{ Args: { "p_company_id": string,"p_end_date": string,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string
+{ Args: { "p_company_id": string,"p_end_date": string,"p_fiscal_parameters_version"?: Json | null,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string
                            },
 "downgrade_company_to_basic":
 { Args: { "p_company_id": string }; Returns: undefined

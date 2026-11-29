@@ -22,6 +22,7 @@ import {
   Invoice01Icon,
   Layers01Icon,
   Settings01Icon,
+  SlidersHorizontalIcon,
   StarIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
@@ -129,6 +130,11 @@ const COMPANY_NAV_GROUPS: NavGroup[] = [
         title: "Reportes",
         url: "/dashboard/company/reports",
         icon: BarChartIcon,
+      },
+      {
+        title: "Reglas de mi empresa",
+        url: "/dashboard/company/rules",
+        icon: SlidersHorizontalIcon,
       },
       {
         title: "Configuración",

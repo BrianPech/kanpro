@@ -34,10 +34,14 @@ export const FISCAL_PARAMETER_SCHEMAS = {
   uma_diaria: umaParameterSchema,
   salario_minimo_general: salarioMinimoParameterSchema,
   subsidio_empleo_mensual: subsidioEmpleoParameterSchema,
+  isr_brackets_semanal: isrBracketsParameterSchema,
   isr_brackets_quincenal: isrBracketsParameterSchema,
+  isr_brackets_mensual: isrBracketsParameterSchema,
 } as const;
 
 export type FiscalParameterName = keyof typeof FISCAL_PARAMETER_SCHEMAS;
+export type FiscalPeriodicity = "semanal" | "quincenal" | "mensual";
+export type IsrBracketsParameterName = `isr_brackets_${FiscalPeriodicity}`;
 
 export type FiscalParameterValueMap = {
   [K in FiscalParameterName]: z.infer<(typeof FISCAL_PARAMETER_SCHEMAS)[K]>;
@@ -61,6 +65,104 @@ export interface FiscalParameterRecord<K extends FiscalParameterName = FiscalPar
 export type FiscalParameterBundle = Partial<{
   [K in FiscalParameterName]: FiscalParameterRecord<K>;
 }>;
+
+export interface FiscalParametersVersionSnapshot {
+  periodDate: string;
+  uma_diaria: string;
+  salario_minimo_general: string;
+  subsidio_empleo_mensual: string;
+  isr_brackets: Record<string, string>;
+}
+
+export interface ResolvedPayrollFiscalParameters {
+  periodDate: string;
+  uma: FiscalParameterRecord<"uma_diaria">;
+  salarioMinimo: FiscalParameterRecord<"salario_minimo_general">;
+  subsidioEmpleo: FiscalParameterRecord<"subsidio_empleo_mensual">;
+  isrBracketsByPeriodicity: Partial<Record<FiscalPeriodicity, FiscalParameterRecord<IsrBracketsParameterName>>>;
+  versionSnapshot: FiscalParametersVersionSnapshot;
+}
+
+export class MissingFiscalParametersError extends Error {
+  constructor(
+    public readonly periodDate: string,
+    public readonly missingParameters: readonly FiscalParameterName[]
+  ) {
+    super(
+      `Cálculo de nómina bloqueado: faltan parámetros fiscales vigentes para el periodo ${periodDate} (${missingParameters.join(", ")}).`
+    );
+    this.name = "MissingFiscalParametersError";
+  }
+}
+
+export function normalizeFiscalPeriodicity(raw?: string | null): FiscalPeriodicity {
+  const normalized = (raw ?? "quincenal").toLowerCase().trim();
+  if (normalized === "semanal") return "semanal";
+  if (normalized === "mensual") return "mensual";
+  return "quincenal";
+}
+
+export function getIsrParameterNameForPeriodicity(
+  periodicity: FiscalPeriodicity
+): IsrBracketsParameterName {
+  return `isr_brackets_${periodicity}`;
+}
+
+/**
+ * Valida que el paquete de parámetros fiscales contenga todos los parámetros obligatorios
+ * para el periodo y las periodicidades requeridas. Bloquea el cálculo si falta alguno.
+ */
+export function resolveRequiredPayrollFiscalParameters(
+  bundle: FiscalParameterBundle,
+  periodDate: string,
+  requiredPeriodicities: readonly FiscalPeriodicity[]
+): ResolvedPayrollFiscalParameters {
+  const uniquePeriodicities = Array.from(new Set(requiredPeriodicities));
+  const missing: FiscalParameterName[] = [];
+
+  if (!bundle.uma_diaria) missing.push("uma_diaria");
+  if (!bundle.salario_minimo_general) missing.push("salario_minimo_general");
+  if (!bundle.subsidio_empleo_mensual) missing.push("subsidio_empleo_mensual");
+
+  const isrBracketsByPeriodicity: Partial<
+    Record<FiscalPeriodicity, FiscalParameterRecord<IsrBracketsParameterName>>
+  > = {};
+  const isrVersions: Record<string, string> = {};
+
+  for (const periodicity of uniquePeriodicities) {
+    const paramName = getIsrParameterNameForPeriodicity(periodicity);
+    const record = bundle[paramName];
+    if (!record) {
+      missing.push(paramName);
+    } else {
+      isrBracketsByPeriodicity[periodicity] = record;
+      isrVersions[paramName] = record.version;
+    }
+  }
+
+  if (missing.length > 0) {
+    throw new MissingFiscalParametersError(periodDate, missing);
+  }
+
+  const uma = bundle.uma_diaria!;
+  const salarioMinimo = bundle.salario_minimo_general!;
+  const subsidioEmpleo = bundle.subsidio_empleo_mensual!;
+
+  return {
+    periodDate,
+    uma,
+    salarioMinimo,
+    subsidioEmpleo,
+    isrBracketsByPeriodicity,
+    versionSnapshot: {
+      periodDate,
+      uma_diaria: uma.version,
+      salario_minimo_general: salarioMinimo.version,
+      subsidio_empleo_mensual: subsidioEmpleo.version,
+      isr_brackets: isrVersions,
+    },
+  };
+}
 
 /**
  * Contrato de acceso a parámetros fiscales federales versionados por fecha de periodo.
@@ -165,8 +267,14 @@ export class SupabaseFiscalParametersRepository implements FiscalParametersRepos
         case "subsidio_empleo_mensual":
           bundle.subsidio_empleo_mensual ??= parseFiscalRow("subsidio_empleo_mensual", row);
           break;
+        case "isr_brackets_semanal":
+          bundle.isr_brackets_semanal ??= parseFiscalRow("isr_brackets_semanal", row);
+          break;
         case "isr_brackets_quincenal":
           bundle.isr_brackets_quincenal ??= parseFiscalRow("isr_brackets_quincenal", row);
+          break;
+        case "isr_brackets_mensual":
+          bundle.isr_brackets_mensual ??= parseFiscalRow("isr_brackets_mensual", row);
           break;
       }
     }

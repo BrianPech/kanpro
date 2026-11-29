@@ -7,6 +7,7 @@ import type {
 } from "@/modules/company/repositories/incidents.repository";
 import { CompanyIncidentsService } from "@/modules/company/services/company-incidents";
 import { CompanyPayrollService } from "@/modules/company/services/company-payroll";
+import { createMockFiscalParametersRepo } from "./helpers/fiscal-parameters.fixture";
 import { IncidentEvidenceService } from "@/modules/company/services/incident-evidence.service";
 import { IncidentActaService } from "@/modules/company/services/incident-acta.service";
 import { buildActaAdministrativaPdf } from "@/modules/company/utils/acta-administrativa-pdf";
@@ -391,7 +392,8 @@ describe("Parte 3A: cableado de incidencias en nómina", () => {
         { ...applied("falta_injustificada", 6), status: "pendiente" },
       ]),
     });
-    const service = new CompanyPayrollService(buildPayrollClient(null), repo);
+    const fiscalRepo = createMockFiscalParametersRepo();
+    const service = new CompanyPayrollService(buildPayrollClient(null), repo, fiscalRepo);
 
     const { summary } = await service.getCompanyPayrollData("comp-A", refDate);
     const emp = summary.employees[0];
@@ -405,6 +407,7 @@ describe("Parte 3A: cableado de incidencias en nómina", () => {
   });
 
   test("regla por empresa 2 retardos = 1 falta cambia la deducción", async () => {
+    const fiscalRepo = createMockFiscalParametersRepo();
     const repo = buildFakeRepo({
       listByPeriod: vi.fn(async () => [
         applied("retardo", 1),
@@ -414,10 +417,11 @@ describe("Parte 3A: cableado de incidencias en nómina", () => {
       ]),
     });
 
-    const byDefault = await new CompanyPayrollService(buildPayrollClient(null), repo).getCompanyPayrollData("comp-A", refDate);
+    const byDefault = await new CompanyPayrollService(buildPayrollClient(null), repo, fiscalRepo).getCompanyPayrollData("comp-A", refDate);
     const byCompany = await new CompanyPayrollService(
       buildPayrollClient({ delaysPerAbsence: 2 }),
-      repo
+      repo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
 
     expect(byDefault.summary.employees[0].absenceDeductions).toBe(calculateAbsenceDeduction(salary, 1));
@@ -425,10 +429,11 @@ describe("Parte 3A: cableado de incidencias en nómina", () => {
   });
 
   test("con config null los bonos son 0; con config explícito 5% aplica puntualidad y asistencia", async () => {
+    const fiscalRepo = createMockFiscalParametersRepo();
     const repo = buildFakeRepo({
       listByPeriod: vi.fn(async () => [{ ...applied("falta_injustificada", 1), status: "pendiente" }]),
     });
-    const byNull = await new CompanyPayrollService(buildPayrollClient(null), repo).getCompanyPayrollData("comp-A", refDate);
+    const byNull = await new CompanyPayrollService(buildPayrollClient(null), repo, fiscalRepo).getCompanyPayrollData("comp-A", refDate);
     const empNull = byNull.summary.employees[0];
 
     expect(empNull.absenceDeductions).toBe(0);
@@ -452,7 +457,8 @@ describe("Parte 3A: cableado de incidencias en nómina", () => {
           cancelledBy: ["falta_injustificada", "suspension"],
         },
       }),
-      repo
+      repo,
+      fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
     const empExplicit = byFivePercent.summary.employees[0];
 

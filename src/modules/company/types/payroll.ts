@@ -1,3 +1,5 @@
+import type { FiscalParametersVersionSnapshot } from "../repositories/fiscal-parameters.repository";
+
 export interface PayrollEmployeeItem {
   id: string;
   employeeId: string;
@@ -5,8 +7,11 @@ export interface PayrollEmployeeItem {
   jobTitle: string;
   department: string;
   avatarUrl?: string | null;
+  hireDate?: string | null;
+  monthlySalary?: number;
 
   // Base
+  dailySalary?: number;
   baseSalaryPeriod: number; // e.g. 9,250 for quincena
   daysWorked: number; // e.g. 15
 
@@ -16,14 +21,24 @@ export interface PayrollEmployeeItem {
   punctualityBonus: number;
   attendanceBonus: number;
   performanceBonus: number;
+  vacationPremiumPay?: number;
 
   // Deductions (Deducciones)
   unjustifiedAbsences: number;
   absenceDeductions: number;
   lateArrivals: number;
   delayDeductions: number;
-  imssDeduction: number; // Estimated employee IMSS share
-  isrEstimated: number; // Estimated ISR retention
+  imssDeduction: number; // Employee IMSS share (2.375% sobre SBC integrado, tope 25 UMA)
+  isrEstimated: number; // ISR a pagar tras subsidio al empleo
+  infonavitDeduction?: number;
+
+  // Desglose fiscal y de integración (Art. 93/96 LISR, Art. 27 LSS)
+  exemptAmount?: number;
+  taxableBase?: number;
+  isrBeforeSubsidy?: number;
+  employmentSubsidy?: number;
+  integrationFactor?: number;
+  sbcDaily?: number;
 
   // Desglose de impacto por incidencias en el periodo (B3)
   incidentDelays?: number;
@@ -33,6 +48,7 @@ export interface PayrollEmployeeItem {
   delaysPerAbsenceRule?: number;
   delayDeductionDaysRule?: 0.5 | 1;
   absorbedIncidentsCount?: number;
+  suspensionDays?: number;
 
   // Reglas de empresa (Bloque 1): IMSS, permisos y diferidos tras fecha de corte
   imssDisabilityDays?: number;
@@ -82,6 +98,7 @@ export interface PayrollPeriodSummary {
   totalDeductions: number;
   totalNet: number;
   employeesCount: number;
+  fiscalParametersVersion?: FiscalParametersVersionSnapshot | null;
 
   employees: PayrollEmployeeItem[];
 }

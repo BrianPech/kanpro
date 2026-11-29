@@ -3,6 +3,16 @@
  */
 
 import { getMexicoDateISO } from "@/lib/formatters";
+import type {
+  FiscalPeriodicity,
+  IsrBracketValue,
+  SubsidioEmpleoParameterValue,
+} from "../repositories/fiscal-parameters.repository";
+import {
+  calculateLFTVacationDays,
+  getVacationDaysForYear,
+  LFT_VACATION_PREMIUM_RATE,
+} from "./vacation-calculator";
 
 export interface FortnightPeriodInfo {
   periodName: string;
@@ -17,6 +27,22 @@ const MONTH_NAMES_ES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
+
+/** Cuotas obreras IMSS vigentes por rama (Art. 107, 147 y 168 LSS): 2.375% total sobre SBC. */
+export const IMSS_WORKER_RATES = {
+  invalidezYVida: 0.00625,
+  cesantiaYVejez: 0.01125,
+  prestacionesEnDinero: 0.00625,
+  total: 0.02375,
+} as const;
+
+export const IMSS_MAX_UMA_MULTIPLIER = 25;
+export const LFT_MIN_AGUINALDO_DAYS = 15;
+export const SAT_MONTH_DAYS_FACTOR = 30.4;
+
+export function roundCurrency(amount: number): number {
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
 
 /**
  * Determina el periodo quincenal en curso o según fecha de referencia
@@ -55,69 +81,208 @@ export function getFortnightPeriodInfo(refDate = new Date()): FortnightPeriodInf
 }
 
 /**
- * Tabla de Retención de ISR Quincenal 2025/2026 (Art. 96 Ley del ISR)
+ * Calcula el factor de integración del SBC (Art. 27 LSS y Art. 76/80/87 LFT)
+ * según la antigüedad del colaborador al corte del periodo.
+ * Año 1 (12 días vacaciones, 25% prima, 15 días aguinaldo) = 1.0493.
  */
-interface ISRBracket {
-  lowerLimit: number;
-  fixedFee: number;
-  ratePercentage: number;
+export function calculateIntegrationFactor(options?: {
+  hireDate?: string | null;
+  periodEndDate?: string;
+  seniorityYear?: number;
+  aguinaldoDays?: number;
+  vacationPremiumRate?: number;
+}): number {
+  const aguinaldoDays = Math.max(LFT_MIN_AGUINALDO_DAYS, options?.aguinaldoDays ?? LFT_MIN_AGUINALDO_DAYS);
+  const premiumRate = Math.max(
+    LFT_VACATION_PREMIUM_RATE,
+    options?.vacationPremiumRate ?? LFT_VACATION_PREMIUM_RATE
+  );
+
+  let vacationDays: number;
+  if (typeof options?.seniorityYear === "number" && options.seniorityYear >= 1) {
+    vacationDays = getVacationDaysForYear(Math.floor(options.seniorityYear));
+  } else if (options?.hireDate) {
+    const seniority = calculateLFTVacationDays(options.hireDate, options.periodEndDate);
+    vacationDays = seniority.currentYearEntitlement || getVacationDaysForYear(1);
+  } else {
+    vacationDays = getVacationDaysForYear(1);
+  }
+
+  const rawFactor = 1 + aguinaldoDays / 365 + (vacationDays * premiumRate) / 365;
+  return Math.round(rawFactor * 10000) / 10000;
 }
 
-const ISR_QUINCENAL_BRACKETS: ISRBracket[] = [
-  { lowerLimit: 0.01, fixedFee: 0.0, ratePercentage: 0.0192 },
-  { lowerLimit: 368.11, fixedFee: 7.05, ratePercentage: 0.064 },
-  { lowerLimit: 3124.36, fixedFee: 183.45, ratePercentage: 0.1088 },
-  { lowerLimit: 5490.76, fixedFee: 441.0, ratePercentage: 0.16 },
-  { lowerLimit: 6382.81, fixedFee: 583.65, ratePercentage: 0.1792 },
-  { lowerLimit: 7641.91, fixedFee: 809.55, ratePercentage: 0.2136 },
-  { lowerLimit: 15412.81, fixedFee: 2468.55, ratePercentage: 0.2352 },
-  { lowerLimit: 24290.71, fixedFee: 4557.45, ratePercentage: 0.3 },
-  { lowerLimit: 46378.51, fixedFee: 11183.85, ratePercentage: 0.32 },
-  { lowerLimit: 61838.11, fixedFee: 16130.85, ratePercentage: 0.34 },
-  { lowerLimit: 185514.31, fixedFee: 58180.8, ratePercentage: 0.35 },
-];
+export interface ExemptPerceptionsInput {
+  doubleOvertimePay: number;
+  vacationPremiumPay: number;
+  dailySalary: number;
+  umaDiaria: number;
+  salarioMinimoGeneral: number;
+  weeksInPeriod: number;
+}
+
+export interface ExemptPerceptionsResult {
+  doubleOvertimeExempt: number;
+  vacationPremiumExempt: number;
+  totalExempt: number;
+}
 
 /**
- * Calcula la retención estimada de ISR Quincenal conforme al Art. 96 LISR
+ * Calcula las partes exentas de ISR conforme al Art. 93 LISR:
+ * - Fracc. I: horas extras dobles exentas al 50% con tope de 5 UMA por semana
+ *   (100% exentas si percibe salario mínimo general). Horas triples 100% gravadas.
+ * - Fracc. XIV: prima vacacional exenta hasta 15 UMA.
  */
-export function calculateMexicanISR(taxableBaseQuincenal: number): number {
-  if (taxableBaseQuincenal <= 0) return 0;
+export function calculateExemptPerceptions(
+  input: ExemptPerceptionsInput
+): ExemptPerceptionsResult {
+  const doubleOt = Math.max(0, input.doubleOvertimePay);
+  const vacPrem = Math.max(0, input.vacationPremiumPay);
+  const uma = Math.max(0, input.umaDiaria);
+  const weeks = Math.max(1, input.weeksInPeriod);
 
-  // Encontrar el tramo correspondiente
-  let bracket = ISR_QUINCENAL_BRACKETS[0];
-  for (let i = ISR_QUINCENAL_BRACKETS.length - 1; i >= 0; i--) {
-    if (taxableBaseQuincenal >= ISR_QUINCENAL_BRACKETS[i].lowerLimit) {
-      bracket = ISR_QUINCENAL_BRACKETS[i];
+  let doubleOvertimeExempt = 0;
+  if (doubleOt > 0) {
+    if (input.dailySalary > 0 && input.dailySalary <= input.salarioMinimoGeneral) {
+      doubleOvertimeExempt = doubleOt;
+    } else {
+      doubleOvertimeExempt = Math.min(doubleOt * 0.5, 5 * uma * weeks);
+    }
+  }
+
+  const vacationPremiumExempt = vacPrem > 0 ? Math.min(vacPrem, 15 * uma) : 0;
+
+  return {
+    doubleOvertimeExempt: roundCurrency(doubleOvertimeExempt),
+    vacationPremiumExempt: roundCurrency(vacationPremiumExempt),
+    totalExempt: roundCurrency(doubleOvertimeExempt + vacationPremiumExempt),
+  };
+}
+
+/**
+ * Calcula el ISR antes de subsidio conforme al Art. 96 LISR usando la tarifa
+ * vigente de la periodicidad correspondiente (semanal, quincenal o mensual).
+ */
+export function calculateMexicanISR(
+  taxableBase: number,
+  brackets: readonly IsrBracketValue[]
+): number {
+  if (taxableBase <= 0) return 0;
+  if (!brackets || brackets.length === 0) {
+    throw new Error("Se requiere la tarifa de ISR vigente del periodo para calcular el impuesto.");
+  }
+
+  let bracket = brackets[0];
+  for (let i = brackets.length - 1; i >= 0; i--) {
+    if (taxableBase >= brackets[i].lowerLimit) {
+      bracket = brackets[i];
       break;
     }
   }
 
-  const excess = taxableBaseQuincenal - bracket.lowerLimit;
+  const excess = Math.max(0, taxableBase - bracket.lowerLimit);
   const tax = bracket.fixedFee + excess * bracket.ratePercentage;
-  return Math.max(0, Math.round(tax));
+  return Math.max(0, roundCurrency(tax));
 }
 
 /**
- * Calcula la cuota obrera del IMSS (~2.725% sobre SBC quincenal)
+ * Calcula el subsidio al empleo vigente para el periodo.
+ * Solo aplica si el ingreso mensual equivalente no excede tope_ingresos_mensual.
  */
-export function calculateIMSSWorkerShare(monthlySalary: number): number {
-  if (monthlySalary <= 0) return 0;
+export function calculateEmploymentSubsidy(input: {
+  taxableBase: number;
+  periodicity: FiscalPeriodicity;
+  periodDays: number;
+  subsidio: SubsidioEmpleoParameterValue;
+}): number {
+  if (input.taxableBase <= 0 || input.periodDays <= 0) return 0;
 
-  // Factor de integración mínimo primer año (15 días aguinaldo + 12 días vacaciones al 25% prima) = 1.0493
-  const dailyBase = monthlySalary / 30;
-  const sbcDaily = dailyBase * 1.0493;
+  const monthlyEquivalent =
+    input.periodicity === "mensual"
+      ? input.taxableBase
+      : (input.taxableBase / input.periodDays) * SAT_MONTH_DAYS_FACTOR;
 
-  // Tope 25 UMAs (~$2,714.25 MXN diario en 2025/2026)
-  const umaValue = 113.14;
-  const maxSbcDaily = umaValue * 25;
-  const integratedDaily = Math.min(sbcDaily, maxSbcDaily);
+  if (monthlyEquivalent > input.subsidio.tope_ingresos_mensual) {
+    return 0;
+  }
 
-  // Cuota obrera por 15 días:
-  // Invalidez y vida (0.625%), Cesantía y vejez (1.125%), Prestaciones en dinero y pensionados (0.625%) + excedente
-  const workerRate = 0.02725;
-  const quincenalImss = integratedDaily * 15 * workerRate;
+  if (input.periodicity === "mensual") {
+    return roundCurrency(input.subsidio.monto_mensual);
+  }
 
-  return Math.round(quincenalImss);
+  return roundCurrency((input.subsidio.monto_mensual / SAT_MONTH_DAYS_FACTOR) * input.periodDays);
+}
+
+export interface ImssWorkerShareInput {
+  monthlySalary: number;
+  umaDiaria: number;
+  cotizedDays: number;
+  integrationFactor?: number;
+}
+
+export interface ImssWorkerShareResult {
+  dailySalary: number;
+  integrationFactor: number;
+  sbcDaily: number;
+  sbcCappedDaily: number;
+  cotizedDays: number;
+  invalidezYVida: number;
+  cesantiaYVejez: number;
+  prestacionesEnDinero: number;
+  totalWorkerShare: number;
+}
+
+/**
+ * Calcula la cuota obrera del IMSS por rama (2.375% total sobre SBC con tope 25 UMA):
+ * - Invalidez y vida: 0.625%
+ * - Cesantía y vejez: 1.125%
+ * - Prestaciones en dinero: 0.625%
+ */
+export function calculateIMSSWorkerShare(input: ImssWorkerShareInput): ImssWorkerShareResult {
+  const integrationFactor = input.integrationFactor ?? calculateIntegrationFactor();
+  if (input.monthlySalary <= 0 || input.cotizedDays <= 0) {
+    return {
+      dailySalary: 0,
+      integrationFactor,
+      sbcDaily: 0,
+      sbcCappedDaily: 0,
+      cotizedDays: 0,
+      invalidezYVida: 0,
+      cesantiaYVejez: 0,
+      prestacionesEnDinero: 0,
+      totalWorkerShare: 0,
+    };
+  }
+
+  if (input.umaDiaria <= 0) {
+    throw new Error("Se requiere una UMA diaria vigente mayor a cero para calcular IMSS.");
+  }
+
+  const dailySalary = input.monthlySalary / 30;
+  const sbcDaily = roundCurrency(dailySalary * integrationFactor);
+  const maxSbcDaily = roundCurrency(input.umaDiaria * IMSS_MAX_UMA_MULTIPLIER);
+  const sbcCappedDaily = Math.min(sbcDaily, maxSbcDaily);
+  const cotizedDays = Math.max(0, input.cotizedDays);
+
+  const baseCotizacion = sbcCappedDaily * cotizedDays;
+  const invalidezYVida = roundCurrency(baseCotizacion * IMSS_WORKER_RATES.invalidezYVida);
+  const cesantiaYVejez = roundCurrency(baseCotizacion * IMSS_WORKER_RATES.cesantiaYVejez);
+  const prestacionesEnDinero = roundCurrency(
+    baseCotizacion * IMSS_WORKER_RATES.prestacionesEnDinero
+  );
+  const totalWorkerShare = roundCurrency(baseCotizacion * IMSS_WORKER_RATES.total);
+
+  return {
+    dailySalary: roundCurrency(dailySalary),
+    integrationFactor,
+    sbcDaily,
+    sbcCappedDaily,
+    cotizedDays,
+    invalidezYVida,
+    cesantiaYVejez,
+    prestacionesEnDinero,
+    totalWorkerShare,
+  };
 }
 
 /**
@@ -159,13 +324,273 @@ export function calculateAbsenceDeduction(
   return Math.round(dailySalary * 1.1666 * absences);
 }
 
+export interface EmployeePayrollCalculationInput {
+  monthlySalary: number;
+  periodicity: FiscalPeriodicity;
+  periodDays: number;
+  hireDate?: string | null;
+  periodEndDate: string;
+  // Ausencias y días no pagados (se aplican ANTES de ISR e IMSS)
+  unjustifiedAbsences: number;
+  absenceDeductions: number;
+  imssDisabilityDays: number;
+  unpaidLeaveDays: number;
+  suspensionDays: number;
+  // Percepciones adicionales
+  doubleOvertimePay: number;
+  tripleOvertimePay: number;
+  punctualityBonus: number;
+  attendanceBonus: number;
+  performanceBonus: number;
+  vacationPremiumPay: number;
+  imssComplementPay: number;
+  // Otras deducciones legales (sin multas - Art. 107 LFT)
+  infonavitDeduction?: number;
+  // Parámetros fiscales vigentes del periodo (obligatorios, leídos de BD)
+  umaDiaria: number;
+  salarioMinimoGeneral: number;
+  subsidioEmpleo: SubsidioEmpleoParameterValue;
+  isrBrackets: readonly IsrBracketValue[];
+}
+
+export interface EmployeePayrollCalculationResult {
+  dailySalary: number;
+  daysWorked: number;
+  baseSalaryPeriod: number;
+  totalPerceptions: number;
+  effectivePaidGross: number;
+  exemptAmount: number;
+  taxableBase: number;
+  isrBeforeSubsidy: number;
+  employmentSubsidy: number;
+  isrEstimated: number;
+  integrationFactor: number;
+  sbcDaily: number;
+  imssDeduction: number;
+  infonavitDeduction: number;
+  totalDeductions: number;
+  netPayEstimated: number;
+}
+
+/**
+ * Orquesta el cálculo completo de un recibo individual en el orden legal exacto:
+ * 1. Aplica ausencias, permisos sin goce, suspensiones e incapacidades IMSS.
+ * 2. Determina percepciones efectivas y partes exentas (Art. 93 LISR).
+ * 3. Calcula ISR (Art. 96 LISR) con la tabla de la periodicidad y subsidio al empleo.
+ * 4. Calcula IMSS cuota obrera (2.375%) sobre SBC integrado por antigüedad y días cotizados.
+ * 5. Determina neto final sin multas (Art. 107 LFT) y sin doble descuento.
+ */
+export function calculateEmployeePayroll(
+  input: EmployeePayrollCalculationInput
+): EmployeePayrollCalculationResult {
+  const monthlySalary = Math.max(0, input.monthlySalary);
+  const dailySalary = monthlySalary / 30;
+  const periodDays = Math.max(0, input.periodDays);
+  const unjustifiedAbsences = Math.max(0, input.unjustifiedAbsences);
+  const imssDisabilityDays = Math.max(0, input.imssDisabilityDays);
+  const unpaidLeaveDays = Math.max(0, input.unpaidLeaveDays);
+  const suspensionDays = Math.max(0, input.suspensionDays);
+
+  // Días efectivamente trabajados/cotizados (no cotizan faltas, incapacidades, sin goce ni suspensiones)
+  const daysWorked = Math.max(
+    0,
+    periodDays - unjustifiedAbsences - imssDisabilityDays - unpaidLeaveDays - suspensionDays
+  );
+
+  // Salario ordinario del periodo: excluye incapacidad IMSS, permisos sin goce y suspensiones
+  const ordinaryPaidDays = Math.max(
+    0,
+    periodDays - imssDisabilityDays - unpaidLeaveDays - suspensionDays
+  );
+  const baseSalaryPeriod = roundCurrency(dailySalary * ordinaryPaidDays);
+
+  const overtimePay = Math.max(0, input.doubleOvertimePay) + Math.max(0, input.tripleOvertimePay);
+  const totalPerceptions = roundCurrency(
+    baseSalaryPeriod +
+      overtimePay +
+      Math.max(0, input.punctualityBonus) +
+      Math.max(0, input.attendanceBonus) +
+      Math.max(0, input.performanceBonus) +
+      Math.max(0, input.vacationPremiumPay) +
+      Math.max(0, input.imssComplementPay)
+  );
+
+  // 1. Aplicar deducciones por ausencias ANTES de calcular ISR
+  const absenceDeductions = Math.min(totalPerceptions, Math.max(0, input.absenceDeductions));
+  const effectivePaidGross = Math.max(0, roundCurrency(totalPerceptions - absenceDeductions));
+
+  // 2. Exenciones Art. 93 LISR
+  const weeksInPeriod =
+    input.periodicity === "semanal" ? 1 : input.periodicity === "mensual" ? 4 : 2;
+  const exemptions = calculateExemptPerceptions({
+    doubleOvertimePay: input.doubleOvertimePay,
+    vacationPremiumPay: input.vacationPremiumPay,
+    dailySalary,
+    umaDiaria: input.umaDiaria,
+    salarioMinimoGeneral: input.salarioMinimoGeneral,
+    weeksInPeriod,
+  });
+
+  const taxableBase = Math.max(0, roundCurrency(effectivePaidGross - exemptions.totalExempt));
+
+  // 3. ISR Art. 96 según periodicidad + Subsidio al empleo vigente
+  const isrBeforeSubsidy = calculateMexicanISR(taxableBase, input.isrBrackets);
+  const employmentSubsidy = calculateEmploymentSubsidy({
+    taxableBase,
+    periodicity: input.periodicity,
+    periodDays,
+    subsidio: input.subsidioEmpleo,
+  });
+  const isrEstimated = Math.max(0, roundCurrency(isrBeforeSubsidy - employmentSubsidy));
+
+  // 4. IMSS cuota obrera (2.375%) con factor de integración por antigüedad y días cotizados
+  const integrationFactor = calculateIntegrationFactor({
+    hireDate: input.hireDate,
+    periodEndDate: input.periodEndDate,
+  });
+  const imss = calculateIMSSWorkerShare({
+    monthlySalary,
+    umaDiaria: input.umaDiaria,
+    cotizedDays: daysWorked,
+    integrationFactor,
+  });
+
+  // 5. Neto (sin multas Art. 107 LFT; permisos sin goce y suspensiones ya redujeron baseSalaryPeriod)
+  const infonavitDeduction = Math.max(0, roundCurrency(input.infonavitDeduction ?? 0));
+  const totalDeductions = roundCurrency(
+    absenceDeductions + imss.totalWorkerShare + isrEstimated + infonavitDeduction
+  );
+  const netPayEstimated = Math.max(0, roundCurrency(totalPerceptions - totalDeductions));
+
+  return {
+    dailySalary: roundCurrency(dailySalary),
+    daysWorked,
+    baseSalaryPeriod,
+    totalPerceptions,
+    effectivePaidGross,
+    exemptAmount: exemptions.totalExempt,
+    taxableBase,
+    isrBeforeSubsidy,
+    employmentSubsidy,
+    isrEstimated,
+    integrationFactor: imss.integrationFactor,
+    sbcDaily: imss.sbcCappedDaily,
+    imssDeduction: imss.totalWorkerShare,
+    infonavitDeduction,
+    totalDeductions,
+    netPayEstimated,
+  };
+}
+
+export interface SettlementEstimateInput {
+  monthlySalary: number;
+  hireDate: string;
+  terminationDate: string;
+  reason: "renuncia" | "mutuo_acuerdo" | "despido_injustificado";
+  pendingWorkedDays: number;
+  pendingVacationDays?: number;
+  aguinaldoDays?: number;
+  salarioMinimoGeneral: number;
+}
+
+export interface SettlementEstimateResult {
+  dailySalary: number;
+  yearsOfService: number;
+  daysWorkedInYear: number;
+  pendingSalaryPay: number;
+  proportionalAguinaldo: number;
+  vacationPay: number;
+  vacationPremiumPay: number;
+  constitutionalIndemnity: number;
+  twentyDaysPerYear: number;
+  seniorityPremium: number;
+  totalGross: number;
+}
+
+/**
+ * Calcula finiquito (renuncia / mutuo acuerdo) o liquidación (despido injustificado)
+ * conforme a la LFT (Arts. 48, 50, 76, 80, 87, 162 y 486).
+ */
+export function calculateSettlementEstimate(
+  input: SettlementEstimateInput
+): SettlementEstimateResult {
+  const monthlySalary = Math.max(0, input.monthlySalary);
+  const dailySalary = monthlySalary / 30;
+  const aguinaldoDays = Math.max(LFT_MIN_AGUINALDO_DAYS, input.aguinaldoDays ?? LFT_MIN_AGUINALDO_DAYS);
+
+  const seniority = calculateLFTVacationDays(input.hireDate, input.terminationDate);
+  const yearsOfService = seniority.yearsOfService;
+  const exactYears = yearsOfService + seniority.monthsOfService / 12 + seniority.daysOfService / 365;
+
+  const yearStart = `${input.terminationDate.slice(0, 4)}-01-01`;
+  const effectiveYearStart = input.hireDate > yearStart ? input.hireDate : yearStart;
+  const msPerDay = 86_400_000;
+  const daysWorkedInYear = Math.max(
+    1,
+    Math.min(
+      365,
+      Math.floor(
+        (Date.parse(`${input.terminationDate}T12:00:00Z`) -
+          Date.parse(`${effectiveYearStart}T12:00:00Z`)) /
+          msPerDay
+      ) + 1
+    )
+  );
+
+  const pendingSalaryPay = roundCurrency(Math.max(0, input.pendingWorkedDays) * dailySalary);
+  const proportionalAguinaldo = roundCurrency((daysWorkedInYear / 365) * aguinaldoDays * dailySalary);
+
+  const proportionalVacDays =
+    input.pendingVacationDays !== undefined
+      ? Math.max(0, input.pendingVacationDays)
+      : roundCurrency((daysWorkedInYear / 365) * (seniority.currentYearEntitlement || 12));
+  const vacationPay = roundCurrency(proportionalVacDays * dailySalary);
+  const vacationPremiumPay = roundCurrency(vacationPay * LFT_VACATION_PREMIUM_RATE);
+
+  const isUnjustifiedDismissal = input.reason === "despido_injustificado";
+  const constitutionalIndemnity = isUnjustifiedDismissal ? roundCurrency(dailySalary * 90) : 0;
+  const twentyDaysPerYear = isUnjustifiedDismissal
+    ? roundCurrency(dailySalary * 20 * exactYears)
+    : 0;
+
+  // Prima de antigüedad (Art. 162/486 LFT): 12 días/año topada a 2 SMG.
+  // Aplica siempre en despido injustificado, o en renuncia con >= 15 años de antigüedad.
+  const qualifiesForSeniorityPremium = isUnjustifiedDismissal || yearsOfService >= 15;
+  const cappedDailyForPremium = Math.min(dailySalary, Math.max(0, input.salarioMinimoGeneral) * 2);
+  const seniorityPremium = qualifiesForSeniorityPremium
+    ? roundCurrency(cappedDailyForPremium * 12 * exactYears)
+    : 0;
+
+  const totalGross = roundCurrency(
+    pendingSalaryPay +
+      proportionalAguinaldo +
+      vacationPay +
+      vacationPremiumPay +
+      constitutionalIndemnity +
+      twentyDaysPerYear +
+      seniorityPremium
+  );
+
+  return {
+    dailySalary: roundCurrency(dailySalary),
+    yearsOfService,
+    daysWorkedInYear,
+    pendingSalaryPay,
+    proportionalAguinaldo,
+    vacationPay,
+    vacationPremiumPay,
+    constitutionalIndemnity,
+    twentyDaysPerYear,
+    seniorityPremium,
+    totalGross,
+  };
+}
+
 /**
  * Genera una CLABE interbancaria estandarizada de 18 dígitos para dispersión bancaria
  */
 export function generateValidClabe(employeeId: string, bankCode = "012"): string {
-  // Código de banco de 3 dígitos (012 BBVA, 072 Banorte, 014 Santander, 646 STP, etc.)
-  const plaza = "180"; // CDMX o estándar
-  // Convertir caracteres de id en números de cuenta
+  const plaza = "180";
   let numericHash = "";
   for (let i = 0; i < employeeId.length && numericHash.length < 11; i++) {
     const code = employeeId.charCodeAt(i) % 10;
@@ -174,7 +599,6 @@ export function generateValidClabe(employeeId: string, bankCode = "012"): string
   numericHash = numericHash.padEnd(11, "0");
   const base17 = `${bankCode}${plaza}${numericHash}`;
 
-  // Dígito verificador ponderado módulo 10 (Norma bancaria mexicana ABM)
   const weights = [3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7, 1, 3, 7];
   let sum = 0;
   for (let i = 0; i < 17; i++) {
@@ -239,12 +663,22 @@ export class MexicanPayrollEngine {
     return getFortnightPeriodInfo(refDate);
   }
 
-  calculateISR(taxableBaseQuincenal: number): number {
-    return calculateMexicanISR(taxableBaseQuincenal);
+  calculateISR(taxableBase: number, brackets: readonly IsrBracketValue[]): number {
+    return calculateMexicanISR(taxableBase, brackets);
   }
 
-  calculateIMSS(monthlySalary: number): number {
-    return calculateIMSSWorkerShare(monthlySalary);
+  calculateIMSS(input: ImssWorkerShareInput): ImssWorkerShareResult {
+    return calculateIMSSWorkerShare(input);
+  }
+
+  calculateIntegrationFactor(options?: Parameters<typeof calculateIntegrationFactor>[0]): number {
+    return calculateIntegrationFactor(options);
+  }
+
+  calculateEmployeeReceipt(
+    input: EmployeePayrollCalculationInput
+  ): EmployeePayrollCalculationResult {
+    return calculateEmployeePayroll(input);
   }
 
   calculateOvertime(
@@ -263,4 +697,3 @@ export class MexicanPayrollEngine {
     return calculateAbsenceDeduction(monthlySalary, absences, seventhDayMode);
   }
 }
-

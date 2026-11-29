@@ -11,9 +11,24 @@ import {
   generateValidClabe,
   calculateMexicanISR,
   calculateIMSSWorkerShare,
+  calculateIntegrationFactor,
+  calculateEmploymentSubsidy,
+  calculateExemptPerceptions,
+  calculateEmployeePayroll,
+  calculateSettlementEstimate,
   calculateOvertimePay,
   calculateAbsenceDeduction,
 } from "@/modules/company/utils/payroll-calculator";
+import {
+  FISCAL_BUNDLE_2026_FEB,
+  createMockFiscalParametersRepo,
+} from "./helpers/fiscal-parameters.fixture";
+import {
+  MissingFiscalParametersError,
+  SupabaseFiscalParametersRepository,
+  type FiscalParameterRow,
+  type IsrBracketValue,
+} from "@/modules/company/repositories/fiscal-parameters.repository";
 import {
   BankLayoutFactory,
   generateBankDispersalLayout,
@@ -23,11 +38,6 @@ import {
   type PayrollRow,
   type PayrollItemRow,
 } from "@/modules/company/services/company-payroll";
-import {
-  SupabaseFiscalParametersRepository,
-  type FiscalParameterRow,
-  type IsrBracketValue,
-} from "@/modules/company/repositories/fiscal-parameters.repository";
 import type { PayrollEmployeeItem } from "@/modules/company/types/payroll";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
@@ -157,15 +167,22 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
       expect(period.startDate).toBe("2026-10-01");
       expect(period.endDate).toBe("2026-10-15");
 
-      // Retención ISR Quincenal Art. 96
-      const isr = engine.calculateISR(10000);
+      // Retención ISR Quincenal Art. 96 (tabla 2026)
+      const qnaBrackets = FISCAL_BUNDLE_2026_FEB.isr_brackets_quincenal!.value;
+      const isr = engine.calculateISR(10000, qnaBrackets);
       expect(isr).toBeGreaterThan(0);
-      expect(isr).toBe(calculateMexicanISR(10000));
+      expect(isr).toBe(calculateMexicanISR(10000, qnaBrackets));
 
-      // Cuota obrera IMSS
-      const imss = engine.calculateIMSS(15000);
-      expect(imss).toBeGreaterThan(0);
-      expect(imss).toBe(calculateIMSSWorkerShare(15000));
+      // Cuota obrera IMSS (2.375% con UMA 2026)
+      const imssInput = {
+        monthlySalary: 15000,
+        umaDiaria: FISCAL_BUNDLE_2026_FEB.uma_diaria!.value.diaria,
+        cotizedDays: 15,
+        integrationFactor: 1.0493,
+      };
+      const imss = engine.calculateIMSS(imssInput);
+      expect(imss.totalWorkerShare).toBeGreaterThan(0);
+      expect(imss).toEqual(calculateIMSSWorkerShare(imssInput));
 
       // Horas extras dobles y triples
       const otDouble = engine.calculateOvertime(12000, 4, "doble");
@@ -434,6 +451,7 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
                       status: payload.status || "borrador",
                       dispersed_at: payload.dispersed_at || null,
                       timbrada_at: payload.timbrada_at || null,
+                      fiscal_parameters_version: payload.fiscal_parameters_version ?? null,
                       total_gross: payload.total_gross || 0,
                       total_overtime: payload.total_overtime || 0,
                       total_bonuses: payload.total_bonuses || 0,
@@ -511,7 +529,7 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
         ],
       });
 
-      const service = new CompanyPayrollService(client);
+      const service = new CompanyPayrollService(client, undefined, createMockFiscalParametersRepo());
       const result = await service.getCompanyPayrollData("comp-A", new Date("2026-10-05"));
 
       expect(result.companyName).toBe("Hoteles Caribe S.A. de C.V.");
@@ -519,6 +537,7 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
       expect(result.summary.employees[0].employeeName).toBe("Rosa Flores");
       expect(result.summary.employees[0].baseSalaryPeriod).toBe(6000);
       expect(result.summary.totalNet).toBeGreaterThan(0);
+      expect(result.summary.fiscalParametersVersion?.uma_diaria).toBe("2026.1");
     });
 
     test("adjustEmployeeBonuses: Ajusta bonos y rechaza empleados de otra empresa (Multi-tenant check)", async () => {
@@ -647,8 +666,11 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
     });
 
     test("Cálculo con sueldo $0 no aplica fallback artificial de $8,500", async () => {
-      expect(calculateIMSSWorkerShare(0)).toBe(0);
-      expect(calculateMexicanISR(0)).toBe(0);
+      const qnaBrackets = FISCAL_BUNDLE_2026_FEB.isr_brackets_quincenal!.value;
+      expect(
+        calculateIMSSWorkerShare({ monthlySalary: 0, umaDiaria: 117.31, cotizedDays: 15 }).totalWorkerShare
+      ).toBe(0);
+      expect(calculateMexicanISR(0, qnaBrackets)).toBe(0);
       const client = {
         from: vi.fn((table: string) => {
           if (table === "company_profiles") {
@@ -730,8 +752,8 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
         }),
       } as unknown as SupabaseClient<Database>;
 
-      const service = new CompanyPayrollService(client);
-      const result = await service.getCompanyPayrollData("comp-zero");
+      const service = new CompanyPayrollService(client, undefined, createMockFiscalParametersRepo());
+      const result = await service.getCompanyPayrollData("comp-zero", new Date("2026-10-05"));
       expect(result.summary.employees[0]?.baseSalaryPeriod).toBe(0);
       expect(result.summary.employees[0]?.netPayEstimated).toBe(0);
     });
@@ -905,39 +927,350 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
       );
     });
 
-    test("Casos dorados 2026: tope IMSS 25 UMA (117.31), ISR Anexo 8 RMF 2026 y subsidio al empleo", async () => {
+    test("Casos dorados 2026: tope IMSS 25 UMA (117.31) al 2.375%, ISR Anexo 8 RMF 2026 y subsidio al empleo", async () => {
       const repo = new SupabaseFiscalParametersRepository(createMockSupabaseForFiscal());
       const bundle = await repo.listForPeriod("2026-03-15");
 
-      // 1. IMSS tope 25 UMA 2026 ($117.31 * 25 = $2,932.75 diario)
+      // 1. IMSS tope 25 UMA 2026 ($117.31 * 25 = $2,932.75 diario) y cuota obrera 2.375% (no 2.725%)
       const uma2026 = bundle.uma_diaria!.value.diaria;
       const monthlyHighSalary = 100000;
-      const sbcCapped2026 = Math.min((monthlyHighSalary / 30) * 1.0493, uma2026 * 25);
-      const imssGolden2026 = Math.round(sbcCapped2026 * 15 * 0.02725);
-      expect(imssGolden2026).toBe(1199);
-      // Evidencia del cambio esperado antes de migrar payroll-calculator.ts (hoy usa UMA 113.14 -> 1156)
-      expect(calculateIMSSWorkerShare(monthlyHighSalary)).toBe(1156);
+      const imss2026 = calculateIMSSWorkerShare({
+        monthlySalary: monthlyHighSalary,
+        umaDiaria: uma2026,
+        cotizedDays: 15,
+        integrationFactor: 1.0493,
+      });
+      expect(imss2026.sbcCappedDaily).toBe(2932.75);
+      // 2932.75 * 15 * 0.02375 = 1044.7921875 -> 1044.79
+      expect(imss2026.totalWorkerShare).toBe(1044.79);
 
       // 2. ISR Quincenal Anexo 8 RMF 2026
-      const computeIsrWithTable = (base: number, brackets: IsrBracketValue[]) => {
-        const bracket = [...brackets].reverse().find((b) => base >= b.lowerLimit) ?? brackets[0];
-        return Math.max(0, Math.round(bracket.fixedFee + (base - bracket.lowerLimit) * bracket.ratePercentage));
-      };
       const isrTable2026 = bundle.isr_brackets_quincenal!.value;
-      expect(computeIsrWithTable(5000, isrTable2026)).toBe(367);
-      expect(computeIsrWithTable(10000, isrTable2026)).toBe(1204);
-      // Evidencia de la tarifa anterior en payroll-calculator.ts (2025 -> 388 y 1313)
-      expect(calculateMexicanISR(5000)).toBe(388);
-      expect(calculateMexicanISR(10000)).toBe(1313);
+      expect(Math.round(calculateMexicanISR(5000, isrTable2026))).toBe(367);
+      expect(Math.round(calculateMexicanISR(10000, isrTable2026))).toBe(1204);
 
       // 3. Subsidio al empleo Feb-Dic 2026 ($535.65/mes, tope $11,492.66/mes)
       const sub = bundle.subsidio_empleo_mensual!.value;
-      const calcSubsidioQuincenal = (monthlyBase: number) =>
-        monthlyBase <= sub.tope_ingresos_mensual
-          ? Number(((sub.monto_mensual / 30.4) * 15).toFixed(2))
-          : 0;
-      expect(calcSubsidioQuincenal(9582.47)).toBe(264.3);
-      expect(calcSubsidioQuincenal(12000)).toBe(0);
+      expect(
+        calculateEmploymentSubsidy({
+          taxableBase: (9582.47 / 30.4) * 15,
+          periodicity: "quincenal",
+          periodDays: 15,
+          subsidio: sub,
+        })
+      ).toBe(264.3);
+      expect(
+        calculateEmploymentSubsidy({
+          taxableBase: 6000,
+          periodicity: "quincenal",
+          periodDays: 15,
+          subsidio: sub,
+        })
+      ).toBe(0);
+    });
+  });
+
+  describe("5. Motor completo de Nómina 2026 (LFT, Art. 93/96 LISR, IMSS 2.375%, Orden y Bloqueo)", () => {
+    test("Factor de integración dinámico Art. 76 LFT sube con la antigüedad", () => {
+      // Año 1 (12 días): 1 + 15/365 + (12 * 0.25)/365 = 1.0493
+      expect(calculateIntegrationFactor({ seniorityYear: 1 })).toBe(1.0493);
+      // Año 2 (14 días): 1 + 15/365 + (14 * 0.25)/365 = 1.0507
+      expect(calculateIntegrationFactor({ seniorityYear: 2 })).toBe(1.0507);
+      // Año 3 (16 días): 1.0521
+      expect(calculateIntegrationFactor({ seniorityYear: 3 })).toBe(1.0521);
+      // Año 5 (20 días): 1.0548
+      expect(calculateIntegrationFactor({ seniorityYear: 5 })).toBe(1.0548);
+      // Vía hireDate real (ingreso 2023-01-10, corte 2026-10-15 -> 3 años cumplidos -> año 4 en curso = 18 días -> 1.0534)
+      expect(
+        calculateIntegrationFactor({
+          hireDate: "2023-01-10",
+          periodEndDate: "2026-10-15",
+        })
+      ).toBe(1.0534);
+    });
+
+    test("ISR selecciona la tabla según periodicidad (semanal vs quincenal vs mensual) y aplica subsidio sin bajar de 0", () => {
+      const sub2026 = FISCAL_BUNDLE_2026_FEB.subsidio_empleo_mensual!.value;
+      const semBrackets = FISCAL_BUNDLE_2026_FEB.isr_brackets_semanal!.value;
+      const qnaBrackets = FISCAL_BUNDLE_2026_FEB.isr_brackets_quincenal!.value;
+      const menBrackets = FISCAL_BUNDLE_2026_FEB.isr_brackets_mensual!.value;
+
+      // Personal semanal con $2,800/semana: tabla semanal vs tabla quincenal da montos distintos
+      const isrSemanal = calculateMexicanISR(2800, semBrackets);
+      const isrConBugQuincenal = calculateMexicanISR(2800, qnaBrackets);
+      expect(isrSemanal).not.toBe(isrConBugQuincenal);
+      expect(isrSemanal).toBe(222); // 96.95 + (2800 - 1650.68) * 0.1088 = 221.996 -> 222.00
+
+      // Personal mensual con $10,000/mes (<= $11,492.66): aplica subsidio completo $535.65/mes
+      const mensualLow = calculateEmployeePayroll({
+        monthlySalary: 10000,
+        periodicity: "mensual",
+        periodDays: 30,
+        periodEndDate: "2026-10-31",
+        unjustifiedAbsences: 0,
+        absenceDeductions: 0,
+        imssDisabilityDays: 0,
+        unpaidLeaveDays: 0,
+        suspensionDays: 0,
+        doubleOvertimePay: 0,
+        tripleOvertimePay: 0,
+        punctualityBonus: 0,
+        attendanceBonus: 0,
+        performanceBonus: 0,
+        vacationPremiumPay: 0,
+        imssComplementPay: 0,
+        umaDiaria: 117.31,
+        salarioMinimoGeneral: 315.04,
+        subsidioEmpleo: sub2026,
+        isrBrackets: menBrackets,
+      });
+      expect(mensualLow.employmentSubsidy).toBe(535.65);
+      expect(mensualLow.isrEstimated).toBe(
+        Math.max(0, Number((mensualLow.isrBeforeSubsidy - 535.65).toFixed(2)))
+      );
+
+      // Salario mínimo semanal ($315.04 * 7 = $2,205.28): ISR a pagar nunca baja de 0
+      const minWeekly = calculateEmployeePayroll({
+        monthlySalary: 315.04 * 30,
+        periodicity: "semanal",
+        periodDays: 7,
+        periodEndDate: "2026-10-15",
+        unjustifiedAbsences: 0,
+        absenceDeductions: 0,
+        imssDisabilityDays: 0,
+        unpaidLeaveDays: 0,
+        suspensionDays: 0,
+        doubleOvertimePay: 0,
+        tripleOvertimePay: 0,
+        punctualityBonus: 0,
+        attendanceBonus: 0,
+        performanceBonus: 0,
+        vacationPremiumPay: 0,
+        imssComplementPay: 0,
+        umaDiaria: 117.31,
+        salarioMinimoGeneral: 315.04,
+        subsidioEmpleo: sub2026,
+        isrBrackets: semBrackets,
+      });
+      expect(minWeekly.employmentSubsidy).toBeGreaterThan(0);
+      expect(minWeekly.isrEstimated).toBeGreaterThanOrEqual(0);
+    });
+
+    test("Exenciones Art. 93 LISR: horas extras dobles 50% (tope 5 UMA/sem) y prima vacacional hasta 15 UMA", () => {
+      const exemptions = calculateExemptPerceptions({
+        doubleOvertimePay: 2000,
+        vacationPremiumPay: 3000,
+        dailySalary: 500, // > salario mínimo 315.04
+        umaDiaria: 117.31,
+        salarioMinimoGeneral: 315.04,
+        weeksInPeriod: 2,
+      });
+      // 50% de $2,000 = $1,000 (tope 5 * 117.31 * 2 = 1,173.10 -> exento $1,000)
+      expect(exemptions.doubleOvertimeExempt).toBe(1000);
+      // Prima vacacional exenta hasta 15 * 117.31 = 1,759.65
+      expect(exemptions.vacationPremiumExempt).toBe(1759.65);
+      expect(exemptions.totalExempt).toBe(2759.65);
+    });
+
+    test("Orden de cálculo: ausencias se descuentan ANTES de calcular ISR e IMSS (base gravable y días cotizados menores)", () => {
+      const qnaBrackets = FISCAL_BUNDLE_2026_FEB.isr_brackets_quincenal!.value;
+      const sub2026 = FISCAL_BUNDLE_2026_FEB.subsidio_empleo_mensual!.value;
+
+      const sinFaltas = calculateEmployeePayroll({
+        monthlySalary: 18000,
+        periodicity: "quincenal",
+        periodDays: 15,
+        periodEndDate: "2026-10-15",
+        unjustifiedAbsences: 0,
+        absenceDeductions: 0,
+        imssDisabilityDays: 0,
+        unpaidLeaveDays: 0,
+        suspensionDays: 0,
+        doubleOvertimePay: 0,
+        tripleOvertimePay: 0,
+        punctualityBonus: 0,
+        attendanceBonus: 0,
+        performanceBonus: 0,
+        vacationPremiumPay: 0,
+        imssComplementPay: 0,
+        umaDiaria: 117.31,
+        salarioMinimoGeneral: 315.04,
+        subsidioEmpleo: sub2026,
+        isrBrackets: qnaBrackets,
+      });
+
+      const absenceDed = calculateAbsenceDeduction(18000, 2, "proporcional");
+      const conFaltas = calculateEmployeePayroll({
+        monthlySalary: 18000,
+        periodicity: "quincenal",
+        periodDays: 15,
+        periodEndDate: "2026-10-15",
+        unjustifiedAbsences: 2,
+        absenceDeductions: absenceDed,
+        imssDisabilityDays: 0,
+        unpaidLeaveDays: 0,
+        suspensionDays: 0,
+        doubleOvertimePay: 0,
+        tripleOvertimePay: 0,
+        punctualityBonus: 0,
+        attendanceBonus: 0,
+        performanceBonus: 0,
+        vacationPremiumPay: 0,
+        imssComplementPay: 0,
+        umaDiaria: 117.31,
+        salarioMinimoGeneral: 315.04,
+        subsidioEmpleo: sub2026,
+        isrBrackets: qnaBrackets,
+      });
+
+      expect(conFaltas.taxableBase).toBe(sinFaltas.taxableBase - absenceDed);
+      expect(conFaltas.isrEstimated).toBeLessThan(sinFaltas.isrEstimated);
+      expect(conFaltas.daysWorked).toBe(13);
+      expect(conFaltas.imssDeduction).toBeLessThan(sinFaltas.imssDeduction);
+    });
+
+    test("Bloqueo estricto: si faltan parámetros fiscales del periodo lanza MissingFiscalParametersError", async () => {
+      const client = {
+        from: vi.fn((table: string) => {
+          if (table === "company_profiles") {
+            return {
+              select: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({
+                    data: { id: "comp-A", company_name: "Empresa Test", legal_name: null, rfc: null, payroll_impact_config: null },
+                    error: null,
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === "company_employees") {
+            return {
+              select: () => ({
+                eq: () => ({
+                  in: () => ({
+                    order: async () => ({
+                      data: [
+                        {
+                          id: "emp-1",
+                          employee_id: null,
+                          full_name: "Rosa Flores",
+                          job_title: "Operadora",
+                          department: "Operaciones",
+                          avatar_url: null,
+                          hire_date: "2024-01-01",
+                          base_salary_monthly: 12000,
+                          payment_frequency: "semanal",
+                          status: "active",
+                          rfc: null,
+                          curp: null,
+                          bank_name: null,
+                          clabe_account: null,
+                        },
+                      ],
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === "company_payrolls") {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    eq: () => ({
+                      maybeSingle: async () => ({ data: null, error: null }),
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === "company_attendance") {
+            return {
+              select: () => ({
+                eq: () => ({
+                  gte: () => ({
+                    lte: async () => ({ data: [], error: null }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === "company_leaves") {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    lte: () => ({
+                      gte: async () => ({ data: [], error: null }),
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          return {};
+        }),
+      } as unknown as SupabaseClient<Database>;
+
+      const emptyIncidentsRepo = {
+        create: vi.fn(),
+        updateStatus: vi.fn(),
+        delete: vi.fn(),
+        getById: vi.fn(async () => null),
+        markNotified: vi.fn(async () => undefined),
+        listByCompany: vi.fn(async () => []),
+        listByEmployeeAndPeriod: vi.fn(async () => []),
+        listByPeriod: vi.fn(async () => []),
+      };
+
+      // Bundle sin tabla semanal ni UMA
+      const incompleteRepo = createMockFiscalParametersRepo({
+        salario_minimo_general: FISCAL_BUNDLE_2026_FEB.salario_minimo_general,
+        subsidio_empleo_mensual: FISCAL_BUNDLE_2026_FEB.subsidio_empleo_mensual,
+        isr_brackets_quincenal: FISCAL_BUNDLE_2026_FEB.isr_brackets_quincenal,
+      });
+
+      const service = new CompanyPayrollService(client, emptyIncidentsRepo, incompleteRepo);
+      await expect(
+        service.getCompanyPayrollData("comp-A", new Date("2026-10-05"))
+      ).rejects.toThrow(MissingFiscalParametersError);
+    });
+
+    test("Finiquito vs Liquidación LFT: proporcionales, 3 meses, 20d/año y prima de antigüedad topada a 2 SMG", () => {
+      // Salario diario = $30,000 / 30 = $1,000 (> 2 * $315.04 = $630.08 -> prima de antigüedad se topa a $630.08)
+      const finiquito = calculateSettlementEstimate({
+        monthlySalary: 30000,
+        hireDate: "2024-01-01",
+        terminationDate: "2026-07-01",
+        reason: "renuncia",
+        pendingWorkedDays: 5,
+        salarioMinimoGeneral: 315.04,
+      });
+      expect(finiquito.pendingSalaryPay).toBe(5000);
+      expect(finiquito.constitutionalIndemnity).toBe(0);
+      expect(finiquito.twentyDaysPerYear).toBe(0);
+      expect(finiquito.seniorityPremium).toBe(0); // < 15 años en renuncia
+      expect(finiquito.proportionalAguinaldo).toBeGreaterThan(0);
+      expect(finiquito.vacationPremiumPay).toBeCloseTo(finiquito.vacationPay * 0.25, 2);
+
+      const liquidacion = calculateSettlementEstimate({
+        monthlySalary: 30000,
+        hireDate: "2024-01-01",
+        terminationDate: "2026-07-01",
+        reason: "despido_injustificado",
+        pendingWorkedDays: 5,
+        salarioMinimoGeneral: 315.04,
+      });
+      expect(liquidacion.constitutionalIndemnity).toBe(90000); // 90 * $1,000
+      expect(liquidacion.twentyDaysPerYear).toBeGreaterThan(40000);
+      // Prima de antigüedad topada a 2 * 315.04 = 630.08/día (no $1,000/día)
+      expect(liquidacion.seniorityPremium).toBeGreaterThan(0);
+      expect(liquidacion.seniorityPremium).toBeLessThan(1000 * 12 * 3);
+      expect(liquidacion.totalGross).toBeGreaterThan(finiquito.totalGross + 90000);
     });
   });
 });

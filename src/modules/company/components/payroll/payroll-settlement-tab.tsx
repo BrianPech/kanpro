@@ -1,0 +1,329 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { Receipt, FileText, Users } from "@/components/ui/icons";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { PayrollEmployeeItem } from "../../types/payroll";
+import {
+  calculateSettlementEstimate,
+  type SettlementEstimateInput,
+} from "../../utils/payroll-calculator";
+
+interface PayrollSettlementTabProps {
+  employees: PayrollEmployeeItem[];
+  salarioMinimoGeneral: number;
+  defaultDate: string;
+}
+
+function formatMXN(amount: number): string {
+  return `$${amount.toLocaleString("es-MX", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function PayrollSettlementTab({
+  employees,
+  salarioMinimoGeneral,
+  defaultDate,
+}: PayrollSettlementTabProps) {
+  const [selectedEmpId, setSelectedEmpId] = useState<string>(employees[0]?.employeeId ?? "");
+  const [reason, setReason] = useState<SettlementEstimateInput["reason"]>("renuncia");
+  const [terminationDate, setTerminationDate] = useState<string>(defaultDate);
+  const [pendingWorkedDays, setPendingWorkedDays] = useState<number>(0);
+  const [customVacationDays, setCustomVacationDays] = useState<string>("");
+
+  const selectedEmployee = useMemo(
+    () => employees.find((e) => e.employeeId === selectedEmpId) ?? employees[0] ?? null,
+    [employees, selectedEmpId]
+  );
+
+  const estimate = useMemo(() => {
+    if (!selectedEmployee) return null;
+    const monthlySalary = selectedEmployee.monthlySalary ?? selectedEmployee.baseSalaryPeriod * 2;
+    const hireDate = selectedEmployee.hireDate || `${defaultDate.slice(0, 4)}-01-01`;
+    const parsedVac =
+      customVacationDays.trim() !== "" ? Math.max(0, Number(customVacationDays) || 0) : undefined;
+
+    return calculateSettlementEstimate({
+      monthlySalary,
+      hireDate,
+      terminationDate,
+      reason,
+      pendingWorkedDays,
+      pendingVacationDays: parsedVac,
+      salarioMinimoGeneral,
+    });
+  }, [
+    selectedEmployee,
+    defaultDate,
+    terminationDate,
+    reason,
+    pendingWorkedDays,
+    customVacationDays,
+    salarioMinimoGeneral,
+  ]);
+
+  if (employees.length === 0) {
+    return (
+      <Card className="p-8">
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Users className="size-5" />
+            </EmptyMedia>
+            <EmptyTitle>Sin colaboradores disponibles</EmptyTitle>
+            <EmptyDescription>
+              Agrega colaboradores activos en Plantilla para calcular finiquitos o liquidaciones
+              conforme a la LFT.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </Card>
+    );
+  }
+
+  const isLiquidacion = reason === "despido_injustificado";
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      {/* Columna izquierda: Entradas */}
+      <Card className="p-5 lg:col-span-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <h3 className="text-sm font-semibold text-foreground">Datos de la Baja</h3>
+            <p className="text-xs text-muted-foreground">
+              Precarga sueldo mensual y fecha de ingreso del colaborador.
+            </p>
+          </div>
+          <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Receipt className="size-4" />
+          </div>
+        </div>
+
+        <Separator />
+
+        <div className="space-y-3.5">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium">Colaborador</Label>
+            <Select
+              value={selectedEmployee?.employeeId ?? ""}
+              onValueChange={(val) => val && setSelectedEmpId(val)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Seleccionar colaborador" />
+              </SelectTrigger>
+              <SelectContent>
+                {employees.map((emp) => (
+                  <SelectItem key={emp.employeeId} value={emp.employeeId}>
+                    {emp.employeeName} — {emp.jobTitle}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium">Tipo de separación</Label>
+            <Select
+              value={reason}
+              onValueChange={(val) =>
+                val && setReason(val as SettlementEstimateInput["reason"])
+              }
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="renuncia">Finiquito — Renuncia voluntaria</SelectItem>
+                <SelectItem value="mutuo_acuerdo">Finiquito — Mutuo acuerdo</SelectItem>
+                <SelectItem value="despido_injustificado">
+                  Liquidación — Despido injustificado
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Fecha de baja</Label>
+              <DatePicker
+                value={terminationDate}
+                placeholder="Selecciona fecha de baja"
+                className="h-10 rounded-lg border-border bg-background"
+                onChange={(val) => val && setTerminationDate(val)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Días trabajados pendientes</Label>
+              <Input
+                type="number"
+                min={0}
+                max={31}
+                value={pendingWorkedDays}
+                onChange={(e) => setPendingWorkedDays(Math.max(0, Number(e.target.value) || 0))}
+                className="tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium">
+              Días de vacaciones pendientes (vacío = proporcional automático)
+            </Label>
+            <Input
+              type="number"
+              min={0}
+              step="0.5"
+              placeholder="Cálculo proporcional LFT"
+              value={customVacationDays}
+              onChange={(e) => setCustomVacationDays(e.target.value)}
+              className="tabular-nums"
+            />
+          </div>
+
+          {selectedEmployee && (
+            <div className="p-3 rounded-lg bg-muted/40 border border-border text-xs grid grid-cols-2 gap-2 tabular-nums">
+              <div>
+                <span className="text-muted-foreground block">Fecha de ingreso</span>
+                <span className="font-medium text-foreground">
+                  {selectedEmployee.hireDate || "No registrada (año en curso)"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Salario diario</span>
+                <span className="font-medium text-foreground">
+                  {formatMXN(estimate?.dailySalary ?? 0)}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </Card>
+
+      {/* Columna derecha: Desglose LFT en vivo */}
+      <Card className="p-5 lg:col-span-7 flex flex-col justify-between space-y-4">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">
+                {isLiquidacion ? "Cálculo de Liquidación LFT" : "Cálculo de Finiquito LFT"}
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Antigüedad: {estimate?.yearsOfService ?? 0} año(s) · Días laborados en el año:{" "}
+                {estimate?.daysWorkedInYear ?? 0}
+              </p>
+            </div>
+            <Badge variant={isLiquidacion ? "destructive" : "secondary"} className="text-xs">
+              {isLiquidacion ? "Despido Injustificado" : "Finiquito Ordinario"}
+            </Badge>
+          </div>
+
+          <Separator />
+
+          {estimate && (
+            <div className="space-y-2.5 text-sm tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Salarios pendientes por pagar</span>
+                <span className="font-medium text-foreground">
+                  {formatMXN(estimate.pendingSalaryPay)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Aguinaldo proporcional (15 días mín.)</span>
+                <span className="font-medium text-foreground">
+                  {formatMXN(estimate.proportionalAguinaldo)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Vacaciones proporcionales / pendientes</span>
+                <span className="font-medium text-foreground">
+                  {formatMXN(estimate.vacationPay)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Prima vacacional (25% Art. 80)</span>
+                <span className="font-medium text-foreground">
+                  {formatMXN(estimate.vacationPremiumPay)}
+                </span>
+              </div>
+
+              {(isLiquidacion || estimate.seniorityPremium > 0) && (
+                <>
+                  <Separator className="my-2" />
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      Indemnización constitucional (3 meses · Art. 48)
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {formatMXN(estimate.constitutionalIndemnity)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      20 días por año de servicio (Art. 50)
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {formatMXN(estimate.twentyDaysPerYear)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      Prima de antigüedad (12d/año, tope 2 SMG · Art. 162)
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {formatMXN(estimate.seniorityPremium)}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-3 pt-2">
+          <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                Total Bruto Estimado
+              </span>
+              <span className="text-2xl font-bold text-primary tabular-nums">
+                {formatMXN(estimate?.totalGross ?? 0)} MXN
+              </span>
+            </div>
+            <Button size="sm" variant="outline" disabled className="gap-1.5">
+              <FileText className="size-3.5" />
+              <span>Carta Finiquito PDF (Próximamente)</span>
+            </Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Estimación bruta previa a retención de ISR por separación (Art. 95 LISR). El tope de
+            prima de antigüedad usa el salario mínimo vigente ({formatMXN(salarioMinimoGeneral)} ×
+            2).
+          </p>
+        </div>
+      </Card>
+    </div>
+  );
+}

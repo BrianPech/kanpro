@@ -2,14 +2,8 @@
 
 import React from "react";
 import {
-  Receipt,
-  Download,
   Printer,
-  Building2,
-  User,
-  Calendar,
   CheckCircle2,
-  Sparkles,
   ShieldCheck,
   FileCode,
   ExternalLink,
@@ -24,9 +18,10 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { PayrollEmployeeItem } from "../../types/payroll";
+import { CompanyStatusBadge } from "../shared/company-status-badge";
 
 interface PayrollSlipModalProps {
   isOpen: boolean;
@@ -34,6 +29,13 @@ interface PayrollSlipModalProps {
   employee: PayrollEmployeeItem | null;
   periodName: string;
   companyName?: string;
+}
+
+function formatMXN(amount: number): string {
+  return `$${amount.toLocaleString("es-MX", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 export function PayrollSlipModal({
@@ -76,22 +78,21 @@ export function PayrollSlipModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[640px] rounded-3xl p-6 bg-card border-border/80 max-h-[90vh] overflow-y-auto">
-        <DialogHeader className="space-y-2 text-left pb-3 border-b border-border/40">
-          <div className="flex items-center justify-between gap-3">
+      <DialogContent className="sm:max-w-[660px] rounded-2xl p-6 bg-card border-border max-h-[90vh] overflow-y-auto">
+        <DialogHeader className="space-y-2 text-left pb-3 border-b border-border">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2">
-              <Badge className="bg-primary/10 text-primary border-none text-xs font-bold px-2.5 py-0.5">
+              <Badge variant="secondary" className="text-xs font-semibold">
                 Recibo de Nómina
               </Badge>
               {isStamped ? (
-                <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-none text-xs font-bold px-2.5 py-0.5 flex items-center gap-1">
-                  <ShieldCheck className="size-3" />
-                  <span>Timbrado SAT 4.0</span>
-                </Badge>
+                <CompanyStatusBadge
+                  status="success"
+                  label="Timbrado SAT 4.0"
+                  icon={ShieldCheck}
+                />
               ) : (
-                <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-none text-xs font-bold px-2.5 py-0.5">
-                  Sin Timbrar
-                </Badge>
+                <CompanyStatusBadge status="warning" label="Sin Timbrar" />
               )}
             </div>
 
@@ -100,7 +101,7 @@ export function PayrollSlipModal({
                 variant="outline"
                 size="sm"
                 onClick={handlePrint}
-                className="rounded-xl text-xs font-bold h-8 px-2.5 border-border/70 flex items-center gap-1"
+                className="h-8 px-2.5 text-xs gap-1"
               >
                 <Printer className="size-3.5" />
                 <span>Imprimir</span>
@@ -110,7 +111,7 @@ export function PayrollSlipModal({
                   variant="outline"
                   size="sm"
                   onClick={handleDownloadXml}
-                  className="rounded-xl text-xs font-bold h-8 px-2.5 border-border/70 flex items-center gap-1"
+                  className="h-8 px-2.5 text-xs gap-1"
                 >
                   <FileCode className="size-3.5 text-primary" />
                   <span>XML SAT</span>
@@ -119,41 +120,50 @@ export function PayrollSlipModal({
             </div>
           </div>
 
-          <DialogTitle className="text-lg font-extrabold text-foreground tracking-tight">
+          <DialogTitle className="text-lg font-bold text-foreground tracking-tight">
             {employee.employeeName}
           </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground font-medium">
-            {employee.jobTitle} • {employee.department} • Periodo: {periodName}
+          <DialogDescription className="text-xs text-muted-foreground">
+            {employee.jobTitle} · {employee.department} · Periodo: {periodName}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Digital Slip Body */}
         <div className="space-y-4 pt-1 text-xs">
-          {/* Company & Bank Header */}
-          <div className="p-3.5 rounded-xl bg-muted/30 border border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {/* Encabezado Empresa y Cuenta */}
+          <div className="p-3.5 rounded-xl bg-muted/40 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <span className="text-[10px] text-muted-foreground font-bold uppercase block">
+              <span className="text-[11px] text-muted-foreground font-medium block">
                 Empresa Pagadora
               </span>
-              <span className="font-bold text-foreground">{companyName}</span>
+              <span className="font-semibold text-foreground">{companyName}</span>
             </div>
-            {employee.bankAccount && (
-              <div className="sm:text-right">
-                <span className="text-[10px] text-muted-foreground font-bold uppercase block">
-                  Cuenta de Dispersión
+            <div className="flex items-center gap-4 sm:text-right">
+              <div>
+                <span className="text-[11px] text-muted-foreground font-medium block">
+                  Días Pagados
                 </span>
-                <span className="font-mono text-muted-foreground">
-                  {employee.bankAccount.bankName} ••••{employee.bankAccount.clabe.slice(-4)}
+                <span className="font-semibold text-foreground tabular-nums">
+                  {employee.daysWorked} días
                 </span>
               </div>
-            )}
+              {employee.bankAccount && (
+                <div>
+                  <span className="text-[11px] text-muted-foreground font-medium block">
+                    Cuenta de Dispersión
+                  </span>
+                  <span className="font-mono text-muted-foreground">
+                    {employee.bankAccount.bankName} ••••{employee.bankAccount.clabe.slice(-4)}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Timbre Fiscal SAT 4.0 if stamped */}
+          {/* Timbre Fiscal SAT 4.0 */}
           {isStamped && employee.cfdi && (
-            <div className="p-3.5 rounded-2xl bg-primary/5 border border-primary/20 space-y-2">
+            <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-bold text-primary text-[11px] uppercase tracking-wider">
+                <div className="flex items-center gap-1.5 font-semibold text-primary text-xs">
                   <ShieldCheck className="size-4" />
                   <span>Timbre Fiscal Digital SAT (CFDI 4.0)</span>
                 </div>
@@ -162,162 +172,234 @@ export function PayrollSlipModal({
                     href={employee.cfdi.qrCode}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[10px] font-bold text-primary hover:underline flex items-center gap-1"
+                    className="text-[11px] font-medium text-primary hover:underline flex items-center gap-1"
                   >
                     <span>Verificar en SAT</span>
-                    <ExternalLink className="size-2.5" />
+                    <ExternalLink className="size-3" />
                   </a>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono text-muted-foreground">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono text-muted-foreground">
                 <div>
-                  <span className="font-bold text-foreground block">Folio Fiscal (UUID):</span>
-                  <span className="break-all select-all font-semibold text-primary">{employee.cfdi.uuid}</span>
+                  <span className="font-sans font-semibold text-foreground block">
+                    Folio Fiscal (UUID)
+                  </span>
+                  <span className="break-all select-all text-primary">{employee.cfdi.uuid}</span>
                 </div>
                 <div>
-                  <span className="font-bold text-foreground block">Fecha de Certificación:</span>
+                  <span className="font-sans font-semibold text-foreground block">
+                    Fecha de Certificación
+                  </span>
                   <span>{employee.cfdi.stampDate || "Inmediata"}</span>
                 </div>
                 <div>
-                  <span className="font-bold text-foreground block">RFC Proveedor PAC:</span>
+                  <span className="font-sans font-semibold text-foreground block">
+                    RFC Proveedor PAC
+                  </span>
                   <span>{employee.cfdi.pacRfc || "SAT970701NN3"}</span>
                 </div>
                 <div>
-                  <span className="font-bold text-foreground block">Sello Digital SAT:</span>
-                  <span className="truncate block max-w-[240px]">{employee.cfdi.satSeal || "N/A"}</span>
+                  <span className="font-sans font-semibold text-foreground block">
+                    Sello Digital SAT
+                  </span>
+                  <span className="truncate block max-w-[240px]">
+                    {employee.cfdi.satSeal || "N/A"}
+                  </span>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Breakdown Grid: Percepciones vs Deducciones */}
+          {/* Desglose Percepciones vs Deducciones */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Percepciones */}
-            <div className="p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-2.5">
-              <h4 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
-                Percepciones (+ Ingresos)
-              </h4>
+            <div className="p-4 rounded-xl bg-muted/30 border border-border space-y-2.5 flex flex-col justify-between">
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">
+                  Percepciones
+                </h4>
 
-              <div className="space-y-1.5 text-xs font-medium">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Sueldo Base Periodo:</span>
-                  <span className="font-bold text-foreground">
-                    ${employee.baseSalaryPeriod.toLocaleString()} MXN
-                  </span>
+                <div className="space-y-1.5 text-xs tabular-nums">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">Sueldo Base Periodo</span>
+                    <span className="font-medium text-foreground">
+                      {formatMXN(employee.baseSalaryPeriod)}
+                    </span>
+                  </div>
+
+                  {employee.overtimeHours > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">
+                        {`Horas Extra (+${employee.overtimeHours}h)`}
+                      </span>
+                      <span className="font-medium text-foreground">
+                        +{formatMXN(employee.overtimePay)}
+                      </span>
+                    </div>
+                  )}
+
+                  {employee.punctualityBonus > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Bono de Puntualidad</span>
+                      <span className="font-medium text-foreground">
+                        +{formatMXN(employee.punctualityBonus)}
+                      </span>
+                    </div>
+                  )}
+
+                  {employee.attendanceBonus > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Bono de Asistencia</span>
+                      <span className="font-medium text-foreground">
+                        +{formatMXN(employee.attendanceBonus)}
+                      </span>
+                    </div>
+                  )}
+
+                  {employee.performanceBonus > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Bono de Desempeño</span>
+                      <span className="font-medium text-foreground">
+                        +{formatMXN(employee.performanceBonus)}
+                      </span>
+                    </div>
+                  )}
+
+                  {(employee.vacationPremiumPay ?? 0) > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Prima Vacacional (25%)</span>
+                      <span className="font-medium text-foreground">
+                        +{formatMXN(employee.vacationPremiumPay ?? 0)}
+                      </span>
+                    </div>
+                  )}
+
+                  {(employee.imssComplementPay ?? 0) > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Complemento IMSS</span>
+                      <span className="font-medium text-foreground">
+                        +{formatMXN(employee.imssComplementPay ?? 0)}
+                      </span>
+                    </div>
+                  )}
                 </div>
-
-                {employee.overtimeHours > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{`Horas Extra (+${employee.overtimeHours}h):`}</span>
-                    <span className="font-bold text-foreground">
-                      +${employee.overtimePay.toLocaleString()} MXN
-                    </span>
-                  </div>
-                )}
-
-                {employee.punctualityBonus > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Bono de Puntualidad:</span>
-                    <span className="font-bold text-foreground">
-                      +${employee.punctualityBonus.toLocaleString()} MXN
-                    </span>
-                  </div>
-                )}
-
-                {employee.attendanceBonus > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Bono de Asistencia:</span>
-                    <span className="font-bold text-foreground">
-                      +${employee.attendanceBonus.toLocaleString()} MXN
-                    </span>
-                  </div>
-                )}
-
-                {employee.performanceBonus > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Bono de Rendimiento:</span>
-                    <span className="font-bold text-foreground">
-                      +${employee.performanceBonus.toLocaleString()} MXN
-                    </span>
-                  </div>
-                )}
               </div>
 
-              <div className="pt-2 border-t border-emerald-500/20 flex justify-between font-extrabold text-emerald-700 dark:text-emerald-400">
-                <span>Total Percepciones:</span>
-                <span>+${employee.totalPerceptions.toLocaleString()} MXN</span>
+              <div className="pt-2.5 border-t border-border flex justify-between font-semibold text-foreground tabular-nums">
+                <span>Total Percepciones</span>
+                <span>{formatMXN(employee.totalPerceptions)}</span>
               </div>
             </div>
 
             {/* Deducciones */}
-            <div className="p-4 rounded-2xl bg-destructive/5 border border-destructive/20 space-y-2.5">
-              <h4 className="text-xs font-extrabold text-destructive uppercase tracking-wider">
-                Deducciones (- Descuentos)
-              </h4>
+            <div className="p-4 rounded-xl bg-muted/30 border border-border space-y-2.5 flex flex-col justify-between">
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-semibold text-destructive uppercase tracking-wider">
+                  Deducciones
+                </h4>
 
-              <div className="space-y-1.5 text-xs font-medium">
-                {employee.unjustifiedAbsences > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{`Faltas Injustificadas (${employee.unjustifiedAbsences} días):`}</span>
-                    <span className="font-bold text-destructive">
-                      -${employee.absenceDeductions.toLocaleString()} MXN
+                <div className="space-y-1.5 text-xs tabular-nums">
+                  {employee.unjustifiedAbsences > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">
+                        {`Faltas Injustificadas (${employee.unjustifiedAbsences}d)`}
+                      </span>
+                      <span className="font-medium text-destructive">
+                        -{formatMXN(employee.absenceDeductions)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">IMSS Cuota Obrera (2.375%)</span>
+                    <span className="font-medium text-destructive">
+                      -{formatMXN(employee.imssDeduction)}
                     </span>
                   </div>
-                )}
 
-                {employee.delayDeductions > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Descuento por Retardos:</span>
-                    <span className="font-bold text-destructive">
-                      -${employee.delayDeductions.toLocaleString()} MXN
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">ISR Art. 96 a Pagar</span>
+                    <span className="font-medium text-destructive">
+                      -{formatMXN(employee.isrEstimated)}
                     </span>
                   </div>
-                )}
 
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Cuota IMSS Obrero:</span>
-                  <span className="font-bold text-destructive">
-                    -${employee.imssDeduction.toLocaleString()} MXN
-                  </span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Retención ISR Estimada:</span>
-                  <span className="font-bold text-destructive">
-                    -${employee.isrEstimated.toLocaleString()} MXN
-                  </span>
+                  {(employee.infonavitDeduction ?? 0) > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Crédito INFONAVIT</span>
+                      <span className="font-medium text-destructive">
+                        -{formatMXN(employee.infonavitDeduction ?? 0)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-destructive/20 flex justify-between font-extrabold text-destructive">
-                <span>Total Deducciones:</span>
-                <span>-${employee.totalDeductions.toLocaleString()} MXN</span>
+              <div className="pt-2.5 border-t border-border flex justify-between font-semibold text-destructive tabular-nums">
+                <span>Total Deducciones</span>
+                <span>-{formatMXN(employee.totalDeductions)}</span>
               </div>
             </div>
           </div>
 
-          {/* Big Net Amount Banner */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-background to-primary/10 border border-emerald-500/30 flex items-center justify-between">
-            <div className="space-y-0.5">
-              <span className="text-[11px] font-bold text-muted-foreground uppercase">
-                Neto a Dispersar al Empleado
+          {/* Base fiscal e integración (trazabilidad) */}
+          {(employee.taxableBase !== undefined || employee.sbcDaily !== undefined) && (
+            <div className="p-3.5 rounded-xl bg-muted/30 border border-border space-y-2">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                Base Fiscal & Integración IMSS
               </span>
-              <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                ${employee.netPayEstimated.toLocaleString()} MXN
+              <Separator />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] tabular-nums">
+                <div>
+                  <span className="text-muted-foreground block">Exento Art. 93</span>
+                  <span className="font-semibold text-foreground">
+                    {formatMXN(employee.exemptAmount ?? 0)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Base Gravable</span>
+                  <span className="font-semibold text-foreground">
+                    {formatMXN(employee.taxableBase ?? 0)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Subsidio Empleo</span>
+                  <span className="font-semibold text-primary">
+                    {formatMXN(employee.employmentSubsidy ?? 0)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">
+                    {`SBC (${employee.integrationFactor ?? 1.0493}x)`}
+                  </span>
+                  <span className="font-semibold text-foreground">
+                    {formatMXN(employee.sbcDaily ?? 0)}/día
+                  </span>
+                </div>
               </div>
             </div>
+          )}
 
-            <CheckCircle2 className="size-8 text-emerald-600 dark:text-emerald-400 opacity-80" />
+          {/* Neto a Dispersar */}
+          <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-between">
+            <div className="space-y-0.5">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Neto a Dispersar al Colaborador
+              </span>
+              <div className="text-2xl font-bold text-primary tabular-nums">
+                {formatMXN(employee.netPayEstimated)} MXN
+              </div>
+            </div>
+            <CheckCircle2 className="size-7 text-primary shrink-0" />
           </div>
         </div>
 
-        <DialogFooter className="pt-2 border-t border-border/40 flex justify-end">
+        <DialogFooter className="pt-3 border-t border-border flex justify-end">
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="rounded-xl text-xs font-bold h-10 px-5"
           >
             Cerrar Recibo
           </Button>
