@@ -80,7 +80,7 @@ export function PayrollSlipModal({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[660px] rounded-2xl p-6 bg-card border-border max-h-[90vh] overflow-y-auto">
         <DialogHeader className="space-y-2 text-left pb-3 border-b border-border">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center justify-between gap-3 flex-wrap pr-8">
             <div className="flex items-center gap-2">
               <Badge variant="secondary" className="text-xs font-semibold">
                 Recibo de Nómina

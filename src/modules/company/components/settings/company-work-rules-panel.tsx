@@ -286,8 +286,8 @@ export function CompanyWorkRulesPanel({
       </Card>
 
       {/* Layout de 2 columnas: Formulario principal + Resumen sticky */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-8 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 space-y-5">
           {/* General: Vigencia y flujo de aprobación */}
           <Card size="sm">
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -1043,7 +1043,7 @@ export function CompanyWorkRulesPanel({
         </div>
 
         {/* Columna derecha sticky: Índice rápido + Resumen activo + Guardar */}
-        <div className="xl:col-span-4 xl:sticky xl:top-6 space-y-4">
+        <div className="lg:col-span-4 lg:sticky lg:top-6 space-y-4">
           <Card size="sm">
             <CardHeader className="pb-0">
               <CardTitle className="text-sm font-semibold">Navegación rápida</CardTitle>

@@ -35,6 +35,12 @@ interface PayrollSettlementTabProps {
   defaultDate: string;
 }
 
+const REASON_LABELS: Record<SettlementEstimateInput["reason"], string> = {
+  renuncia: "Finiquito — Renuncia voluntaria",
+  mutuo_acuerdo: "Finiquito — Mutuo acuerdo",
+  despido_injustificado: "Liquidación — Despido injustificado",
+};
+
 function formatMXN(amount: number): string {
   return `$${amount.toLocaleString("es-MX", {
     minimumFractionDigits: 2,
@@ -130,8 +136,12 @@ export function PayrollSettlementTab({
               value={selectedEmployee?.employeeId ?? ""}
               onValueChange={(val) => val && setSelectedEmpId(val)}
             >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Seleccionar colaborador" />
+              <SelectTrigger className="w-full h-10 rounded-lg border-border bg-background">
+                <SelectValue>
+                  {selectedEmployee
+                    ? `${selectedEmployee.employeeName} — ${selectedEmployee.jobTitle}`
+                    : "Seleccionar colaborador"}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {employees.map((emp) => (
@@ -151,14 +161,14 @@ export function PayrollSettlementTab({
                 val && setReason(val as SettlementEstimateInput["reason"])
               }
             >
-              <SelectTrigger className="w-full">
-                <SelectValue />
+              <SelectTrigger className="w-full h-10 rounded-lg border-border bg-background">
+                <SelectValue>{REASON_LABELS[reason]}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="renuncia">Finiquito — Renuncia voluntaria</SelectItem>
-                <SelectItem value="mutuo_acuerdo">Finiquito — Mutuo acuerdo</SelectItem>
+                <SelectItem value="renuncia">{REASON_LABELS.renuncia}</SelectItem>
+                <SelectItem value="mutuo_acuerdo">{REASON_LABELS.mutuo_acuerdo}</SelectItem>
                 <SelectItem value="despido_injustificado">
-                  Liquidación — Despido injustificado
+                  {REASON_LABELS.despido_injustificado}
                 </SelectItem>
               </SelectContent>
             </Select>

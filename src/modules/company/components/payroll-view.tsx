@@ -675,8 +675,10 @@ export function PayrollView({
                 value={departmentFilter}
                 onValueChange={(val) => val && setDepartmentFilter(val)}
               >
-                <SelectTrigger className="w-full sm:w-48">
-                  <SelectValue placeholder="Departamento" />
+                <SelectTrigger className="w-full sm:w-52 h-9 rounded-lg border-border bg-background">
+                  <SelectValue>
+                    {departmentFilter === "all" ? "Todos los departamentos" : departmentFilter}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todos los departamentos</SelectItem>
