@@ -75,7 +75,10 @@ import { PayrollSummaryData, WorkforceKPIs } from "../types/dashboard";
 import { PayrollEmployeeItem, PayrollPeriodSummary } from "../types/payroll";
 import type { FiscalParameterBundle } from "../repositories/fiscal-parameters.repository";
 import { PayrollSlipModal } from "./payroll/payroll-slip-modal";
-import { AdjustPayrollItemModal } from "./payroll/adjust-payroll-item-modal";
+import {
+  AdjustPayrollItemModal,
+  type InfonavitAdjustmentPayload,
+} from "./payroll/adjust-payroll-item-modal";
 import { PayrollSpecialRunsTab } from "./payroll/payroll-special-runs-tab";
 import { PayrollSettlementTab } from "./payroll/payroll-settlement-tab";
 import { PayrollExportsTab } from "./payroll/payroll-exports-tab";
@@ -84,6 +87,7 @@ import {
   adjustEmployeeBonusesAction,
   disperseCompanyPayrollAction,
   stampPayrollPeriodAction,
+  updateEmployeeInfonavitAction,
 } from "../actions/payroll";
 import {
   generateBankDispersalLayout,
@@ -200,7 +204,8 @@ export function PayrollView({
     employeeId: string,
     punctuality: number,
     attendance: number,
-    performance: number
+    performance: number,
+    infonavit?: InfonavitAdjustmentPayload
   ) => {
     const prevEmployees = [...employees];
 
@@ -221,6 +226,15 @@ export function PayrollView({
             punctualityBonus: punctuality,
             attendanceBonus: attendance,
             performanceBonus: performance,
+            infonavitCredit: infonavit
+              ? infonavit.enabled
+                ? {
+                    creditNumber: infonavit.creditNumber || null,
+                    discountType: infonavit.discountType,
+                    discountValue: infonavit.discountValue,
+                  }
+                : null
+              : emp.infonavitCredit,
             totalPerceptions,
             netPayEstimated,
           };
@@ -230,29 +244,48 @@ export function PayrollView({
     );
 
     try {
-      const res = await adjustEmployeeBonusesAction({
-        employeeId,
-        punctualityBonus: punctuality,
-        attendanceBonus: attendance,
-        performanceBonus: performance,
-        startDate,
-        endDate,
-      });
+      const [bonusRes, infonavitRes] = await Promise.all([
+        adjustEmployeeBonusesAction({
+          employeeId,
+          punctualityBonus: punctuality,
+          attendanceBonus: attendance,
+          performanceBonus: performance,
+          startDate,
+          endDate,
+        }),
+        infonavit
+          ? updateEmployeeInfonavitAction({
+              employeeId,
+              enabled: infonavit.enabled,
+              creditNumber: infonavit.creditNumber || null,
+              discountType: infonavit.enabled ? infonavit.discountType : null,
+              discountValue: infonavit.enabled ? infonavit.discountValue : null,
+            })
+          : Promise.resolve({ success: true } as const),
+      ]);
 
-      if (!res.success) {
+      if (!bonusRes.success) {
         setEmployees(prevEmployees);
-        toast.error("No se pudo guardar el ajuste de bonos", { description: res.error });
+        toast.error("No se pudo guardar el ajuste de bonos", { description: bonusRes.error });
         return;
       }
 
-      toast.success("Bonos guardados en base de datos", {
-        description: "La pre-nómina se actualizará con el recálculo fiscal correspondiente.",
+      if (!infonavitRes.success) {
+        setEmployees(prevEmployees);
+        toast.error("No se pudo guardar el crédito INFONAVIT", {
+          description: infonavitRes.error,
+        });
+        return;
+      }
+
+      toast.success("Ajustes guardados en base de datos", {
+        description: "La pre-nómina se actualizará con el recálculo fiscal y de INFONAVIT.",
       });
       router.refresh();
     } catch (err: unknown) {
       setEmployees(prevEmployees);
-      const message = err instanceof Error ? err.message : "Error al actualizar bonos.";
-      toast.error("Error al guardar bonos", { description: message });
+      const message = err instanceof Error ? err.message : "Error al actualizar ajustes.";
+      toast.error("Error al guardar ajustes", { description: message });
     }
   };
 
@@ -861,6 +894,14 @@ export function PayrollView({
                                   {`${emp.absorbedIncidentsCount} ${emp.absorbedIncidentsCount === 1 ? "absorbida por asistencia" : "absorbidas por asistencia"}`}
                                 </Badge>
                               )}
+                              {(emp.infonavitDeduction ?? 0) > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-error text-error-foreground border-transparent text-[11px]"
+                                >
+                                  {`INFONAVIT -${formatMXN(emp.infonavitDeduction ?? 0)}`}
+                                </Badge>
+                              )}
                               {(emp.deferredIncidentsCount ?? 0) > 0 && (
                                 <Badge
                                   variant="outline"
@@ -934,7 +975,7 @@ export function PayrollView({
                             className="h-8 px-2.5 text-xs gap-1"
                           >
                             <Edit2 className="size-3.5" />
-                            <span>Bonos</span>
+                            <span>Ajustar</span>
                           </Button>
                           <Button
                             size="sm"

@@ -1,4 +1,5 @@
 import type { FiscalParametersVersionSnapshot } from "../repositories/fiscal-parameters.repository";
+import type { InfonavitDiscountType } from "../utils/payroll-calculator";
 
 export interface PayrollEmployeeItem {
   id: string;
@@ -31,6 +32,11 @@ export interface PayrollEmployeeItem {
   imssDeduction: number; // Employee IMSS share (2.375% sobre SBC integrado, tope 25 UMA)
   isrEstimated: number; // ISR a pagar tras subsidio al empleo
   infonavitDeduction?: number;
+  infonavitCredit?: {
+    creditNumber?: string | null;
+    discountType: InfonavitDiscountType;
+    discountValue: number;
+  } | null;
 
   // Desglose fiscal y de integración (Art. 93/96 LISR, Art. 27 LSS)
   exemptAmount?: number;

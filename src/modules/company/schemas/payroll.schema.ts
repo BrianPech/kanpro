@@ -35,6 +35,7 @@ export const payrollEmployeeItemSchema = z.object({
   delayDeductions: z.number().nonnegative(),
   imssDeduction: z.number().nonnegative(),
   isrEstimated: z.number().nonnegative(),
+  infonavitDeduction: z.number().nonnegative().optional(),
   totalPerceptions: z.number().nonnegative(),
   totalDeductions: z.number().nonnegative(),
   netPayEstimated: z.number().nonnegative(),
@@ -85,6 +86,47 @@ export const updateEmployeeBankDetailsSchema = z.object({
     .regex(/^\d{18}$/, "La cuenta CLABE debe tener exactamente 18 dígitos numéricos"),
 });
 
+export const infonavitDiscountTypeEnum = z.enum(["porcentaje", "cuota_fija", "vsm_uma"]);
+
+export const updateEmployeeInfonavitSchema = z
+  .object({
+    employeeId: z.string().min(1, "El ID del colaborador es obligatorio"),
+    enabled: z.boolean(),
+    creditNumber: z
+      .string()
+      .trim()
+      .regex(/^\d{10}$/, "El número de crédito INFONAVIT debe tener 10 dígitos")
+      .optional()
+      .nullable()
+      .or(z.literal("")),
+    discountType: infonavitDiscountTypeEnum.optional().nullable(),
+    discountValue: z.number().nonnegative("El valor de descuento no puede ser negativo").optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.enabled) return;
+    if (!data.discountType) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountType"],
+        message: "Selecciona una modalidad de descuento INFONAVIT.",
+      });
+    }
+    if (data.discountValue === undefined || data.discountValue === null || data.discountValue <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountValue"],
+        message: "El valor o factor INFONAVIT debe ser mayor a 0.",
+      });
+    }
+    if (data.discountType === "porcentaje" && (data.discountValue ?? 0) > 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountValue"],
+        message: "El porcentaje INFONAVIT no puede exceder 100%.",
+      });
+    }
+  });
+
 export const closePayrollPeriodSchema = z.object({
   payrollId: z.string().min(1, "El ID de nómina es obligatorio"),
   notes: z.string().max(500, "Las notas no pueden exceder 500 caracteres").optional(),
@@ -101,6 +143,7 @@ export const stampPayrollItemSchema = z.object({
 export type AdjustBonusesInput = z.infer<typeof adjustBonusesSchema>;
 export type DispersePayrollInput = z.infer<typeof dispersePayrollSchema>;
 export type UpdateEmployeeBankDetailsInput = z.infer<typeof updateEmployeeBankDetailsSchema>;
+export type UpdateEmployeeInfonavitInput = z.infer<typeof updateEmployeeInfonavitSchema>;
 export type ClosePayrollPeriodInput = z.infer<typeof closePayrollPeriodSchema>;
 export type StampPayrollPeriodInput = z.infer<typeof stampPayrollPeriodSchema>;
 export type StampPayrollItemInput = z.infer<typeof stampPayrollItemSchema>;

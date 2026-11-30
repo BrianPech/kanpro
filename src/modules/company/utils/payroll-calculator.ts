@@ -324,6 +324,57 @@ export function calculateAbsenceDeduction(
   return Math.round(dailySalary * 1.1666 * absences);
 }
 
+export type InfonavitDiscountType = "porcentaje" | "cuota_fija" | "vsm_uma";
+
+export interface InfonavitCreditConfig {
+  creditNumber?: string | null;
+  discountType: InfonavitDiscountType;
+  discountValue: number;
+}
+
+/**
+ * Calcula la retención de crédito INFONAVIT del periodo conforme al Aviso de Retención
+ * (Art. 110 fracc. III LFT y Art. 29 Ley del INFONAVIT):
+ * - porcentaje: % aplicado sobre SBC diario * días cotizados del periodo.
+ * - cuota_fija: cuota mensual en MXN prorrateada a los días del periodo (valor / 30 * periodDays).
+ * - vsm_uma: factor mensual en UMA/UMI prorrateado ((factor * umaDiaria * 30.4 / 30.4) * periodDays = factor * umaDiaria * periodDays / 30.4?
+ *   Nota: en Aviso de Retención INFONAVIT, el factor VSM/UMI se expresa en veces UMA mensual (ej. 15.5 UMI/mes),
+ *   por lo que el descuento mensual = factor * umaDiaria * 30.4 / 30.4? No: 1 UMA mensual = umaDiaria * 30.4,
+ *   pero el factor VSM del aviso es veces UMA DIARIA al mes (ej. factor 25 -> 25 * umaDiaria al mes = $2,932.75/mes).
+ *   Prorrateado al periodo: (factor * umaDiaria / 30.4) * periodDays (mensual = factor * umaDiaria).
+ */
+export function calculateInfonavitDeduction(input: {
+  credit?: InfonavitCreditConfig | null;
+  sbcDaily: number;
+  umaDiaria: number;
+  periodDays: number;
+  cotizedDays: number;
+}): number {
+  const credit = input.credit;
+  if (!credit || credit.discountValue <= 0 || input.periodDays <= 0 || input.cotizedDays <= 0) {
+    return 0;
+  }
+
+  if (credit.discountType === "porcentaje") {
+    const rate = Math.min(100, Math.max(0, credit.discountValue)) / 100;
+    return roundCurrency(Math.max(0, input.sbcDaily) * input.cotizedDays * rate);
+  }
+
+  if (credit.discountType === "cuota_fija") {
+    if (input.periodDays >= 30) {
+      return roundCurrency(credit.discountValue);
+    }
+    return roundCurrency((credit.discountValue / 30) * input.periodDays);
+  }
+
+  // vsm_uma: factor expresado en veces UMA/UMI mensual (ej. factor 25 -> 25 * umaDiaria al mes)
+  const monthlyAmount = credit.discountValue * Math.max(0, input.umaDiaria);
+  if (input.periodDays >= 30) {
+    return roundCurrency(monthlyAmount);
+  }
+  return roundCurrency((monthlyAmount / SAT_MONTH_DAYS_FACTOR) * input.periodDays);
+}
+
 export interface EmployeePayrollCalculationInput {
   monthlySalary: number;
   periodicity: FiscalPeriodicity;
@@ -346,6 +397,7 @@ export interface EmployeePayrollCalculationInput {
   imssComplementPay: number;
   // Otras deducciones legales (sin multas - Art. 107 LFT)
   infonavitDeduction?: number;
+  infonavitCredit?: InfonavitCreditConfig | null;
   // Parámetros fiscales vigentes del periodo (obligatorios, leídos de BD)
   umaDiaria: number;
   salarioMinimoGeneral: number;
@@ -455,8 +507,23 @@ export function calculateEmployeePayroll(
     integrationFactor,
   });
 
-  // 5. Neto (sin multas Art. 107 LFT; permisos sin goce y suspensiones ya redujeron baseSalaryPeriod)
-  const infonavitDeduction = Math.max(0, roundCurrency(input.infonavitDeduction ?? 0));
+  // 5. INFONAVIT (deducción después de impuestos; no reduce base gravable de ISR) y Neto sin multas (Art. 107 LFT)
+  const rawInfonavit =
+    input.infonavitCredit
+      ? calculateInfonavitDeduction({
+          credit: input.infonavitCredit,
+          sbcDaily: imss.sbcCappedDaily,
+          umaDiaria: input.umaDiaria,
+          periodDays,
+          cotizedDays: daysWorked,
+        })
+      : Math.max(0, roundCurrency(input.infonavitDeduction ?? 0));
+  const availableBeforeInfonavit = Math.max(
+    0,
+    roundCurrency(totalPerceptions - absenceDeductions - imss.totalWorkerShare - isrEstimated)
+  );
+  const infonavitDeduction = Math.min(rawInfonavit, availableBeforeInfonavit);
+
   const totalDeductions = roundCurrency(
     absenceDeductions + imss.totalWorkerShare + isrEstimated + infonavitDeduction
   );

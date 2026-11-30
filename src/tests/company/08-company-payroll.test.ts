@@ -3,6 +3,7 @@ import {
   adjustBonusesSchema,
   dispersePayrollSchema,
   updateEmployeeBankDetailsSchema,
+  updateEmployeeInfonavitSchema,
   closePayrollPeriodSchema,
 } from "@/modules/company/schemas/payroll.schema";
 import {
@@ -14,6 +15,7 @@ import {
   calculateIntegrationFactor,
   calculateEmploymentSubsidy,
   calculateExemptPerceptions,
+  calculateInfonavitDeduction,
   calculateEmployeePayroll,
   calculateSettlementEstimate,
   calculateOvertimePay,
@@ -1271,6 +1273,102 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
       expect(liquidacion.seniorityPremium).toBeGreaterThan(0);
       expect(liquidacion.seniorityPremium).toBeLessThan(1000 * 12 * 3);
       expect(liquidacion.totalGross).toBeGreaterThan(finiquito.totalGross + 90000);
+    });
+
+    test("INFONAVIT: modalidades porcentaje SBC, cuota fija y factor VSM/UMA sin reducir base gravable de ISR", () => {
+      // 1. Porcentaje sobre SBC: 20% de $500 SBC * 15 días = $1,500
+      expect(
+        calculateInfonavitDeduction({
+          credit: { discountType: "porcentaje", discountValue: 20 },
+          sbcDaily: 500,
+          umaDiaria: 117.31,
+          periodDays: 15,
+          cotizedDays: 15,
+        })
+      ).toBe(1500);
+
+      // 2. Cuota fija mensual $2,400 -> quincenal $1,200
+      expect(
+        calculateInfonavitDeduction({
+          credit: { discountType: "cuota_fija", discountValue: 2400 },
+          sbcDaily: 500,
+          umaDiaria: 117.31,
+          periodDays: 15,
+          cotizedDays: 15,
+        })
+      ).toBe(1200);
+
+      // 3. Factor VSM/UMA: 25 UMA/mes * $117.31 = $2,932.75/mes -> quincenal (2932.75 / 30.4) * 15 = $1,447.08
+      expect(
+        calculateInfonavitDeduction({
+          credit: { discountType: "vsm_uma", discountValue: 25 },
+          sbcDaily: 500,
+          umaDiaria: 117.31,
+          periodDays: 15,
+          cotizedDays: 15,
+        })
+      ).toBe(1447.08);
+
+      // 4. Integrado en calculateEmployeePayroll: NO reduce base gravable ni ISR, sí descuenta del neto
+      const qnaBrackets = FISCAL_BUNDLE_2026_FEB.isr_brackets_quincenal!.value;
+      const sub2026 = FISCAL_BUNDLE_2026_FEB.subsidio_empleo_mensual!.value;
+      const baseInput = {
+        monthlySalary: 18000,
+        periodicity: "quincenal" as const,
+        periodDays: 15,
+        periodEndDate: "2026-11-30",
+        unjustifiedAbsences: 0,
+        absenceDeductions: 0,
+        imssDisabilityDays: 0,
+        unpaidLeaveDays: 0,
+        suspensionDays: 0,
+        doubleOvertimePay: 0,
+        tripleOvertimePay: 0,
+        punctualityBonus: 0,
+        attendanceBonus: 0,
+        performanceBonus: 0,
+        vacationPremiumPay: 0,
+        imssComplementPay: 0,
+        umaDiaria: 117.31,
+        salarioMinimoGeneral: 315.04,
+        subsidioEmpleo: sub2026,
+        isrBrackets: qnaBrackets,
+      };
+      const sinInfonavit = calculateEmployeePayroll(baseInput);
+      const conInfonavit = calculateEmployeePayroll({
+        ...baseInput,
+        infonavitCredit: {
+          creditNumber: "1234567890",
+          discountType: "cuota_fija",
+          discountValue: 2400,
+        },
+      });
+      expect(conInfonavit.taxableBase).toBe(sinInfonavit.taxableBase);
+      expect(conInfonavit.isrEstimated).toBe(sinInfonavit.isrEstimated);
+      expect(conInfonavit.infonavitDeduction).toBe(1200);
+      expect(conInfonavit.netPayEstimated).toBe(
+        Number((sinInfonavit.netPayEstimated - 1200).toFixed(2))
+      );
+
+      // 5. Validación Zod del contrato
+      expect(
+        updateEmployeeInfonavitSchema.safeParse({
+          employeeId: "emp-1",
+          enabled: true,
+          creditNumber: "1234567890",
+          discountType: "porcentaje",
+          discountValue: 20,
+        }).success
+      ).toBe(true);
+      expect(
+        updateEmployeeInfonavitSchema.safeParse({
+          employeeId: "emp-1",
+          enabled: true,
+          creditNumber: "123",
+          discountType: "porcentaje",
+          discountValue: 150,
+        }).success
+      ).toBe(false);
     });
   });
 });

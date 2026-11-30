@@ -14,6 +14,8 @@ import {
   calculateEmployeePayroll,
   roundCurrency,
   FortnightPeriodInfo,
+  type InfonavitCreditConfig,
+  type InfonavitDiscountType,
 } from "../utils/payroll-calculator";
 import { calculateVacationPremium } from "../utils/vacation-calculator";
 import {
@@ -40,6 +42,7 @@ import type {
   AdjustBonusesInput,
   DispersePayrollInput,
   UpdateEmployeeBankDetailsInput,
+  UpdateEmployeeInfonavitInput,
   ClosePayrollPeriodInput,
   StampPayrollPeriodInput,
   StampPayrollItemInput,
@@ -179,7 +182,10 @@ export class CompanyPayrollService {
           rfc,
           curp,
           bank_name,
-          clabe_account
+          clabe_account,
+          infonavit_credit_number,
+          infonavit_discount_type,
+          infonavit_discount_value
         `)
         .eq("company_id", companyId)
         .in("status", ["active", "onboarding"])
@@ -462,6 +468,20 @@ export class CompanyPayrollService {
       // Art. 107 LFT: prohibidas las multas; los retardos solo convierten a falta equivalente vía regla de empresa.
       const delayDeductions = 0;
 
+      const rawInfonavitType = emp.infonavit_discount_type;
+      const rawInfonavitVal = Number(emp.infonavit_discount_value) || 0;
+      const infonavitCredit: InfonavitCreditConfig | null =
+        (rawInfonavitType === "porcentaje" ||
+          rawInfonavitType === "cuota_fija" ||
+          rawInfonavitType === "vsm_uma") &&
+        rawInfonavitVal > 0
+          ? {
+              creditNumber: emp.infonavit_credit_number ?? null,
+              discountType: rawInfonavitType as InfonavitDiscountType,
+              discountValue: rawInfonavitVal,
+            }
+          : null;
+
       const empIsrBrackets = resolvedFiscal.isrBracketsByPeriodicity[empPeriodicity]!.value;
       const receipt = calculateEmployeePayroll({
         monthlySalary,
@@ -481,7 +501,7 @@ export class CompanyPayrollService {
         performanceBonus,
         vacationPremiumPay,
         imssComplementPay,
-        infonavitDeduction: 0,
+        infonavitCredit,
         umaDiaria: resolvedFiscal.uma.value.diaria,
         salarioMinimoGeneral: resolvedFiscal.salarioMinimo.value.general,
         subsidioEmpleo: resolvedFiscal.subsidioEmpleo.value,
@@ -520,6 +540,7 @@ export class CompanyPayrollService {
         imssDeduction: receipt.imssDeduction,
         isrEstimated: receipt.isrEstimated,
         infonavitDeduction: receipt.infonavitDeduction,
+        infonavitCredit,
         exemptAmount: receipt.exemptAmount,
         taxableBase: receipt.taxableBase,
         isrBeforeSubsidy: receipt.isrBeforeSubsidy,
@@ -706,6 +727,7 @@ export class CompanyPayrollService {
         delay_deductions: emp.delayDeductions,
         imss_deduction: emp.imssDeduction,
         isr_estimated: emp.isrEstimated,
+        infonavit_deduction: emp.infonavitDeduction ?? 0,
         total_perceptions: emp.totalPerceptions,
         total_deductions: emp.totalDeductions,
         net_pay: emp.netPayEstimated,
@@ -825,6 +847,7 @@ export class CompanyPayrollService {
       delay_deductions: emp.delayDeductions,
       imss_deduction: emp.imssDeduction,
       isr_estimated: emp.isrEstimated,
+      infonavit_deduction: emp.infonavitDeduction ?? 0,
       total_perceptions: emp.totalPerceptions,
       total_deductions: emp.totalDeductions,
       net_pay: emp.netPayEstimated,
@@ -842,6 +865,46 @@ export class CompanyPayrollService {
     }
 
     return { payrollId };
+  }
+
+  /**
+   * Actualiza o desactiva el crédito INFONAVIT de un colaborador (Aviso de Retención)
+   */
+  async updateEmployeeInfonavit(
+    companyId: string,
+    input: UpdateEmployeeInfonavitInput
+  ): Promise<void> {
+    if (!companyId) {
+      throw new Error("ID de empresa requerido.");
+    }
+
+    const payload = input.enabled
+      ? {
+          infonavit_credit_number: input.creditNumber?.trim() || null,
+          infonavit_discount_type: input.discountType ?? null,
+          infonavit_discount_value: input.discountValue ?? 0,
+          updated_at: new Date().toISOString(),
+        }
+      : {
+          infonavit_credit_number: null,
+          infonavit_discount_type: null,
+          infonavit_discount_value: null,
+          updated_at: new Date().toISOString(),
+        };
+
+    const { error, count } = await this.supabase
+      .from("company_employees")
+      .update(payload, { count: "exact" })
+      .eq("id", input.employeeId)
+      .eq("company_id", companyId);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    if (count === 0) {
+      throw new Error("Colaborador no encontrado o no pertenece a tu empresa.");
+    }
   }
 
   /**

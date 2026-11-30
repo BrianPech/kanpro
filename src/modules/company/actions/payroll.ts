@@ -7,11 +7,13 @@ import {
   adjustBonusesSchema,
   dispersePayrollSchema,
   updateEmployeeBankDetailsSchema,
+  updateEmployeeInfonavitSchema,
   closePayrollPeriodSchema,
   stampPayrollPeriodSchema,
   type AdjustBonusesInput,
   type DispersePayrollInput,
   type UpdateEmployeeBankDetailsInput,
+  type UpdateEmployeeInfonavitInput,
   type ClosePayrollPeriodInput,
   type StampPayrollPeriodInput,
 } from "../schemas/payroll.schema";
@@ -168,6 +170,46 @@ export async function updateEmployeeBankDetailsAction(
     };
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : "Error inesperado al actualizar datos bancarios.";
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Configura o desactiva el crédito INFONAVIT de un colaborador
+ */
+export async function updateEmployeeInfonavitAction(
+  rawInput: UpdateEmployeeInfonavitInput
+): Promise<ActionResponse<{ employeeId: string }>> {
+  const parsed = updateEmployeeInfonavitSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const errorMsg = parsed.error.issues[0]?.message || "Datos de crédito INFONAVIT inválidos.";
+    return { success: false, error: errorMsg };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "No autorizado." };
+  }
+
+  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+
+  try {
+    const service = new CompanyPayrollService(supabase);
+    await service.updateEmployeeInfonavit(companyScopeId, parsed.data);
+
+    revalidatePath("/dashboard/company/payroll");
+    revalidatePath("/dashboard/company/employees");
+
+    return {
+      success: true,
+      data: { employeeId: parsed.data.employeeId },
+    };
+  } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : "Error inesperado al guardar crédito INFONAVIT.";
     return { success: false, error: errorMsg };
   }
 }
