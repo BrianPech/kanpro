@@ -580,6 +580,70 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
       ).rejects.toThrow("Colaborador no encontrado o no pertenece a tu empresa.");
     });
 
+    test("disperseCurrentPeriodPayroll: recalcula importes en servidor e ignora montos del cliente", async () => {
+      const { client, payrolls, payrollItems } = createMockSupabaseForPayroll({
+        employees: [
+          {
+            id: "emp-srv-1",
+            company_id: "comp-A",
+            full_name: "Carlos Méndez",
+            job_title: "Chef",
+            department: "Cocina",
+            base_salary_monthly: 18000,
+            payment_frequency: "quincenal",
+            status: "active",
+            bank_name: "BBVA",
+            clabe_account: "012180015678901234",
+          },
+        ],
+      });
+
+      const service = new CompanyPayrollService(client, undefined, createMockFiscalParametersRepo());
+      const res = await service.disperseCurrentPeriodPayroll("comp-A", {
+        periodName: "2da Quincena Noviembre 2026",
+        startDate: "2026-11-16",
+        endDate: "2026-11-30",
+        payoutDate: "2026-11-30",
+      });
+
+      expect(res.payrollId).toBeDefined();
+      expect(payrolls.length).toBe(1);
+      expect(payrolls[0].status).toBe("pagada");
+      expect(payrolls[0].total_gross).toBe(9000);
+      expect(payrolls[0].total_net).toBeGreaterThan(0);
+      expect(payrolls[0].fiscal_parameters_version).toBeTruthy();
+      expect(payrollItems.length).toBe(1);
+      expect(payrollItems[0].base_salary_period).toBe(9000);
+    });
+
+    test("adjustEmployeeBonuses: calcula base_salary_period según periodicidad semanal del empleado", async () => {
+      const { client, payrollItems } = createMockSupabaseForPayroll({
+        employees: [
+          {
+            id: "emp-sem-1",
+            company_id: "comp-A",
+            full_name: "Sofía Pech",
+            base_salary_monthly: 15000,
+            payment_frequency: "semanal",
+          },
+        ],
+      });
+
+      const service = new CompanyPayrollService(client);
+      await service.adjustEmployeeBonuses("comp-A", {
+        employeeId: "emp-sem-1",
+        punctualityBonus: 200,
+        attendanceBonus: 200,
+        performanceBonus: 0,
+        startDate: "2026-11-16",
+        endDate: "2026-11-22",
+      });
+
+      expect(payrollItems.length).toBe(1);
+      // $15,000 mensual -> semanal = 15000 * 7 / 30 = $3,500 (no $7,500)
+      expect(payrollItems[0].base_salary_period).toBe(3500);
+    });
+
     test("disperseCompanyPayroll: Marca nómina como pagada y guarda desglose de dispersión", async () => {
       const { client, payrolls, payrollItems } = createMockSupabaseForPayroll();
       const service = new CompanyPayrollService(client);

@@ -5,13 +5,14 @@ import { revalidatePath } from "next/cache";
 import { companyTenantService } from "../services/company-tenant.service";
 import {
   adjustBonusesSchema,
-  dispersePayrollSchema,
+  dispersePayrollPeriodSchema,
   updateEmployeeBankDetailsSchema,
   updateEmployeeInfonavitSchema,
   closePayrollPeriodSchema,
   stampPayrollPeriodSchema,
   type AdjustBonusesInput,
   type DispersePayrollInput,
+  type DispersePayrollPeriodInput,
   type UpdateEmployeeBankDetailsInput,
   type UpdateEmployeeInfonavitInput,
   type ClosePayrollPeriodInput,
@@ -86,12 +87,13 @@ export async function adjustEmployeeBonusesAction(
 }
 
 /**
- * Aprueba y procesa la dispersión formal de la nómina
+ * Aprueba y procesa la dispersión formal de la nómina.
+ * Recalcula todos los importes en servidor antes de persistir (ignora totales enviados por el cliente).
  */
 export async function disperseCompanyPayrollAction(
-  rawInput: DispersePayrollInput
+  rawInput: DispersePayrollPeriodInput | DispersePayrollInput
 ): Promise<DispersePayrollActionResult> {
-  const parsed = dispersePayrollSchema.safeParse(rawInput);
+  const parsed = dispersePayrollPeriodSchema.safeParse(rawInput);
   if (!parsed.success) {
     const errorMsg = parsed.error.issues[0]?.message || "Datos de dispersión de nómina inválidos.";
     return { success: false, error: errorMsg };
@@ -110,7 +112,7 @@ export async function disperseCompanyPayrollAction(
 
   try {
     const service = new CompanyPayrollService(supabase);
-    const result = await service.disperseCompanyPayroll(companyScopeId, parsed.data);
+    const result = await service.disperseCurrentPeriodPayroll(companyScopeId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company");

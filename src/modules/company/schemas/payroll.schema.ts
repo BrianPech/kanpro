@@ -57,6 +57,21 @@ export const fiscalParametersVersionSchema = z.object({
   isr_brackets: z.record(z.string(), z.string()),
 });
 
+export const dispersePayrollPeriodSchema = z.object({
+  periodName: z.string().min(1).optional(),
+  startDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha inválido (YYYY-MM-DD)"),
+  endDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha inválido (YYYY-MM-DD)"),
+  payoutDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha inválido (YYYY-MM-DD)")
+    .optional(),
+  periodType: periodTypeEnum.optional(),
+});
+
 export const dispersePayrollSchema = z.object({
   periodName: z.string().min(1, "El nombre del periodo es obligatorio"),
   startDate: z
@@ -141,6 +156,7 @@ export const stampPayrollItemSchema = z.object({
 });
 
 export type AdjustBonusesInput = z.infer<typeof adjustBonusesSchema>;
+export type DispersePayrollPeriodInput = z.infer<typeof dispersePayrollPeriodSchema>;
 export type DispersePayrollInput = z.infer<typeof dispersePayrollSchema>;
 export type UpdateEmployeeBankDetailsInput = z.infer<typeof updateEmployeeBankDetailsSchema>;
 export type UpdateEmployeeInfonavitInput = z.infer<typeof updateEmployeeInfonavitSchema>;

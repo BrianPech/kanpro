@@ -5,19 +5,14 @@ import {
   PayrollEmployeeItem,
 } from "../types/payroll";
 import {
+  fromMonthlyEquivalentSalary,
   getMexicoDateISO,
-  getPeriodDays,
 } from "@/lib/formatters";
 import {
   getFortnightPeriodInfo,
-  calculateAbsenceDeduction,
-  calculateEmployeePayroll,
   roundCurrency,
   FortnightPeriodInfo,
-  type InfonavitCreditConfig,
-  type InfonavitDiscountType,
 } from "../utils/payroll-calculator";
-import { calculateVacationPremium } from "../utils/vacation-calculator";
 import {
   SupabaseFiscalParametersRepository,
   normalizeFiscalPeriodicity,
@@ -26,41 +21,27 @@ import {
   type FiscalPeriodicity,
 } from "../repositories/fiscal-parameters.repository";
 import { parseCompanyWorkRulesConfig } from "../strategies/company-policies.parser";
-import {
-  evaluatePeriodBonuses,
-  partitionIncidentsByCutoff,
-  resolvePayrollPeriodWithCutoff,
-} from "../strategies/payroll-period-bonuses.engine";
-import {
-  calculateImssDisabilityPayrollEffect,
-  evaluateLeavePolicyEffect,
-  evaluateOvertimePolicy,
-  type ImssBranch,
-} from "../strategies/leaves-imss-overtime-policy.engine";
-import type { LeaveCatalogueKey } from "../types/company-policies";
+import { resolvePayrollPeriodWithCutoff } from "../strategies/payroll-period-bonuses.engine";
 import type {
   AdjustBonusesInput,
   DispersePayrollInput,
+  DispersePayrollPeriodInput,
   UpdateEmployeeBankDetailsInput,
   UpdateEmployeeInfonavitInput,
   ClosePayrollPeriodInput,
   StampPayrollPeriodInput,
-  StampPayrollItemInput,
 } from "../schemas/payroll.schema";
-import { PacStampingService } from "./pac-stamping-service";
+import { SandboxPacProvider, type IPacProvider } from "./pac-stamping-service";
 import {
   SupabaseIncidentsRepository,
   type IncidentsRepository,
   type IncidentRow,
 } from "../repositories/incidents.repository";
+import { parsePayrollImpactConfig } from "../strategies/incident-payroll-impact.strategy";
 import {
-  calculateIncidentsPayrollImpact,
-  DelayAccumulationImpact,
-  parsePayrollImpactConfig,
-  partitionPayrollIncidents,
-  resolveExpiredClarificationIncident,
-} from "../strategies/incident-payroll-impact.strategy";
-import type { IncidentCategory } from "../types/incidents";
+  assemblePayrollEmployeeItem,
+  type PayrollLeaveRecord,
+} from "../utils/payroll-item-assembler";
 
 export type PayrollRow = Database["public"]["Tables"]["company_payrolls"]["Row"];
 export type PayrollInsert = Database["public"]["Tables"]["company_payrolls"]["Insert"];
@@ -72,14 +53,6 @@ function isPlainObject(val: unknown): val is Record<string, unknown> {
   return typeof val === "object" && val !== null && !Array.isArray(val);
 }
 
-function countOverlapDays(startA: string, endA: string, startB: string, endB: string): number {
-  const s = startA > startB ? startA : startB;
-  const e = endA < endB ? endA : endB;
-  if (e < s) return 0;
-  const msPerDay = 24 * 60 * 60 * 1000;
-  return Math.floor((Date.parse(`${e}T12:00:00Z`) - Date.parse(`${s}T12:00:00Z`)) / msPerDay) + 1;
-}
-
 export interface CompanyPayrollDataResult {
   summary: PayrollPeriodSummary;
   companyName: string;
@@ -88,16 +61,19 @@ export interface CompanyPayrollDataResult {
 export class CompanyPayrollService {
   private readonly incidentsRepository: IncidentsRepository;
   private readonly fiscalParametersRepository: FiscalParametersRepository;
+  private readonly pacProvider: IPacProvider;
 
   constructor(
     private readonly supabase: SupabaseClient<Database>,
     incidentsRepository?: IncidentsRepository,
-    fiscalParametersRepository?: FiscalParametersRepository
+    fiscalParametersRepository?: FiscalParametersRepository,
+    pacProvider?: IPacProvider
   ) {
     this.incidentsRepository =
       incidentsRepository ?? new SupabaseIncidentsRepository(supabase);
     this.fiscalParametersRepository =
       fiscalParametersRepository ?? new SupabaseFiscalParametersRepository(supabase);
+    this.pacProvider = pacProvider ?? new SandboxPacProvider();
   }
 
   /**
@@ -229,26 +205,8 @@ export class CompanyPayrollService {
       incidentsByEmp.set(incident.employee_id, list);
     });
 
-    const leavesByEmp = new Map<string, Array<{
-      id: string;
-      employee_id: string | null;
-      request_type: string;
-      start_date: string;
-      end_date: string;
-      total_working_days: number;
-      status: string;
-      incident_id: string | null;
-    }>>();
-    ((leavesRes as { data?: Array<{
-      id: string;
-      employee_id: string | null;
-      request_type: string;
-      start_date: string;
-      end_date: string;
-      total_working_days: number;
-      status: string;
-      incident_id: string | null;
-    }> | null }).data ?? []).forEach((leave) => {
+    const leavesByEmp = new Map<string, PayrollLeaveRecord[]>();
+    ((leavesRes as { data?: PayrollLeaveRecord[] | null }).data ?? []).forEach((leave) => {
       if (!leave.employee_id) return;
       // Evita doble conteo si la solicitud de permiso apunta a una incapacidad ya leída en company_incidents.
       if (leave.incident_id && incidentIdsInPeriod.has(leave.incident_id)) return;
@@ -294,296 +252,39 @@ export class CompanyPayrollService {
       });
     }
 
-    const payrollEmployees: PayrollEmployeeItem[] = [];
-    let sumGross = 0;
-    let sumOvertime = 0;
-    let sumBonuses = 0;
-    let sumDeductions = 0;
-    let sumNet = 0;
-
-    for (const emp of activeEmployees) {
-      const savedItem = savedItemsMap.get(emp.id);
-      const monthlySalary = Math.max(0, Number(emp.base_salary_monthly) || 0);
-      const effectiveFreq = hasExplicitPeriodicity
-        ? periodType
-        : emp.payment_frequency || periodType;
-      const empPeriodicity = normalizeFiscalPeriodicity(effectiveFreq);
-      const periodDays = getPeriodDays(effectiveFreq);
-
-      const empAtt = attendanceByEmp.get(emp.id) || [];
-      const attendanceAbsences = empAtt.filter((a) => a.status === "falta_injustificada").length;
-      const lateArrivals = empAtt.filter((a) => a.status === "retardo").length;
-
-      // Impacto de incidencias aplicadas por RH (faltas, acumulación de retardos, suspensiones, incapacidades y reconocimientos)
-      const resolvedEmpIncidents = (incidentsByEmp.get(emp.id) || []).map((i) => {
-        const resolved = resolveExpiredClarificationIncident(i, refDate);
-        return {
-          ...resolved,
-          category: resolved.category as IncidentCategory,
-        };
-      });
-      const { eligible: eligibleEmpIncidents, absorbedByAttendance } = partitionPayrollIncidents(
-        resolvedEmpIncidents,
-        empAtt
-      );
-      const { inCurrentPeriod: empIncidents, deferredToNextPeriod } =
-        partitionIncidentsByCutoff(eligibleEmpIncidents, {
-          startDate,
-          endDate,
-          cutoffDate,
-        });
-      const deferredIncidentsCount = deferredToNextPeriod.length;
-
-      const incidentImpact = calculateIncidentsPayrollImpact(empIncidents, monthlySalary, impactConfig);
-      const incidentDelays = empIncidents.filter((i) => i.category === "retardo").length;
-      const delayImpact = new DelayAccumulationImpact(
-        impactConfig.delaysPerAbsence,
-        impactConfig.delayDeductionDays,
-        impactConfig.seventhDayMode
-      ).calculate({ monthlySalary, count: incidentDelays });
-      const unjustifiedAbsences = attendanceAbsences + incidentImpact.absenceEquivalents;
-
-      // Suspensiones aprobadas en el periodo: días sin goce de salario
-      const suspensionDays = empIncidents
-        .filter((i) => i.category === "suspension" && (i.status === "aprobado" || i.status === "resuelto"))
-        .reduce((acc, inc) => acc + Math.max(1, Number(inc.dias_amparados) || 1), 0);
-
-      // Incapacidades IMSS dentro del corte: nunca cuentan como falta ni se pagan como salario ordinario
-      const imssIncidents = empIncidents.filter((i) => i.category === "incapacidad");
-      let imssDisabilityDays = 0;
-      let imssComplementPay = 0;
-      for (const inc of imssIncidents) {
-        const daysCovered = Math.max(1, Number(inc.dias_amparados) || 1);
-        imssDisabilityDays += daysCovered;
-        if (inc.complemento_empresa !== null && inc.complemento_empresa !== undefined) {
-          imssComplementPay += Math.max(0, Number(inc.complemento_empresa) || 0);
-        } else if (workRules.imssComplement.enabled) {
-          const branch = (inc.ramo_imss as ImssBranch | null) || "enfermedad_general";
-          imssComplementPay += calculateImssDisabilityPayrollEffect({
-            capture: {
-              folio: inc.folio_imss || inc.id,
-              daysCovered,
-              branch,
-              startDate: inc.incident_date,
-            },
-            monthlySalary,
-            config: workRules,
-          }).companyComplementPay;
-        }
-      }
-
-      // Permisos aprobados en el periodo (vacaciones -> prima vacacional 25%, con goce vs sin goce)
-      const empLeaves = leavesByEmp.get(emp.id) || [];
-      let paidLeaveDays = 0;
-      let unpaidLeaveDays = 0;
-      let vacationDaysInPeriod = 0;
-      const leaveBonusTriggers: Array<{ category: IncidentCategory; status: string; incident_date: string }> = [];
-      for (const leave of empLeaves) {
-        if (leave.request_type === "incapacidad_imss") continue;
-        const overlapDays = countOverlapDays(leave.start_date, leave.end_date, startDate, endDate);
-        if (overlapDays <= 0) continue;
-        if (leave.request_type === "vacaciones") {
-          paidLeaveDays += overlapDays;
-          vacationDaysInPeriod += overlapDays;
-          continue;
-        }
-        const leaveKey = leave.request_type as LeaveCatalogueKey;
-        if (!(leaveKey in workRules.leaveCatalogue)) continue;
-        const leaveEffect = evaluateLeavePolicyEffect({
-          requestType: leaveKey,
-          days: overlapDays,
-          monthlySalary,
-          config: workRules,
-        });
-        if (leaveEffect.paid) {
-          paidLeaveDays += overlapDays;
-        } else {
-          unpaidLeaveDays += overlapDays;
-          if (leaveEffect.affectsBonuses) {
-            leaveBonusTriggers.push({
-              category: "falta_injustificada",
-              status: "aprobado",
-              incident_date: startDate,
-            });
-          }
-        }
-      }
-
-      const vacationPremiumPay =
-        vacationDaysInPeriod > 0
-          ? calculateVacationPremium(monthlySalary, vacationDaysInPeriod).premiumAmount
-          : 0;
-
-      let overtimeHours = 0;
-      let doubleOvertimePay = 0;
-      let tripleOvertimePay = 0;
-      let overtimePay = 0;
-      const overtimeEntries = empAtt
-        .filter((a) => Number(a.overtime_hours) > 0)
-        .map((a) => ({
-          work_date: a.work_date,
-          hours: Number(a.overtime_hours),
-          authorized: a.overtime_status === "autorizado",
-          rateType: (a.overtime_rate_type === "triple" ? "triple" : "doble") as "doble" | "triple",
-        }));
-
-      if (overtimeEntries.length > 0) {
-        const otResult = evaluateOvertimePolicy({
-          entries: overtimeEntries,
-          monthlySalary,
-          config: workRules,
-        });
-        overtimeHours = otResult.authorizedHoursPaid;
-        doubleOvertimePay = otResult.doublePay;
-        tripleOvertimePay = otResult.triplePay;
-        overtimePay = otResult.totalOvertimePay;
-      }
-
-      const bonusRes = evaluatePeriodBonuses({
-        incidents: [...empIncidents, ...leaveBonusTriggers],
-        attendance: empAtt.filter((a) => a.work_date <= cutoffDate),
-        monthlySalary,
-        config: rawImpactConfig,
+    const payrollEmployees: PayrollEmployeeItem[] = activeEmployees.map((emp) =>
+      assemblePayrollEmployeeItem({
+        employee: emp,
+        savedItem: savedItemsMap.get(emp.id),
+        attendance: attendanceByEmp.get(emp.id) || [],
+        incidents: incidentsByEmp.get(emp.id) || [],
+        leaves: leavesByEmp.get(emp.id) || [],
+        periodType,
+        hasExplicitPeriodicity,
+        startDate,
+        endDate,
+        cutoffDate,
+        refDate,
         refDateISO,
-      });
-      const defaultPunctuality = bonusRes.punctualityBonus.finalAmount;
-      const defaultAttendance = bonusRes.attendanceBonus.finalAmount;
+        rawImpactConfig,
+        impactConfig,
+        workRules,
+        resolvedFiscal,
+      })
+    );
 
-      const punctualityBonus = savedItem?.punctuality_bonus !== undefined && savedItem?.punctuality_bonus !== null
-        ? Number(savedItem.punctuality_bonus)
-        : defaultPunctuality;
-      const attendanceBonus = savedItem?.attendance_bonus !== undefined && savedItem?.attendance_bonus !== null
-        ? Number(savedItem.attendance_bonus)
-        : defaultAttendance;
-      const performanceBonus = savedItem?.performance_bonus !== undefined && savedItem?.performance_bonus !== null
-        ? Number(savedItem.performance_bonus)
-        : incidentImpact.bonus;
-
-      // En modo séptimo día completo se descuenta 1 día completo una sola vez si existen faltas.
-      const absenceDeductions =
-        impactConfig.seventhDayMode === "completo"
-          ? calculateAbsenceDeduction(monthlySalary, unjustifiedAbsences, "completo")
-          : calculateAbsenceDeduction(monthlySalary, attendanceAbsences, impactConfig.seventhDayMode) +
-            incidentImpact.deduction;
-      // Art. 107 LFT: prohibidas las multas; los retardos solo convierten a falta equivalente vía regla de empresa.
-      const delayDeductions = 0;
-
-      const rawInfonavitType = emp.infonavit_discount_type;
-      const rawInfonavitVal = Number(emp.infonavit_discount_value) || 0;
-      const infonavitCredit: InfonavitCreditConfig | null =
-        (rawInfonavitType === "porcentaje" ||
-          rawInfonavitType === "cuota_fija" ||
-          rawInfonavitType === "vsm_uma") &&
-        rawInfonavitVal > 0
-          ? {
-              creditNumber: emp.infonavit_credit_number ?? null,
-              discountType: rawInfonavitType as InfonavitDiscountType,
-              discountValue: rawInfonavitVal,
-            }
-          : null;
-
-      const empIsrBrackets = resolvedFiscal.isrBracketsByPeriodicity[empPeriodicity]!.value;
-      const receipt = calculateEmployeePayroll({
-        monthlySalary,
-        periodicity: empPeriodicity,
-        periodDays,
-        hireDate: emp.hire_date,
-        periodEndDate: endDate,
-        unjustifiedAbsences,
-        absenceDeductions,
-        imssDisabilityDays,
-        unpaidLeaveDays,
-        suspensionDays,
-        doubleOvertimePay,
-        tripleOvertimePay,
-        punctualityBonus,
-        attendanceBonus,
-        performanceBonus,
-        vacationPremiumPay,
-        imssComplementPay,
-        infonavitCredit,
-        umaDiaria: resolvedFiscal.uma.value.diaria,
-        salarioMinimoGeneral: resolvedFiscal.salarioMinimo.value.general,
-        subsidioEmpleo: resolvedFiscal.subsidioEmpleo.value,
-        isrBrackets: empIsrBrackets,
-      });
-
-      const clabeAccount = emp.clabe_account?.trim();
-      const hasValidClabe = Boolean(clabeAccount && /^\d{18}$/.test(clabeAccount));
-      const bankName = hasValidClabe ? (emp.bank_name?.trim() || "Banco Registrado") : undefined;
-      const bankAccount = hasValidClabe && bankName && clabeAccount
-        ? { bankName, clabe: clabeAccount }
-        : undefined;
-
-      payrollEmployees.push({
-        id: savedItem?.id || `pay-${emp.id}`,
-        employeeId: emp.id,
-        employeeName: emp.full_name || "Colaborador",
-        jobTitle: emp.job_title || "Puesto General",
-        department: emp.department || "Operaciones",
-        avatarUrl: emp.avatar_url,
-        hireDate: emp.hire_date,
-        monthlySalary,
-        dailySalary: receipt.dailySalary,
-        baseSalaryPeriod: receipt.baseSalaryPeriod,
-        daysWorked: receipt.daysWorked,
-        overtimeHours,
-        overtimePay,
-        punctualityBonus,
-        attendanceBonus,
-        performanceBonus,
-        vacationPremiumPay,
-        unjustifiedAbsences,
-        absenceDeductions,
-        lateArrivals,
-        delayDeductions,
-        imssDeduction: receipt.imssDeduction,
-        isrEstimated: receipt.isrEstimated,
-        infonavitDeduction: receipt.infonavitDeduction,
-        infonavitCredit,
-        exemptAmount: receipt.exemptAmount,
-        taxableBase: receipt.taxableBase,
-        isrBeforeSubsidy: receipt.isrBeforeSubsidy,
-        employmentSubsidy: receipt.employmentSubsidy,
-        integrationFactor: receipt.integrationFactor,
-        sbcDaily: receipt.sbcDaily,
-        incidentDelays,
-        absenceEquivalents: incidentImpact.absenceEquivalents,
-        delayAbsenceEquivalents: delayImpact.absenceEquivalents,
-        delayConversionDeduction: delayImpact.deduction,
-        delaysPerAbsenceRule: impactConfig.delaysPerAbsence,
-        delayDeductionDaysRule: impactConfig.delayDeductionDays,
-        absorbedIncidentsCount: absorbedByAttendance.length,
-        suspensionDays,
-        imssDisabilityDays,
-        imssComplementPay,
-        unpaidLeaveDays,
-        paidLeaveDays,
-        deferredIncidentsCount,
-        totalPerceptions: receipt.totalPerceptions,
-        totalDeductions: receipt.totalDeductions,
-        netPayEstimated: receipt.netPayEstimated,
-        bankAccount,
-        hasValidBankDetails: hasValidClabe,
-        cfdi: savedItem?.cfdi_uuid
-          ? {
-              uuid: savedItem.cfdi_uuid,
-              status: (savedItem.cfdi_status as "pendiente" | "timbrado" | "error" | "cancelado") || "timbrado",
-              xml: savedItem.cfdi_xml || undefined,
-              stampDate: savedItem.cfdi_stamp_date || undefined,
-              satSeal: savedItem.cfdi_sat_seal || undefined,
-              pacRfc: savedItem.cfdi_pac_rfc || undefined,
-              qrCode: savedItem.cfdi_qr_code || undefined,
-            }
-          : undefined,
-      });
-
-      sumGross = roundCurrency(sumGross + receipt.totalPerceptions);
-      sumOvertime = roundCurrency(sumOvertime + overtimePay);
-      sumBonuses = roundCurrency(sumBonuses + punctualityBonus + attendanceBonus + performanceBonus);
-      sumDeductions = roundCurrency(sumDeductions + receipt.totalDeductions);
-      sumNet = roundCurrency(sumNet + receipt.netPayEstimated);
-    }
+    const totals = payrollEmployees.reduce(
+      (acc, emp) => ({
+        gross: roundCurrency(acc.gross + emp.totalPerceptions),
+        overtime: roundCurrency(acc.overtime + emp.overtimePay),
+        bonuses: roundCurrency(
+          acc.bonuses + emp.punctualityBonus + emp.attendanceBonus + emp.performanceBonus
+        ),
+        deductions: roundCurrency(acc.deductions + emp.totalDeductions),
+        net: roundCurrency(acc.net + emp.netPayEstimated),
+      }),
+      { gross: 0, overtime: 0, bonuses: 0, deductions: 0, net: 0 }
+    );
 
     const currentStatus = (savedPayroll?.status as "borrador" | "calculada" | "dispersada" | "pagada" | "timbrada") || "calculada";
 
@@ -598,11 +299,11 @@ export class CompanyPayrollService {
       status: currentStatus,
       timbradaAt: savedPayroll?.timbrada_at || null,
       timbradosCount: payrollEmployees.filter((e) => e.cfdi?.status === "timbrado").length,
-      totalGross: sumGross,
-      totalOvertime: sumOvertime,
-      totalBonuses: sumBonuses,
-      totalDeductions: sumDeductions,
-      totalNet: sumNet,
+      totalGross: totals.gross,
+      totalOvertime: totals.overtime,
+      totalBonuses: totals.bonuses,
+      totalDeductions: totals.deductions,
+      totalNet: totals.net,
       employeesCount: payrollEmployees.length,
       fiscalParametersVersion: resolvedFiscal.versionSnapshot,
       employees: payrollEmployees,
@@ -655,19 +356,37 @@ export class CompanyPayrollService {
       payroll = newPayroll;
     }
 
-    const { data: employee, error: empErr } = await this.supabase
-      .from("company_employees")
-      .select("full_name, job_title, department, base_salary_monthly, bank_name, clabe_account")
-      .eq("id", input.employeeId)
-      .eq("company_id", companyId)
-      .single();
+    const [{ data: employee, error: empErr }, companyProfileRes] = await Promise.all([
+      this.supabase
+        .from("company_employees")
+        .select(
+          "full_name, job_title, department, base_salary_monthly, payment_frequency, bank_name, clabe_account"
+        )
+        .eq("id", input.employeeId)
+        .eq("company_id", companyId)
+        .single(),
+      this.supabase
+        .from("company_profiles")
+        .select("payroll_impact_config")
+        .eq("id", companyId)
+        .maybeSingle(),
+    ]);
 
     if (empErr || !employee) {
       throw new Error("Colaborador no encontrado o no pertenece a tu empresa.");
     }
 
+    const rawImpactConfig = companyProfileRes?.data?.payroll_impact_config ?? null;
+    const companyPeriodicity =
+      isPlainObject(rawImpactConfig) && typeof rawImpactConfig.payrollPeriodicity === "string"
+        ? rawImpactConfig.payrollPeriodicity
+        : null;
+    const effectiveFrequency = companyPeriodicity ?? employee.payment_frequency ?? "quincenal";
+
     const monthly = Math.max(0, Number(employee.base_salary_monthly) || 0);
-    const baseSalaryPeriod = Math.round(monthly / 2);
+    const baseSalaryPeriod = roundCurrency(
+      fromMonthlyEquivalentSalary(monthly, effectiveFrequency)
+    );
 
     const { error: itemError } = await this.supabase
       .from("company_payroll_items")
@@ -695,6 +414,40 @@ export class CompanyPayrollService {
     }
 
     return { payrollId: payroll.id };
+  }
+
+  /**
+   * Recalcula la prenómina oficial en servidor y procesa la dispersión sin aceptar importes del cliente.
+   */
+  async disperseCurrentPeriodPayroll(
+    companyId: string,
+    input: DispersePayrollPeriodInput
+  ): Promise<{ payrollId: string }> {
+    if (!companyId) {
+      throw new Error("ID de empresa requerido.");
+    }
+
+    const refDate = new Date(`${input.endDate}T12:00:00Z`);
+    const { summary } = await this.getCompanyPayrollData(companyId, refDate);
+
+    if (summary.employees.length === 0) {
+      throw new Error("No hay colaboradores activos para dispersar en este periodo.");
+    }
+
+    return this.disperseCompanyPayroll(companyId, {
+      periodName: input.periodName || summary.periodName,
+      periodType: normalizeFiscalPeriodicity(summary.periodType),
+      startDate: input.startDate,
+      endDate: input.endDate,
+      payoutDate: input.payoutDate || summary.payoutDate,
+      totalGross: summary.totalGross,
+      totalOvertime: summary.totalOvertime,
+      totalBonuses: summary.totalBonuses,
+      totalDeductions: summary.totalDeductions,
+      totalNet: summary.totalNet,
+      fiscalParametersVersion: summary.fiscalParametersVersion,
+      employees: summary.employees,
+    });
   }
 
   /**
@@ -986,7 +739,7 @@ export class CompanyPayrollService {
         .single(),
       this.supabase
         .from("company_payrolls")
-        .select("id, start_date, end_date, payout_date, period_name, status")
+        .select("id, start_date, end_date, payout_date, period_name, period_type, status")
         .eq("id", input.payrollId)
         .eq("company_id", companyId)
         .single(),
@@ -1012,11 +765,11 @@ export class CompanyPayrollService {
       throw new Error("No hay recibos de colaboradores para timbrar en este periodo.");
     }
 
-    // 2. Extraer metadatos fiscales de colaboradores (RFC, CURP, NSS)
+    // 2. Extraer metadatos fiscales de colaboradores (RFC, CURP, NSS, antigüedad y periodicidad)
     const empIds = items.map((it) => it.employee_id);
     const { data: employeesData } = await this.supabase
       .from("company_employees")
-      .select("id, rfc, curp, bank_name, clabe_account")
+      .select("id, rfc, curp, nss, hire_date, payment_frequency, bank_name, clabe_account")
       .in("id", empIds);
 
     const empMetaMap = new Map((employeesData || []).map((e) => [e.id, e]));
@@ -1029,7 +782,7 @@ export class CompanyPayrollService {
       const empMeta = empMetaMap.get(item.employee_id);
       const rfcReceptor = empMeta?.rfc?.trim() || "XAXX010101000";
 
-      const stampResult = await PacStampingService.stampPayrollReceipt({
+      const stampResult = await this.pacProvider.stampPayrollReceipt({
         folio: item.id.substring(0, 8).toUpperCase(),
         serie: "NOM",
         fechaEmision: nowIso.replace(/\.\d{3}Z$/, ""),
@@ -1045,13 +798,15 @@ export class CompanyPayrollService {
         receptor: {
           rfc: rfcReceptor,
           curp: empMeta?.curp || undefined,
+          nss: empMeta?.nss || undefined,
           nombre: item.employee_name,
           codigoPostal: "77500",
           regimenFiscal: "605",
           numEmpleado: item.employee_id.substring(0, 6),
           departamento: item.department || "Operaciones",
           puesto: item.job_title || "General",
-          fechaInicioRelaboral: payroll.start_date,
+          fechaInicioRelaboral: empMeta?.hire_date || payroll.start_date,
+          periodicidadPago: payroll.period_type || empMeta?.payment_frequency || "quincenal",
           banco: item.bank_name || undefined,
           clabe: item.clabe || empMeta?.clabe_account || undefined,
         },
@@ -1067,6 +822,7 @@ export class CompanyPayrollService {
           descuentoRetardos: Number(item.delay_deductions),
           retencionImss: Number(item.imss_deduction),
           retencionIsr: Number(item.isr_estimated),
+          retencionInfonavit: Number(item.infonavit_deduction) || 0,
           totalPercepciones: Number(item.total_perceptions),
           totalDeducciones: Number(item.total_deductions),
           netoAPagar: Number(item.net_pay),

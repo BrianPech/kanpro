@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { buildCfdiPayrollXml } from "@/modules/company/utils/sat-cfdi-payroll-generator";
-import { PacStampingService } from "@/modules/company/services/pac-stamping-service";
+import {
+  PacStampingService,
+  type IPacProvider,
+} from "@/modules/company/services/pac-stamping-service";
+import { CompanyPayrollService } from "@/modules/company/services/company-payroll";
 import {
   calculateNineBoxQuadrant,
   NINE_BOX_QUADRANTS,
@@ -66,9 +70,232 @@ describe("Fase 4 (P3) - Timbrado Fiscal SAT CFDI 4.0 y Matriz 9-Box 360", () => 
       expect(xml).toContain('CuentaBancaria="012180015678901234"');
       expect(xml).toContain('NumSeguridadSocial="12345678901"');
     });
+
+    it("debe mapear PeriodicidadPago dinámica, Art. 93 exentos, INFONAVIT (009), prima vacacional (021) y subsidio al empleo (OtrosPagos 002)", () => {
+      const xmlSemanal = buildCfdiPayrollXml({
+        folio: "REC-010",
+        serie: "NOM",
+        fechaEmision: "2026-11-30T12:00:00",
+        fechaPago: "2026-11-30",
+        fechaInicioPeriodo: "2026-11-24",
+        fechaFinPeriodo: "2026-11-30",
+        emisor: {
+          rfc: "KAN180101XYZ",
+          nombre: "HOTELERA QA S.A. DE C.V.",
+          regimenFiscal: "601",
+          lugarExpedicion: "77500",
+        },
+        receptor: {
+          rfc: "GOMA900101ABC",
+          nombre: "ANA GOMEZ",
+          codigoPostal: "77500",
+          regimenFiscal: "605",
+          numEmpleado: "EMP010",
+          departamento: "Recepción",
+          puesto: "Recepcionista",
+          fechaInicioRelaboral: "2024-03-01",
+          periodicidadPago: "semanal",
+        },
+        conceptos: {
+          diasTrabajados: 7,
+          sueldoBasePeriodo: 2800,
+          horasExtras: 2,
+          importeHorasExtras: 200,
+          importeExentoHorasExtras: 100,
+          bonoPuntualidad: 0,
+          bonoAsistencia: 0,
+          bonoDesempeno: 0,
+          primaVacacional: 500,
+          importeExentoPrimaVacacional: 500,
+          complementoImss: 150,
+          descuentoFaltas: 0,
+          descuentoRetardos: 0,
+          retencionImss: 65,
+          retencionIsr: 0,
+          retencionInfonavit: 420,
+          subsidioAlEmpleo: 120.5,
+          totalPercepciones: 3650,
+          totalDeducciones: 485,
+          netoAPagar: 3165,
+        },
+      });
+
+      expect(xmlSemanal).toContain('PeriodicidadPago="02"');
+      expect(xmlSemanal).toContain('FechaInicioRelLaboral="2024-03-01"');
+      expect(xmlSemanal).toContain('TotalExento="600.00"');
+      expect(xmlSemanal).toContain('TotalGravado="3050.00"');
+      expect(xmlSemanal).toContain('TipoPercepcion="021"');
+      expect(xmlSemanal).toContain('TipoPercepcion="014"');
+      expect(xmlSemanal).toContain('TipoDeduccion="009"');
+      expect(xmlSemanal).toContain('Importe="420.00"');
+      expect(xmlSemanal).toContain('TipoOtroPago="002"');
+      expect(xmlSemanal).toContain('SubsidioCausado="120.50"');
+
+      const xmlMensual = buildCfdiPayrollXml({
+        folio: "REC-011",
+        serie: "NOM",
+        fechaEmision: "2026-11-30T12:00:00",
+        fechaPago: "2026-11-30",
+        fechaInicioPeriodo: "2026-11-01",
+        fechaFinPeriodo: "2026-11-30",
+        emisor: {
+          rfc: "KAN180101XYZ",
+          nombre: "HOTELERA QA S.A. DE C.V.",
+          regimenFiscal: "601",
+          lugarExpedicion: "77500",
+        },
+        receptor: {
+          rfc: "GOMA900101ABC",
+          nombre: "ANA GOMEZ",
+          codigoPostal: "77500",
+          regimenFiscal: "605",
+          numEmpleado: "EMP011",
+          departamento: "Gerencia",
+          puesto: "Gerente",
+          periodicidadPago: "mensual",
+        },
+        conceptos: {
+          diasTrabajados: 30,
+          sueldoBasePeriodo: 25000,
+          horasExtras: 0,
+          importeHorasExtras: 0,
+          bonoPuntualidad: 0,
+          bonoAsistencia: 0,
+          bonoDesempeno: 0,
+          descuentoFaltas: 0,
+          descuentoRetardos: 0,
+          retencionImss: 600,
+          retencionIsr: 3400,
+          totalPercepciones: 25000,
+          totalDeducciones: 4000,
+          netoAPagar: 21000,
+        },
+      });
+
+      expect(xmlMensual).toContain('PeriodicidadPago="05"');
+      expect(xmlMensual).not.toContain("<nom12:OtrosPagos>");
+    });
   });
 
   describe("2. Certificación y Timbrado Digital con PAC (Timbre Fiscal Digital 1.1)", () => {
+    it("debe permitir inyectar un IPacProvider personalizado en CompanyPayrollService", async () => {
+      const capturedInputs: Array<{
+        periodicidadPago?: string;
+        fechaInicioRelaboral?: string;
+        nss?: string;
+        retencionInfonavit?: number;
+      }> = [];
+
+      const customPac: IPacProvider = {
+        mode: "production",
+        stampPayrollReceipt: vi.fn(async (input) => {
+          capturedInputs.push({
+            periodicidadPago: input.receptor.periodicidadPago,
+            fechaInicioRelaboral: input.receptor.fechaInicioRelaboral,
+            nss: input.receptor.nss,
+            retencionInfonavit: input.conceptos.retencionInfonavit,
+          });
+          return {
+            uuid: "11111111-2222-4333-8444-555555555555",
+            stampDate: "2026-11-30T12:00:00",
+            cfdSeal: "SEAL_CFD",
+            satSeal: "SEAL_SAT",
+            satCertNumber: "00001000000504465028",
+            pacRfc: "PAC010101AAA",
+            qrCode: "https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=11111111",
+            xml: "<cfdi:Comprobante />",
+          };
+        }),
+      };
+
+      const makeChain = (result: { data: unknown; error: null }) => ({
+        select: vi.fn(() => makeChain(result)),
+        eq: vi.fn(() => makeChain(result)),
+        in: vi.fn(async () => result),
+        single: vi.fn(async () => result),
+        update: vi.fn(() => makeChain({ data: null, error: null })),
+        then: (resolve: (val: unknown) => void) => resolve(result),
+      });
+
+      const mockSupabase = {
+        from: vi.fn((table: string) => {
+          if (table === "company_profiles") {
+            return makeChain({
+              data: { id: "comp-1", company_name: "Hotel QA", legal_name: "Hotel QA SA", rfc: "HQA200101AA1", fiscal_address: "Cancún 77500" },
+              error: null,
+            });
+          }
+          if (table === "company_payrolls") {
+            return makeChain({
+              data: { id: "pay-1", start_date: "2026-11-16", end_date: "2026-11-30", payout_date: "2026-11-30", period_name: "2da Qna", period_type: "semanal", status: "pagada" },
+              error: null,
+            });
+          }
+          if (table === "company_payroll_items") {
+            return makeChain({
+              data: [
+                {
+                  id: "item-12345678",
+                  employee_id: "emp-123456",
+                  employee_name: "Laura Chí",
+                  department: "Cocina",
+                  job_title: "Cocinera",
+                  days_worked: 7,
+                  base_salary_period: 3500,
+                  overtime_hours: 0,
+                  overtime_pay: 0,
+                  punctuality_bonus: 0,
+                  attendance_bonus: 0,
+                  performance_bonus: 0,
+                  absence_deductions: 0,
+                  delay_deductions: 0,
+                  imss_deduction: 80,
+                  isr_estimated: 120,
+                  infonavit_deduction: 450,
+                  total_perceptions: 3500,
+                  total_deductions: 650,
+                  net_pay: 2850,
+                  bank_name: "BBVA",
+                  clabe: "012180015678901234",
+                },
+              ],
+              error: null,
+            });
+          }
+          if (table === "company_employees") {
+            return makeChain({
+              data: [
+                {
+                  id: "emp-123456",
+                  rfc: "CHIL900101AA1",
+                  curp: "CHIL900101MYN01",
+                  nss: "98765432101",
+                  hire_date: "2023-05-10",
+                  payment_frequency: "semanal",
+                  bank_name: "BBVA",
+                  clabe_account: "012180015678901234",
+                },
+              ],
+              error: null,
+            });
+          }
+          return makeChain({ data: [], error: null });
+        }),
+      } as unknown as ConstructorParameters<typeof CompanyPayrollService>[0];
+
+      const service = new CompanyPayrollService(mockSupabase, undefined, undefined, customPac);
+      const res = await service.stampPayrollPeriod("comp-1", { payrollId: "pay-1" });
+
+      expect(res.stampedCount).toBe(1);
+      expect(capturedInputs).toEqual([
+        {
+          periodicidadPago: "semanal",
+          fechaInicioRelaboral: "2023-05-10",
+          nss: "98765432101",
+          retencionInfonavit: 450,
+        },
+      ]);
+    });
     it("debe timbrar con PAC emitiendo UUID fiscal RFC 4122 v4, sellos SHA-256 y QR oficial del SAT", async () => {
       const stampResult = await PacStampingService.stampPayrollReceipt({
         folio: "REC-002",
