@@ -1,10 +1,17 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { Calendar, Download, ShieldCheck } from "@/components/ui/icons";
+import { Calendar, Download, ShieldCheck, Users } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import {
   Table,
   TableBody,
@@ -16,7 +23,7 @@ import {
 import { toast } from "sonner";
 import { PayrollEmployeeItem } from "../../types/payroll";
 import type { FiscalParameterBundle } from "../../repositories/fiscal-parameters.repository";
-import { roundCurrency } from "../../utils/payroll-calculator";
+import { formatMXN, roundCurrency } from "../../utils/payroll-calculator";
 import { CompanyStatusBadge } from "../shared/company-status-badge";
 
 interface PayrollReportsComplianceTabProps {
@@ -24,13 +31,6 @@ interface PayrollReportsComplianceTabProps {
   periodName: string;
   periodEndDate: string;
   fiscalBundle?: FiscalParameterBundle | null;
-}
-
-function formatMXN(amount: number): string {
-  return `$${amount.toLocaleString("es-MX", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 }
 
 export function PayrollReportsComplianceTab({
@@ -248,38 +248,54 @@ export function PayrollReportsComplianceTab({
           </Button>
         </div>
 
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableHead>Departamento</TableHead>
-                <TableHead className="text-right">Personal</TableHead>
-                <TableHead className="text-right">Percepciones</TableHead>
-                <TableHead className="text-right">ISR Retenido</TableHead>
-                <TableHead className="text-right">IMSS Obrero</TableHead>
-                <TableHead className="text-right">Neto Dispersado</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {departmentSummary.map((row) => (
-                <TableRow key={row.department}>
-                  <TableCell className="font-medium text-foreground">{row.department}</TableCell>
-                  <TableCell className="text-right tabular-nums">{row.count}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMXN(row.gross)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-destructive">
-                    {formatMXN(row.isr)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-destructive">
-                    {formatMXN(row.imss)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums font-semibold text-primary">
-                    {formatMXN(row.net)}
-                  </TableCell>
+        {departmentSummary.length === 0 ? (
+          <div className="p-8">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Users className="size-5" />
+                </EmptyMedia>
+                <EmptyTitle>Sin costos por departamento</EmptyTitle>
+                <EmptyDescription>
+                  No hay colaboradores en el periodo {periodName} para generar el desglose contable.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead>Departamento</TableHead>
+                  <TableHead className="text-right">Personal</TableHead>
+                  <TableHead className="text-right">Percepciones</TableHead>
+                  <TableHead className="text-right">ISR Retenido</TableHead>
+                  <TableHead className="text-right">IMSS Obrero</TableHead>
+                  <TableHead className="text-right">Neto Dispersado</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {departmentSummary.map((row) => (
+                  <TableRow key={row.department}>
+                    <TableCell className="font-medium text-foreground">{row.department}</TableCell>
+                    <TableCell className="text-right tabular-nums">{row.count}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatMXN(row.gross)}</TableCell>
+                    <TableCell className="text-right tabular-nums text-destructive">
+                      {formatMXN(row.isr)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-destructive">
+                      {formatMXN(row.imss)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold text-primary">
+                      {formatMXN(row.net)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </Card>
 
       {/* Visor de parámetros fiscales vigentes */}

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Receipt, FileText, Users } from "@/components/ui/icons";
+import { Receipt, FileText, Users, ChevronsUpDown } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,19 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
   Select,
   SelectContent,
@@ -26,6 +39,7 @@ import {
 import { PayrollEmployeeItem } from "../../types/payroll";
 import {
   calculateSettlementEstimate,
+  formatMXN,
   type SettlementEstimateInput,
 } from "../../utils/payroll-calculator";
 
@@ -41,19 +55,13 @@ const REASON_LABELS: Record<SettlementEstimateInput["reason"], string> = {
   despido_injustificado: "Liquidación — Despido injustificado",
 };
 
-function formatMXN(amount: number): string {
-  return `$${amount.toLocaleString("es-MX", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 export function PayrollSettlementTab({
   employees,
   salarioMinimoGeneral,
   defaultDate,
 }: PayrollSettlementTabProps) {
   const [selectedEmpId, setSelectedEmpId] = useState<string>(employees[0]?.employeeId ?? "");
+  const [employeePickerOpen, setEmployeePickerOpen] = useState(false);
   const [reason, setReason] = useState<SettlementEstimateInput["reason"]>("renuncia");
   const [terminationDate, setTerminationDate] = useState<string>(defaultDate);
   const [pendingWorkedDays, setPendingWorkedDays] = useState<number>(0);
@@ -130,27 +138,70 @@ export function PayrollSettlementTab({
         <Separator />
 
         <div className="space-y-3.5">
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium">Colaborador</Label>
-            <Select
-              value={selectedEmployee?.employeeId ?? ""}
-              onValueChange={(val) => val && setSelectedEmpId(val)}
-            >
-              <SelectTrigger className="w-full h-10 rounded-lg border-border bg-background">
-                <SelectValue>
-                  {selectedEmployee
-                    ? `${selectedEmployee.employeeName} — ${selectedEmployee.jobTitle}`
-                    : "Seleccionar colaborador"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {employees.map((emp) => (
-                  <SelectItem key={emp.employeeId} value={emp.employeeId}>
-                    {emp.employeeName} — {emp.jobTitle}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div>
+            <Label htmlFor="settlement-employee-trigger" className="mb-1.5 block text-xs font-medium">
+              Colaborador
+            </Label>
+            <div>
+              <Popover open={employeePickerOpen} onOpenChange={setEmployeePickerOpen}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      id="settlement-employee-trigger"
+                      type="button"
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={employeePickerOpen}
+                      className="w-full min-h-11 sm:min-h-10 justify-between rounded-lg border-border/60 bg-background px-3 text-sm font-normal shadow-none"
+                    >
+                      <span className="truncate">
+                        {selectedEmployee
+                          ? `${selectedEmployee.employeeName} — ${selectedEmployee.jobTitle}`
+                          : "Seleccionar colaborador"}
+                      </span>
+                      <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground ml-2" />
+                    </Button>
+                  }
+                />
+                <PopoverContent
+                  align="start"
+                  className="w-[var(--anchor-width)] min-w-[260px] p-0 rounded-xl border border-border/60"
+                >
+                  <Command className="rounded-xl">
+                    <CommandInput placeholder="Buscar por nombre, puesto o área..." />
+                    <CommandList>
+                      <CommandEmpty>No se encontraron colaboradores.</CommandEmpty>
+                      <CommandGroup>
+                        {employees.map((emp) => {
+                          const isSelected = emp.employeeId === selectedEmployee?.employeeId;
+                          return (
+                            <CommandItem
+                              key={emp.employeeId}
+                              data-checked={isSelected}
+                              value={`${emp.employeeName} ${emp.jobTitle} ${emp.department}`}
+                              onSelect={() => {
+                                setSelectedEmpId(emp.employeeId);
+                                setEmployeePickerOpen(false);
+                              }}
+                              className="cursor-pointer"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-medium text-foreground truncate">
+                                  {emp.employeeName}
+                                </div>
+                                <div className="text-xs text-muted-foreground truncate">
+                                  {emp.jobTitle} · {emp.department}
+                                </div>
+                              </div>
+                            </CommandItem>
+                          );
+                        })}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            </div>
           </div>
 
           <div className="space-y-1.5">

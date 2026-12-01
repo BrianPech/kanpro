@@ -11,7 +11,12 @@ import {
   Eye,
   Edit2,
   AlertTriangle,
+  AlertCircle,
   CreditCard,
+  CheckCircle2,
+  Lock,
+  RefreshCw,
+  XCircle,
 } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,30 +46,138 @@ import {
   EmptyDescription,
   EmptyContent,
 } from "@/components/ui/empty";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import type { PayrollEmployeeItem } from "../../types/payroll";
+import { formatMXN } from "../../utils/payroll-calculator";
 import { CompanyStatusBadge } from "../shared/company-status-badge";
 import { AttentionBanner } from "../shared/attention-banner";
 
 interface PayrollPrenominaTabProps {
   employees: PayrollEmployeeItem[];
+  payrollStatus: "borrador" | "calculada" | "pagada" | "timbrada";
   onSelectAdjust: (employee: PayrollEmployeeItem) => void;
   onSelectSlip: (employee: PayrollEmployeeItem) => void;
+  onRetryStamp?: () => void;
 }
 
-function formatMXN(amount: number): string {
-  return `$${amount.toLocaleString("es-MX", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })}`;
+interface IncidentPill {
+  key: string;
+  label: string;
+  className: string;
+  href?: string;
+  linkLabel?: string;
+}
+
+function buildEmployeeIncidentPills(emp: PayrollEmployeeItem): IncidentPill[] {
+  const pills: IncidentPill[] = [];
+  const totalBonuses = emp.punctualityBonus + emp.attendanceBonus + emp.performanceBonus;
+
+  if (emp.baseSalaryPeriod <= 0) {
+    pills.push({
+      key: "zero-salary",
+      label: "Sueldo $0.00",
+      className: "bg-warning text-warning-foreground border-transparent",
+      href: "/dashboard/company/employees",
+      linkLabel: "Configurar",
+    });
+  }
+  if (emp.overtimeHours > 0) {
+    pills.push({
+      key: "overtime",
+      label: `+${emp.overtimeHours}h extra (${formatMXN(emp.overtimePay)})`,
+      className: "bg-info text-info-foreground border-transparent",
+    });
+  }
+  if (totalBonuses > 0) {
+    pills.push({
+      key: "bonuses",
+      label: `+${formatMXN(totalBonuses)} bonos`,
+      className: "bg-success text-success-foreground border-transparent",
+    });
+  }
+  if ((emp.vacationPremiumPay ?? 0) > 0) {
+    pills.push({
+      key: "vac-premium",
+      label: `Prima vac. +${formatMXN(emp.vacationPremiumPay ?? 0)}`,
+      className: "bg-success text-success-foreground border-transparent",
+    });
+  }
+  if (emp.unjustifiedAbsences > 0) {
+    pills.push({
+      key: "absences",
+      label: `-${emp.unjustifiedAbsences} falta(s)`,
+      className: "bg-error text-error-foreground border-transparent",
+    });
+  }
+  if ((emp.suspensionDays ?? 0) > 0) {
+    pills.push({
+      key: "suspension",
+      label: `Suspensión ${emp.suspensionDays}d`,
+      className: "bg-error text-error-foreground border-transparent",
+    });
+  }
+  if ((emp.incidentDelays ?? 0) > 0 || (emp.delayAbsenceEquivalents ?? 0) > 0) {
+    const eq = emp.delayAbsenceEquivalents ?? 0;
+    pills.push({
+      key: "delays",
+      label: `${emp.incidentDelays ?? 0} retardos → ${eq} ${eq === 1 ? "falta" : "faltas"} (−$${(emp.delayConversionDeduction ?? 0).toLocaleString()})`,
+      className: "bg-warning text-warning-foreground border-transparent",
+    });
+  }
+  if ((emp.imssDisabilityDays ?? 0) > 0) {
+    const comp = emp.imssComplementPay ?? 0;
+    pills.push({
+      key: "imss-disability",
+      label: `Incapacidad IMSS: ${emp.imssDisabilityDays}d${comp > 0 ? ` (+${formatMXN(comp)} comp.)` : ""}`,
+      className: "bg-info text-info-foreground border-transparent",
+    });
+  }
+  if ((emp.absorbedIncidentsCount ?? 0) > 0) {
+    const count = emp.absorbedIncidentsCount ?? 0;
+    pills.push({
+      key: "absorbed",
+      label: `${count} ${count === 1 ? "absorbida por asistencia" : "absorbidas por asistencia"}`,
+      className: "text-muted-foreground",
+    });
+  }
+  if ((emp.infonavitDeduction ?? 0) > 0) {
+    pills.push({
+      key: "infonavit",
+      label: `INFONAVIT -${formatMXN(emp.infonavitDeduction ?? 0)}`,
+      className: "bg-error text-error-foreground border-transparent",
+    });
+  }
+  if ((emp.deferredIncidentsCount ?? 0) > 0) {
+    pills.push({
+      key: "deferred",
+      label: `${emp.deferredIncidentsCount} pasa(n) al siguiente periodo`,
+      className: "bg-warning text-warning-foreground border-transparent",
+    });
+  }
+
+  return pills;
 }
 
 export function PayrollPrenominaTab({
   employees,
+  payrollStatus,
   onSelectAdjust,
   onSelectSlip,
+  onRetryStamp,
 }: PayrollPrenominaTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState<string>("all");
+
+  const isLocked = payrollStatus === "pagada" || payrollStatus === "timbrada";
 
   const departments = useMemo(
     () => Array.from(new Set(employees.map((e) => e.department).filter(Boolean))).sort(),
@@ -90,48 +203,87 @@ export function PayrollPrenominaTab({
   const employeesWithoutBank = employees.filter(
     (e) => !e.bankAccount?.clabe || !/^\d{18}$/.test(e.bankAccount.clabe.trim())
   );
+  const cfdiErrorCount = employees.filter((e) => e.cfdi?.status === "error").length;
 
   return (
     <div className="space-y-4">
-      {/* KPI Cards compactas */}
+      {/* Barra de Solo Lectura para periodos cerrados o timbrados */}
+      {isLocked && (
+        <div
+          role="status"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/40 px-4 py-3 text-xs"
+        >
+          <div className="flex items-center gap-2.5 text-foreground">
+            <div className="size-7 rounded-lg bg-background border border-border/60 flex items-center justify-center shrink-0">
+              <Lock className="size-3.5 text-muted-foreground" />
+            </div>
+            <div>
+              <p className="font-semibold text-foreground">Periodo cerrado — Solo lectura</p>
+              <p className="text-muted-foreground">
+                {payrollStatus === "timbrada"
+                  ? "Esta nómina ya fue timbrada ante el SAT (CFDI 4.0). Los conceptos no se pueden editar."
+                  : "Esta nómina ya fue aprobada y dispersada. Puedes consultar recibos o ejecutar el timbrado SAT 4.0."}
+              </p>
+            </div>
+          </div>
+          {cfdiErrorCount > 0 && onRetryStamp && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onRetryStamp}
+              className="min-h-11 sm:min-h-8 gap-1.5 shrink-0 border-destructive/30 text-destructive hover:text-destructive"
+            >
+              <RefreshCw className="size-3.5" />
+              <span>{`Reintentar ${cfdiErrorCount} error(es) SAT`}</span>
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* KPIs con jerarquía Apple HIG: Dispersión Neta como cifra maestra */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card size="sm" className="gap-1 p-3 rounded-xl">
+        <Card
+          size="sm"
+          className="gap-1.5 p-4 rounded-xl bg-primary/[0.04] border-primary/20 shadow-none"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-primary truncate">
+              Dispersión Neta
+            </span>
+            <div className="size-6 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <CreditCard className="size-3.5" />
+            </div>
+          </div>
+          <div className="text-2xl font-semibold text-primary tracking-tight tabular-nums leading-tight">
+            {formatMXN(totalNetCalculated)}{" "}
+            <span className="text-xs font-medium text-primary/70">MXN</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-tight truncate">
+            {`Neto estimado a dispersar (${employees.length} colab.)`}
+          </p>
+        </Card>
+
+        <Card size="sm" className="gap-1.5 p-4 rounded-xl border-border/60 shadow-none">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground truncate">
               Percepciones Brutas
             </span>
-            <div className="size-6 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <div className="size-6 rounded-md bg-muted text-foreground flex items-center justify-center shrink-0">
               <DollarSign className="size-3.5" />
             </div>
           </div>
-          <div className="text-lg font-bold text-foreground tracking-tight tabular-nums leading-tight">
+          <div className="text-lg font-semibold text-foreground tracking-tight tabular-nums leading-tight">
             {formatMXN(totalGrossCalculated)}{" "}
             <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
           </div>
-          <p className="text-[11px] text-muted-foreground leading-tight truncate">
-            Sueldos base, bonos y prima
+          <p className="text-[11px] text-muted-foreground leading-tight truncate tabular-nums">
+            {totalOvertimeCalculated > 0
+              ? `Incluye +${formatMXN(totalOvertimeCalculated)} horas extras`
+              : "Sueldos base, bonos y prima"}
           </p>
         </Card>
 
-        <Card size="sm" className="gap-1 p-3 rounded-xl">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground truncate">
-              Horas Extras
-            </span>
-            <div className="size-6 rounded-md bg-info text-info-foreground flex items-center justify-center shrink-0">
-              <Clock className="size-3.5" />
-            </div>
-          </div>
-          <div className="text-lg font-bold text-foreground tracking-tight tabular-nums leading-tight">
-            +{formatMXN(totalOvertimeCalculated)}{" "}
-            <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
-          </div>
-          <p className="text-[11px] text-muted-foreground leading-tight truncate">
-            Tarifa LFT 2x (9h/sem) y 3x
-          </p>
-        </Card>
-
-        <Card size="sm" className="gap-1 p-3 rounded-xl">
+        <Card size="sm" className="gap-1.5 p-4 rounded-xl border-border/60 shadow-none">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground truncate">
               Deducciones Totales
@@ -140,30 +292,34 @@ export function PayrollPrenominaTab({
               <AlertTriangle className="size-3.5" />
             </div>
           </div>
-          <div className="text-lg font-bold text-destructive tracking-tight tabular-nums leading-tight">
+          <div className="text-lg font-semibold text-destructive tracking-tight tabular-nums leading-tight">
             -{formatMXN(totalDeductionsCalculated)}{" "}
             <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
           </div>
           <p className="text-[11px] text-muted-foreground leading-tight truncate">
-            Ausencias, IMSS 2.375% e ISR
+            ISR, IMSS 2.375%, INFONAVIT y faltas
           </p>
         </Card>
 
-        <Card size="sm" className="gap-1 p-3 rounded-xl">
+        <Card size="sm" className="gap-1.5 p-4 rounded-xl border-border/60 shadow-none">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground truncate">
-              Dispersión Neta
+              Colaboradores
             </span>
-            <div className="size-6 rounded-md bg-success text-success-foreground flex items-center justify-center shrink-0">
-              <CreditCard className="size-3.5" />
+            <div className="size-6 rounded-md bg-muted text-foreground flex items-center justify-center shrink-0">
+              <Users className="size-3.5" />
             </div>
           </div>
-          <div className="text-lg font-bold text-primary tracking-tight tabular-nums leading-tight">
-            {formatMXN(totalNetCalculated)}{" "}
-            <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
+          <div className="text-lg font-semibold text-foreground tracking-tight tabular-nums leading-tight">
+            {employees.length}{" "}
+            <span className="text-[11px] font-medium text-muted-foreground">activos</span>
           </div>
-          <p className="text-[11px] text-muted-foreground leading-tight truncate">
-            {`${employees.length} colaborador${employees.length === 1 ? "" : "es"} en el periodo`}
+          <p className="text-[11px] text-muted-foreground leading-tight truncate tabular-nums">
+            {cfdiErrorCount > 0
+              ? `${cfdiErrorCount} con error de timbrado SAT`
+              : employeesWithoutBank.length > 0
+                ? `${employeesWithoutBank.length} pendiente(s) de CLABE`
+                : "100% con CLABE bancaria lista"}
           </p>
         </Card>
       </div>
@@ -178,16 +334,17 @@ export function PayrollPrenominaTab({
       )}
 
       {/* Tabla de Pre-Nómina */}
-      <Card className="overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-border flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+      <Card className="overflow-hidden border-border/60 shadow-none">
+        <div className="p-4 sm:p-5 border-b border-border/60 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
           <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
             <div className="relative flex-1 max-w-md">
               <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label="Buscar colaborador, puesto o departamento"
                 placeholder="Buscar colaborador, puesto o departamento..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 w-full"
+                className="pl-9 w-full min-h-11 sm:min-h-9 border-border/60 shadow-none"
               />
             </div>
 
@@ -196,7 +353,10 @@ export function PayrollPrenominaTab({
                 value={departmentFilter}
                 onValueChange={(val) => val && setDepartmentFilter(val)}
               >
-                <SelectTrigger className="w-full sm:w-52 h-9 rounded-lg border-border bg-background">
+                <SelectTrigger
+                  aria-label="Filtrar por departamento"
+                  className="w-full sm:w-52 min-h-11 sm:min-h-9 rounded-lg border-border/60 bg-background shadow-none"
+                >
                   <SelectValue>
                     {departmentFilter === "all" ? "Todos los departamentos" : departmentFilter}
                   </SelectValue>
@@ -239,7 +399,7 @@ export function PayrollPrenominaTab({
                   render={<Link href="/dashboard/company/employees" />}
                   variant="outline"
                   size="sm"
-                  className="gap-1.5"
+                  className="min-h-11 sm:min-h-9 gap-1.5"
                 >
                   <Plus className="size-4" />
                   <span>Ir a Plantilla</span>
@@ -262,11 +422,13 @@ export function PayrollPrenominaTab({
             </Empty>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[68vh]">
             <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead className="min-w-[240px]">Colaborador</TableHead>
+              <TableHeader className="sticky top-0 z-20 bg-muted/80 backdrop-blur-sm">
+                <TableRow className="border-border/60 hover:bg-transparent">
+                  <TableHead className="md:sticky md:left-0 md:z-30 bg-muted/95 backdrop-blur-sm min-w-[230px] max-w-[260px] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                    Colaborador
+                  </TableHead>
                   <TableHead className="text-right">Días</TableHead>
                   <TableHead className="text-right">Percepciones</TableHead>
                   <TableHead className="text-right">ISR / IMSS</TableHead>
@@ -278,126 +440,87 @@ export function PayrollPrenominaTab({
               </TableHeader>
               <TableBody>
                 {filteredEmployees.map((emp) => {
-                  const totalBonuses =
-                    emp.punctualityBonus + emp.attendanceBonus + emp.performanceBonus;
                   const hasValidClabe = Boolean(
                     emp.bankAccount?.clabe && /^\d{18}$/.test(emp.bankAccount.clabe.trim())
                   );
+                  const incidentPills = buildEmployeeIncidentPills(emp);
+                  const visiblePills = incidentPills.slice(0, 2);
+                  const hiddenPills = incidentPills.slice(2);
+                  const cfdiStatus = emp.cfdi?.status ?? "pendiente";
 
                   return (
-                    <TableRow key={emp.id}>
-                      <TableCell>
-                        <div className="flex items-start gap-3">
-                          <Avatar className="size-9 rounded-lg shrink-0 border border-border">
+                    <TableRow key={emp.id} className="group border-border/60">
+                      {/* Columna fija de Colaborador con truncado seguro y pills colapsadas */}
+                      <TableCell className="md:sticky md:left-0 md:z-10 bg-card group-hover:bg-muted/30 max-w-[260px] whitespace-normal md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] transition-colors">
+                        <div className="flex items-start gap-2.5">
+                          <Avatar className="size-9 shrink-0">
                             <AvatarImage src={emp.avatarUrl || ""} />
-                            <AvatarFallback className="rounded-lg text-xs font-semibold bg-muted text-muted-foreground">
+                            <AvatarFallback className="text-xs font-semibold bg-muted text-muted-foreground">
                               {emp.employeeName.slice(0, 2).toUpperCase()}
                             </AvatarFallback>
                           </Avatar>
 
-                          <div className="min-w-0 space-y-1">
-                            <div className="font-semibold text-sm text-foreground truncate">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div
+                              title={emp.employeeName}
+                              className="font-semibold text-sm text-foreground truncate"
+                            >
                               {emp.employeeName}
                             </div>
-                            <div className="text-xs text-muted-foreground truncate">
+                            <div
+                              title={`${emp.jobTitle} · ${emp.department}`}
+                              className="text-xs text-muted-foreground truncate"
+                            >
                               {emp.jobTitle} · {emp.department}
                             </div>
 
-                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                              {emp.baseSalaryPeriod <= 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-warning text-warning-foreground border-transparent text-[11px] gap-1"
-                                >
-                                  <AlertTriangle className="size-3" />
-                                  <span>Sueldo $0 —</span>
-                                  <Link
-                                    href="/dashboard/company/employees"
-                                    className="underline hover:opacity-80"
+                            {visiblePills.length > 0 && (
+                              <div className="flex items-center gap-1 flex-wrap pt-1">
+                                {visiblePills.map((pill) => (
+                                  <Badge
+                                    key={pill.key}
+                                    variant="outline"
+                                    className={`text-[11px] gap-1 ${pill.className}`}
                                   >
-                                    Configurar
-                                  </Link>
-                                </Badge>
-                              )}
-                              {emp.overtimeHours > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-info text-info-foreground border-transparent text-[11px]"
-                                >
-                                  {`+${emp.overtimeHours}h extra (${formatMXN(emp.overtimePay)})`}
-                                </Badge>
-                              )}
-                              {totalBonuses > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-success text-success-foreground border-transparent text-[11px]"
-                                >
-                                  {`+${formatMXN(totalBonuses)} bonos`}
-                                </Badge>
-                              )}
-                              {(emp.vacationPremiumPay ?? 0) > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-success text-success-foreground border-transparent text-[11px]"
-                                >
-                                  {`Prima vac. +${formatMXN(emp.vacationPremiumPay ?? 0)}`}
-                                </Badge>
-                              )}
-                              {emp.unjustifiedAbsences > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-error text-error-foreground border-transparent text-[11px]"
-                                >
-                                  {`-${emp.unjustifiedAbsences} falta(s)`}
-                                </Badge>
-                              )}
-                              {(emp.suspensionDays ?? 0) > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-error text-error-foreground border-transparent text-[11px]"
-                                >
-                                  {`Suspensión ${emp.suspensionDays}d`}
-                                </Badge>
-                              )}
-                              {((emp.incidentDelays ?? 0) > 0 ||
-                                (emp.delayAbsenceEquivalents ?? 0) > 0) && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-warning text-warning-foreground border-transparent text-[11px]"
-                                >
-                                  {`${emp.incidentDelays ?? 0} retardos → ${emp.delayAbsenceEquivalents ?? 0} ${(emp.delayAbsenceEquivalents ?? 0) === 1 ? "falta" : "faltas"} (−$${(emp.delayConversionDeduction ?? 0).toLocaleString()})`}
-                                </Badge>
-                              )}
-                              {(emp.imssDisabilityDays ?? 0) > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-info text-info-foreground border-transparent text-[11px]"
-                                >
-                                  {`Incapacidad IMSS: ${emp.imssDisabilityDays}d${(emp.imssComplementPay ?? 0) > 0 ? ` (+${formatMXN(emp.imssComplementPay ?? 0)} comp.)` : ""}`}
-                                </Badge>
-                              )}
-                              {(emp.absorbedIncidentsCount ?? 0) > 0 && (
-                                <Badge variant="outline" className="text-[11px] text-muted-foreground">
-                                  {`${emp.absorbedIncidentsCount} ${emp.absorbedIncidentsCount === 1 ? "absorbida por asistencia" : "absorbidas por asistencia"}`}
-                                </Badge>
-                              )}
-                              {(emp.infonavitDeduction ?? 0) > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-error text-error-foreground border-transparent text-[11px]"
-                                >
-                                  {`INFONAVIT -${formatMXN(emp.infonavitDeduction ?? 0)}`}
-                                </Badge>
-                              )}
-                              {(emp.deferredIncidentsCount ?? 0) > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-warning text-warning-foreground border-transparent text-[11px]"
-                                >
-                                  {`${emp.deferredIncidentsCount} pasa(n) al siguiente periodo`}
-                                </Badge>
-                              )}
-                            </div>
+                                    {pill.key === "zero-salary" && (
+                                      <AlertTriangle className="size-3 shrink-0" />
+                                    )}
+                                    <span className="truncate max-w-[160px]">{pill.label}</span>
+                                    {pill.href && pill.linkLabel && (
+                                      <Link
+                                        href={pill.href}
+                                        className="underline hover:opacity-80 shrink-0"
+                                      >
+                                        {pill.linkLabel}
+                                      </Link>
+                                    )}
+                                  </Badge>
+                                ))}
+
+                                {hiddenPills.length > 0 && (
+                                  <Tooltip>
+                                    <TooltipTrigger
+                                      render={
+                                        <Badge
+                                          variant="secondary"
+                                          aria-label={hiddenPills.map((p) => p.label).join(", ")}
+                                          className="text-[11px] font-medium cursor-help tabular-nums"
+                                        >
+                                          {`+${hiddenPills.length}`}
+                                        </Badge>
+                                      }
+                                    />
+                                    <TooltipContent side="top" className="max-w-xs">
+                                      <ul className="space-y-1 text-[11px]">
+                                        {hiddenPills.map((pill) => (
+                                          <li key={pill.key}>• {pill.label}</li>
+                                        ))}
+                                      </ul>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </TableCell>
@@ -434,20 +557,80 @@ export function PayrollPrenominaTab({
                         </span>
                       </TableCell>
 
+                      {/* Estados CFDI granulares + CLABE bancaria con señal no dependiente de color */}
                       <TableCell>
                         <div className="flex flex-col gap-1 items-start">
-                          {emp.cfdi?.status === "timbrado" ? (
-                            <CompanyStatusBadge status="success" label="SAT CFDI" />
+                          {cfdiStatus === "timbrado" ? (
+                            <CompanyStatusBadge
+                              status="success"
+                              icon={CheckCircle2}
+                              label="Timbrado SAT"
+                            />
+                          ) : cfdiStatus === "error" ? (
+                            <Popover>
+                              <PopoverTrigger
+                                render={
+                                  <button
+                                    type="button"
+                                    className="inline-flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-3xl"
+                                    aria-label={`Ver error de timbrado SAT de ${emp.employeeName}`}
+                                  >
+                                    <CompanyStatusBadge
+                                      status="destructive"
+                                      icon={AlertCircle}
+                                      label="Error SAT"
+                                    />
+                                  </button>
+                                }
+                              />
+                              <PopoverContent align="start" className="w-72 p-3.5 space-y-2.5">
+                                <div className="flex items-start gap-2">
+                                  <AlertCircle className="size-4 text-destructive shrink-0 mt-0.5" />
+                                  <div className="space-y-1 text-xs">
+                                    <p className="font-semibold text-foreground">
+                                      Fallo de certificación PAC
+                                    </p>
+                                    <p className="text-muted-foreground leading-relaxed">
+                                      {emp.cfdi?.errorMessage ||
+                                        "El PAC rechazó el timbre fiscal. Verifica RFC, CURP, código postal fiscal y régimen del colaborador."}
+                                    </p>
+                                  </div>
+                                </div>
+                                {onRetryStamp && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={onRetryStamp}
+                                    className="w-full min-h-9 gap-1.5 text-xs"
+                                  >
+                                    <RefreshCw className="size-3.5" />
+                                    <span>Reintentar timbrado</span>
+                                  </Button>
+                                )}
+                              </PopoverContent>
+                            </Popover>
+                          ) : cfdiStatus === "cancelado" ? (
+                            <CompanyStatusBadge
+                              status="warning"
+                              icon={XCircle}
+                              label="Cancelado"
+                            />
                           ) : (
-                            <CompanyStatusBadge status="neutral" label="Sin Timbre" />
+                            <CompanyStatusBadge
+                              status="neutral"
+                              icon={Clock}
+                              label="Pendiente"
+                            />
                           )}
+
                           {hasValidClabe && emp.bankAccount ? (
                             <span className="font-mono text-[11px] text-muted-foreground">
                               {emp.bankAccount.bankName} ••••{emp.bankAccount.clabe.slice(-4)}
                             </span>
                           ) : (
-                            <span className="text-[11px] font-medium text-warning-foreground">
-                              Sin CLABE válida
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warning-foreground">
+                              <AlertTriangle className="size-3 shrink-0" />
+                              <span>Sin CLABE válida</span>
                             </span>
                           )}
                         </div>
@@ -455,20 +638,43 @@ export function PayrollPrenominaTab({
 
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => onSelectAdjust(emp)}
-                            className="h-8 px-2.5 text-xs gap-1"
-                          >
-                            <Edit2 className="size-3.5" />
-                            <span>Ajustar</span>
-                          </Button>
+                          {isLocked ? (
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <span className="inline-flex">
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled
+                                      className="min-h-11 sm:min-h-8 px-2.5 text-xs gap-1 border-border/60 shadow-none"
+                                    >
+                                      <Lock className="size-3.5" />
+                                      <span>Ajustar</span>
+                                    </Button>
+                                  </span>
+                                }
+                              />
+                              <TooltipContent side="top">
+                                Periodo cerrado — Solo lectura
+                              </TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => onSelectAdjust(emp)}
+                              className="min-h-11 sm:min-h-8 px-2.5 text-xs gap-1 border-border/60 shadow-none"
+                            >
+                              <Edit2 className="size-3.5" />
+                              <span>Ajustar</span>
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => onSelectSlip(emp)}
-                            className="h-8 px-2.5 text-xs gap-1"
+                            className="min-h-11 sm:min-h-8 px-2.5 text-xs gap-1 border-border/60 shadow-none"
                           >
                             <Eye className="size-3.5" />
                             <span>Recibo</span>

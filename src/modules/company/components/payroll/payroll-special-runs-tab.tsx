@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/empty";
 import { cn } from "@/lib/utils";
 import { PayrollEmployeeItem } from "../../types/payroll";
-import { LFT_MIN_AGUINALDO_DAYS, roundCurrency } from "../../utils/payroll-calculator";
+import { formatMXN, LFT_MIN_AGUINALDO_DAYS, roundCurrency } from "../../utils/payroll-calculator";
 import {
   calculateLFTVacationDays,
   LFT_VACATION_PREMIUM_RATE,
@@ -36,13 +36,6 @@ interface PayrollSpecialRunsTabProps {
   employees: PayrollEmployeeItem[];
   umaDiaria: number;
   periodEndDate: string;
-}
-
-function formatMXN(amount: number): string {
-  return `$${amount.toLocaleString("es-MX", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 }
 
 export function PayrollSpecialRunsTab({

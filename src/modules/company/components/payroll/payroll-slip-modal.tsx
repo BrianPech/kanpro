@@ -30,6 +30,7 @@ import {
   PAYROLL_RECEIPT_LEGAL_DISCLAIMER,
 } from "../../utils/payroll-concepts-catalog";
 import { openPrintablePayrollReceipts } from "../../utils/payroll-receipt-exporter";
+import { formatMXN } from "../../utils/payroll-calculator";
 
 interface PayrollSlipModalProps {
   isOpen: boolean;
@@ -42,14 +43,6 @@ interface PayrollSlipModalProps {
   endDate?: string;
   periodNumber?: number;
   periodType?: string;
-}
-
-function formatMXN(amount: number): string {
-  const sign = amount < 0 ? "-" : "";
-  return `${sign}$${Math.abs(amount).toLocaleString("es-MX", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 }
 
 export function PayrollSlipModal({

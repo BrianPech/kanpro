@@ -45,6 +45,15 @@ export function roundCurrency(amount: number): number {
   return Math.round((amount + Number.EPSILON) * 100) / 100;
 }
 
+export function formatMXN(amount: number): string {
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  const sign = safeAmount < 0 ? "-" : "";
+  return `${sign}$${Math.abs(safeAmount).toLocaleString("es-MX", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 /**
  * Calcula el número consecutivo anual del periodo según su fecha de cierre y periodicidad:
  * mensual (1–12), quincenal (1–24), catorcenal (1–26), semanal (1–52).

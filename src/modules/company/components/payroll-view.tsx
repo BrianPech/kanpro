@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -18,6 +18,11 @@ import {
   Layers,
   ShieldCheck,
   Printer,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  Lock,
 } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,19 +35,40 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { PayrollSummaryData, WorkforceKPIs } from "../types/dashboard";
 import {
   type CompanyPayrollFiscalInfo,
-  PayrollEmployeeItem,
-  PayrollPeriodSummary,
+  type PayrollEmployeeItem,
+  type PayrollPeriodOption,
+  type PayrollPeriodSummary,
 } from "../types/payroll";
 import { openPrintablePayrollReceipts } from "../utils/payroll-receipt-exporter";
+import { formatMXN, getFortnightPeriodInfo } from "../utils/payroll-calculator";
 import type { FiscalParameterBundle } from "../repositories/fiscal-parameters.repository";
 import { PayrollSlipModal } from "./payroll/payroll-slip-modal";
 import {
@@ -64,7 +90,6 @@ import {
   generateBankDispersalLayout,
   BankLayoutType,
 } from "../utils/bank-layout-generator";
-import { CompanyPageHeader } from "./shared/company-page-header";
 import { CompanyStatusBadge } from "./shared/company-status-badge";
 import { AttentionBanner } from "./shared/attention-banner";
 
@@ -79,13 +104,27 @@ interface PayrollViewProps {
     periodDate: string;
     missingParameters: string[];
   } | null;
+  availablePeriods?: PayrollPeriodOption[];
+  selectedPeriodId?: string;
 }
 
-function formatMXN(amount: number): string {
-  return `$${amount.toLocaleString("es-MX", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })}`;
+type ConfirmActionType = "disperse" | "stamp" | null;
+
+function resolveViewStatus(
+  status?: PayrollPeriodSummary["status"],
+  fallback?: PayrollSummaryData["status"]
+): "borrador" | "calculada" | "pagada" | "timbrada" {
+  if (status === "timbrada") return "timbrada";
+  if (status === "dispersada" || status === "pagada") return "pagada";
+  if (status === "borrador" || status === "calculada") return status;
+  return fallback === "pagada" || fallback === "dispersada" ? "pagada" : "calculada";
+}
+
+function getPeriodStatusLabel(status: PayrollPeriodSummary["status"]): string {
+  if (status === "timbrada") return "Timbrada";
+  if (status === "pagada" || status === "dispersada") return "Dispersada";
+  if (status === "borrador") return "Borrador";
+  return "Por dispersar";
 }
 
 export function PayrollView({
@@ -95,26 +134,20 @@ export function PayrollView({
   payroll: fallbackPayroll,
   fiscalBundle = null,
   fiscalBlockError = null,
+  availablePeriods = [],
+  selectedPeriodId,
 }: PayrollViewProps) {
   const router = useRouter();
+  const fallbackPeriod = useMemo(() => getFortnightPeriodInfo(), []);
+
   const periodName =
     payrollSummary?.periodName ||
     fallbackPayroll?.periodName ||
-    "Quincena Actual";
-  const startDate = payrollSummary?.startDate || "2026-09-01";
-  const endDate = payrollSummary?.endDate || "2026-09-15";
+    fallbackPeriod.periodName;
+  const startDate = payrollSummary?.startDate || fallbackPeriod.startDate;
+  const endDate = payrollSummary?.endDate || fallbackPeriod.endDate;
   const payoutDate = payrollSummary?.payoutDate || endDate;
   const fiscalVersion = payrollSummary?.fiscalParametersVersion;
-
-  const resolveViewStatus = (
-    status?: PayrollPeriodSummary["status"],
-    fallback?: PayrollSummaryData["status"]
-  ): "borrador" | "calculada" | "pagada" | "timbrada" => {
-    if (status === "timbrada") return "timbrada";
-    if (status === "dispersada" || status === "pagada") return "pagada";
-    if (status === "borrador" || status === "calculada") return status;
-    return fallback === "pagada" || fallback === "dispersada" ? "pagada" : "calculada";
-  };
 
   const [periodId, setPeriodId] = useState(payrollSummary?.periodId || "");
   const [employees, setEmployees] = useState<PayrollEmployeeItem[]>(
@@ -132,24 +165,73 @@ export function PayrollView({
 
   const [isDispersing, setIsDispersing] = useState(false);
   const [isStamping, setIsStamping] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmActionType>(null);
 
   const [selectedSlipEmployee, setSelectedSlipEmployee] =
     useState<PayrollEmployeeItem | null>(null);
   const [selectedAdjustEmployee, setSelectedAdjustEmployee] =
     useState<PayrollEmployeeItem | null>(null);
 
+  const periodOptions = useMemo<PayrollPeriodOption[]>(() => {
+    if (availablePeriods.length > 0) return availablePeriods;
+    return [
+      {
+        id: periodId || `payroll-${startDate}`,
+        periodName,
+        startDate,
+        endDate,
+        status: currentStatus,
+        isCurrent: true,
+      },
+    ];
+  }, [availablePeriods, periodId, periodName, startDate, endDate, currentStatus]);
+
+  const activePeriodOptionId =
+    selectedPeriodId || periodId || periodOptions[0]?.id || "";
+  const activePeriodOption = periodOptions.find((p) => p.id === activePeriodOptionId);
+
   const umaDiaria = fiscalBundle?.uma_diaria?.value.diaria ?? 117.31;
   const salarioMinimoGeneral = fiscalBundle?.salario_minimo_general?.value.general ?? 315.04;
-  const totalNetCalculated = employees.reduce((acc, curr) => acc + curr.netPayEstimated, 0);
+
+  const totals = useMemo(() => {
+    let gross = 0;
+    let deductions = 0;
+    let net = 0;
+    let withoutBank = 0;
+    let zeroSalary = 0;
+
+    for (const emp of employees) {
+      gross += emp.totalPerceptions;
+      deductions += emp.totalDeductions;
+      net += emp.netPayEstimated;
+      if (!emp.bankAccount?.clabe || !/^\d{18}$/.test(emp.bankAccount.clabe.trim())) {
+        withoutBank += 1;
+      }
+      if (emp.baseSalaryPeriod <= 0) {
+        zeroSalary += 1;
+      }
+    }
+
+    return { gross, deductions, net, withoutBank, zeroSalary };
+  }, [employees]);
+
+  const isLocked = currentStatus === "pagada" || currentStatus === "timbrada";
+  const canDisperse = !isLocked && employees.length > 0 && !fiscalBlockError;
+  const canStamp = currentStatus === "pagada" && employees.length > 0 && !fiscalBlockError;
 
   const statusBadgeProps =
     currentStatus === "timbrada"
-      ? { status: "success" as const, label: "Timbrada SAT 4.0" }
+      ? { status: "success" as const, label: "Timbrada SAT 4.0", icon: ShieldCheck }
       : currentStatus === "pagada"
-        ? { status: "success" as const, label: "Dispersada" }
+        ? { status: "success" as const, label: "Dispersada", icon: CheckCircle2 }
         : currentStatus === "borrador"
-          ? { status: "neutral" as const, label: "Borrador" }
-          : { status: "warning" as const, label: "Por Dispersar" };
+          ? { status: "neutral" as const, label: "Borrador", icon: Clock }
+          : { status: "warning" as const, label: "Por Dispersar", icon: Clock };
+
+  const handleSelectPeriod = (nextPeriodId: string | null) => {
+    if (!nextPeriodId || nextPeriodId === activePeriodOptionId) return;
+    router.push(`/dashboard/company/payroll?periodId=${encodeURIComponent(nextPeriodId)}`);
+  };
 
   const handleAdjustBonus = async (
     employeeId: string,
@@ -157,42 +239,13 @@ export function PayrollView({
     attendance: number,
     performance: number,
     infonavit?: InfonavitAdjustmentPayload
-  ) => {
-    const prevEmployees = [...employees];
-
-    setEmployees((prev) =>
-      prev.map((emp) => {
-        if (emp.employeeId === employeeId) {
-          const totalPerceptions =
-            emp.baseSalaryPeriod +
-            emp.overtimePay +
-            punctuality +
-            attendance +
-            performance +
-            (emp.vacationPremiumPay ?? 0) +
-            (emp.imssComplementPay ?? 0);
-          const netPayEstimated = Math.max(0, totalPerceptions - emp.totalDeductions);
-          return {
-            ...emp,
-            punctualityBonus: punctuality,
-            attendanceBonus: attendance,
-            performanceBonus: performance,
-            infonavitCredit: infonavit
-              ? infonavit.enabled
-                ? {
-                    creditNumber: infonavit.creditNumber || null,
-                    discountType: infonavit.discountType,
-                    discountValue: infonavit.discountValue,
-                  }
-                : null
-              : emp.infonavitCredit,
-            totalPerceptions,
-            netPayEstimated,
-          };
-        }
-        return emp;
-      })
-    );
+  ): Promise<boolean> => {
+    if (isLocked) {
+      toast.error("Periodo cerrado", {
+        description: "No es posible modificar conceptos en una nómina dispersada o timbrada.",
+      });
+      return false;
+    }
 
     try {
       const [bonusRes, infonavitRes] = await Promise.all([
@@ -216,27 +269,26 @@ export function PayrollView({
       ]);
 
       if (!bonusRes.success) {
-        setEmployees(prevEmployees);
         toast.error("No se pudo guardar el ajuste de bonos", { description: bonusRes.error });
-        return;
+        return false;
       }
 
       if (!infonavitRes.success) {
-        setEmployees(prevEmployees);
         toast.error("No se pudo guardar el crédito INFONAVIT", {
           description: infonavitRes.error,
         });
-        return;
+        return false;
       }
 
       toast.success("Ajustes guardados en base de datos", {
-        description: "La pre-nómina se actualizará con el recálculo fiscal y de INFONAVIT.",
+        description: "ISR, subsidio al empleo, IMSS e INFONAVIT recalculados en servidor.",
       });
       router.refresh();
+      return true;
     } catch (err: unknown) {
-      setEmployees(prevEmployees);
       const message = err instanceof Error ? err.message : "Error al actualizar ajustes.";
       toast.error("Error al guardar ajustes", { description: message });
+      return false;
     }
   };
 
@@ -298,20 +350,32 @@ export function PayrollView({
     }
   };
 
-  const handleDispersePayout = async () => {
+  const requestDispersePayout = () => {
     if (employees.length === 0) {
       toast.error("No hay empleados para dispersar la nómina.");
       return;
     }
+    setConfirmAction("disperse");
+  };
 
-    if (
-      !confirm(
-        `¿Deseas confirmar la dispersión de la ${periodName} por un monto total neto de ${formatMXN(totalNetCalculated)} MXN para ${employees.length} empleados?`
-      )
-    ) {
+  const requestStampPayroll = () => {
+    if (employees.length === 0) {
+      toast.error("No hay empleados en este periodo para timbrar.");
       return;
     }
 
+    if (!periodId || periodId.startsWith("payroll-")) {
+      toast.error("Dispersión requerida", {
+        description:
+          "Primero debes aprobar y dispersar la nómina antes de emitir los CFDI fiscales ante el SAT.",
+      });
+      return;
+    }
+
+    setConfirmAction("stamp");
+  };
+
+  const executeDispersePayout = async () => {
     setIsDispersing(true);
     try {
       const res = await disperseCompanyPayrollAction({
@@ -331,8 +395,9 @@ export function PayrollView({
         setPeriodId(newPayrollId);
       }
       setCurrentStatus("pagada");
-      toast.success("Nómina dispersada y registrada con éxito", {
-        description: `Se procesó la orden por ${formatMXN(totalNetCalculated)} MXN respaldada en Supabase.`,
+      setConfirmAction(null);
+      toast.success("Nómina dispersada y cerrada con éxito", {
+        description: `Orden registrada por ${formatMXN(totals.net)} MXN para ${employees.length} colaboradores.`,
       });
       router.refresh();
     } catch (err: unknown) {
@@ -343,20 +408,7 @@ export function PayrollView({
     }
   };
 
-  const handleStampPayroll = async () => {
-    if (employees.length === 0) {
-      toast.error("No hay empleados en este periodo para timbrar.");
-      return;
-    }
-
-    if (!periodId || periodId.startsWith("payroll-")) {
-      toast.error("Dispersión requerida", {
-        description:
-          "Primero debes procesar y dispersar la nómina antes de emitir los CFDI fiscales ante el SAT.",
-      });
-      return;
-    }
-
+  const executeStampPayroll = async () => {
     setIsStamping(true);
     try {
       const res = await stampPayrollPeriodAction({ payrollId: periodId });
@@ -365,17 +417,9 @@ export function PayrollView({
         return;
       }
 
-      setCurrentStatus("timbrada");
-      setEmployees((prev) =>
-        prev.map((emp) => ({
-          ...emp,
-          cfdi: emp.cfdi
-            ? { ...emp.cfdi, status: "timbrado" }
-            : { uuid: `CFDI-${emp.employeeId.slice(0, 8).toUpperCase()}`, status: "timbrado" },
-        }))
-      );
-      toast.success("Nómina timbrada exitosamente ante el SAT (CFDI 4.0)", {
-        description: `Se certificaron ${res.data.stampedCount} recibos de nómina con Timbre Fiscal Digital oficial.`,
+      setConfirmAction(null);
+      toast.success("Proceso de timbrado SAT 4.0 completado", {
+        description: `Se certificaron ${res.data.stampedCount} de ${employees.length} recibos de nómina.`,
       });
       router.refresh();
     } catch (err: unknown) {
@@ -388,141 +432,220 @@ export function PayrollView({
   };
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300 font-sans">
-      {/* Header Unificado */}
-      <CompanyPageHeader
-        title="Nómina & Dispersión"
-        description={`Pre-nómina para ${periodName} (${startDate} al ${endDate}). Cálculo conforme a LFT, ISR Art. 96 e IMSS 2.375%.`}
-        badge={
-          <div className="flex items-center gap-2 flex-wrap">
-            <CompanyStatusBadge
-              status={fiscalBlockError ? "destructive" : statusBadgeProps.status}
-              label={fiscalBlockError ? "Cálculo Bloqueado" : statusBadgeProps.label}
-            />
-            {fiscalVersion && (
-              <Badge
-                variant="outline"
-                className="text-xs font-medium text-muted-foreground font-mono"
+    <div className="space-y-6 animate-in fade-in duration-300 font-sans">
+      {/* Header translúcido estilo Apple HIG: Clarity, Deference & Depth */}
+      <header className="md:sticky md:top-0 z-30 -mx-1 px-1 py-3 backdrop-blur-md bg-background/80 border-b border-border/60">
+        <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="font-heading text-2xl sm:text-[28px] font-semibold tracking-tight text-foreground">
+                  Nómina & Dispersión
+                </h1>
+                <CompanyStatusBadge
+                  status={fiscalBlockError ? "destructive" : statusBadgeProps.status}
+                  label={fiscalBlockError ? "Cálculo Bloqueado" : statusBadgeProps.label}
+                  icon={fiscalBlockError ? AlertTriangle : statusBadgeProps.icon}
+                />
+                {fiscalVersion && (
+                  <Badge
+                    variant="outline"
+                    className="text-[11px] font-medium text-muted-foreground font-mono border-border/60"
+                  >
+                    {`UMA ${fiscalVersion.uma_diaria} · Sub ${fiscalVersion.subsidio_empleo_mensual}`}
+                  </Badge>
+                )}
+                <Badge variant="secondary" className="text-[11px] font-medium">
+                  PAC Sandbox
+                </Badge>
+              </div>
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                {`${periodName} (${startDate} al ${endDate}) · LFT, ISR Art. 96 e IMSS 2.375%.`}
+              </p>
+            </div>
+
+            {/* Selector de Periodo sincronizado con ?periodId= */}
+            <div className="flex items-center gap-2 shrink-0">
+              <Select
+                value={activePeriodOptionId}
+                onValueChange={handleSelectPeriod}
               >
-                {`UMA ${fiscalVersion.uma_diaria} · Sub ${fiscalVersion.subsidio_empleo_mensual}`}
-              </Badge>
-            )}
-            <Badge variant="secondary" className="text-[11px] font-medium">
-              PAC Sandbox
-            </Badge>
+                <SelectTrigger
+                  aria-label="Seleccionar periodo de nómina"
+                  className="w-full sm:w-[310px] min-h-11 sm:min-h-9 rounded-lg border-border/60 bg-background/90 text-xs sm:text-sm shadow-none"
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+                    <Calendar className="size-3.5 text-muted-foreground shrink-0" />
+                    <span className="truncate">
+                      <SelectValue>
+                        {activePeriodOption
+                          ? `${activePeriodOption.periodName} · ${getPeriodStatusLabel(activePeriodOption.status)}`
+                          : periodName}
+                      </SelectValue>
+                    </span>
+                  </div>
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {periodOptions.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      <div className="flex items-center justify-between gap-3 w-full">
+                        <span className="truncate">{opt.periodName}</span>
+                        <span className="text-[11px] text-muted-foreground shrink-0">
+                          {getPeriodStatusLabel(opt.status)}
+                        </span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-        }
-      >
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={handlePrintBatchReceipts}
-          disabled={employees.length === 0}
-          className="gap-1.5"
-        >
-          <Printer className="size-4" />
-          <span>Recibos PDF</span>
-        </Button>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <FileSpreadsheet className="size-4" />
-                <span>Layout Bancario</span>
+          {/* Barra de acciones con jerarquía estricta: 1 CTA primario sólido + secundarios sutiles */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handlePrintBatchReceipts}
+                disabled={employees.length === 0}
+                className="min-h-11 sm:min-h-9 gap-1.5 border-border/60 shadow-none"
+              >
+                <Printer className="size-4" />
+                <span>Recibos PDF</span>
               </Button>
-            }
-          />
-          <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel className="text-xs font-semibold">
-              Formatos de Banca Empresarial
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => handleDownloadLayout("csv_universal")}
-              className="text-xs cursor-pointer"
-            >
-              <FileSpreadsheet className="size-3.5 mr-2 text-primary" />
-              <span>CSV Universal (Banca / Excel)</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => handleDownloadLayout("bbva")}
-              className="text-xs cursor-pointer"
-            >
-              <Building2 className="size-3.5 mr-2 text-muted-foreground" />
-              <span>Layout BBVA (.TXT)</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => handleDownloadLayout("banorte")}
-              className="text-xs cursor-pointer"
-            >
-              <Building2 className="size-3.5 mr-2 text-muted-foreground" />
-              <span>Layout Banorte B-Net (.TXT)</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => handleDownloadLayout("stp")}
-              className="text-xs cursor-pointer"
-            >
-              <Layers className="size-3.5 mr-2 text-muted-foreground" />
-              <span>Layout STP SPEI Masivo (.CSV)</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
 
-        <Button
-          size="sm"
-          variant={currentStatus === "pagada" || currentStatus === "timbrada" ? "secondary" : "default"}
-          onClick={handleDispersePayout}
-          disabled={
-            isDispersing ||
-            currentStatus === "pagada" ||
-            currentStatus === "timbrada" ||
-            employees.length === 0
-          }
-          className="gap-1.5"
-        >
-          {isDispersing ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              <span>Dispersando...</span>
-            </>
-          ) : (
-            <>
-              <Receipt className="size-4" />
-              <span>
-                {currentStatus === "pagada" || currentStatus === "timbrada"
-                  ? "Nómina Dispersada"
-                  : "Aprobar & Dispersar"}
-              </span>
-            </>
-          )}
-        </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="min-h-11 sm:min-h-9 gap-1.5 border-border/60 shadow-none"
+                    >
+                      <FileSpreadsheet className="size-4" />
+                      <span>Layout Bancario</span>
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="start" className="w-64">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-xs font-semibold">
+                      Formatos de Banca Empresarial
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => handleDownloadLayout("csv_universal")}
+                      className="text-xs cursor-pointer"
+                    >
+                      <FileSpreadsheet className="size-3.5 mr-2 text-primary" />
+                      <span>CSV Universal (Banca / Excel)</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => handleDownloadLayout("bbva")}
+                      className="text-xs cursor-pointer"
+                    >
+                      <Building2 className="size-3.5 mr-2 text-muted-foreground" />
+                      <span>Layout BBVA (.TXT)</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => handleDownloadLayout("banorte")}
+                      className="text-xs cursor-pointer"
+                    >
+                      <Building2 className="size-3.5 mr-2 text-muted-foreground" />
+                      <span>Layout Banorte B-Net (.TXT)</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => handleDownloadLayout("stp")}
+                      className="text-xs cursor-pointer"
+                    >
+                      <Layers className="size-3.5 mr-2 text-muted-foreground" />
+                      <span>Layout STP SPEI Masivo (.CSV)</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
 
-        <Button
-          size="sm"
-          variant={currentStatus === "pagada" ? "default" : "outline"}
-          onClick={handleStampPayroll}
-          disabled={isStamping || currentStatus === "timbrada" || employees.length === 0}
-          className="gap-1.5"
-        >
-          {isStamping ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              <span>Timbrando...</span>
-            </>
-          ) : currentStatus === "timbrada" ? (
-            <>
-              <ShieldCheck className="size-4" />
-              <span>Timbrada SAT 4.0</span>
-            </>
-          ) : (
-            <>
-              <ShieldCheck className="size-4" />
-              <span>Timbrar SAT 4.0</span>
-            </>
-          )}
-        </Button>
-      </CompanyPageHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              {currentStatus === "timbrada" ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled
+                  className="min-h-11 sm:min-h-9 gap-1.5"
+                >
+                  <ShieldCheck className="size-4 text-primary" />
+                  <span>Nómina Timbrada SAT 4.0</span>
+                </Button>
+              ) : currentStatus === "pagada" ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled
+                    className="min-h-11 sm:min-h-9 gap-1.5 text-muted-foreground"
+                  >
+                    <Lock className="size-3.5" />
+                    <span>Dispersada</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={requestStampPayroll}
+                    disabled={isStamping || !canStamp}
+                    className="min-h-11 sm:min-h-9 gap-1.5"
+                  >
+                    {isStamping ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Timbrando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="size-4" />
+                        <span>Timbrar SAT 4.0</span>
+                      </>
+                    )}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={requestStampPayroll}
+                    disabled={isStamping || employees.length === 0}
+                    className="min-h-11 sm:min-h-9 gap-1.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <ShieldCheck className="size-4" />
+                    <span>Timbrar SAT 4.0</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={requestDispersePayout}
+                    disabled={isDispersing || !canDisperse}
+                    className="min-h-11 sm:min-h-9 gap-1.5"
+                  >
+                    {isDispersing ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Dispersando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Receipt className="size-4" />
+                        <span>Aprobar & Dispersar</span>
+                      </>
+                    )}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
 
       {/* Bloqueo estricto cuando faltan parámetros fiscales vigentes */}
       {fiscalBlockError && (
@@ -532,44 +655,44 @@ export function PayrollView({
         />
       )}
 
-      {/* Navegación interna de 5 pestañas estilo línea inferior con Hugeicons */}
+      {/* Navegación interna de 5 pestañas */}
       <Tabs defaultValue="prenomina" className="space-y-4">
-        <div className="border-b border-border overflow-x-auto overflow-y-hidden">
+        <div className="border-b border-border/60 overflow-x-auto overflow-y-hidden">
           <TabsList
             variant="line"
             className="group-data-horizontal/tabs:h-auto w-max min-w-full justify-start gap-2 sm:gap-6 rounded-none p-0 bg-transparent"
           >
             <TabsTrigger
               value="prenomina"
-              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+              className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
             >
               <HugeiconsIcon icon={Invoice01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
               <span>Pre-nómina</span>
             </TabsTrigger>
             <TabsTrigger
               value="especiales"
-              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+              className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
             >
               <HugeiconsIcon icon={GiftIcon} size={18} strokeWidth={1.8} className="shrink-0" />
               <span>Especiales</span>
             </TabsTrigger>
             <TabsTrigger
               value="finiquitos"
-              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+              className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
             >
               <HugeiconsIcon icon={Calculator01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
               <span>Finiquitos</span>
             </TabsTrigger>
             <TabsTrigger
               value="exportaciones"
-              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+              className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
             >
               <HugeiconsIcon icon={BankIcon} size={18} strokeWidth={1.8} className="shrink-0" />
               <span>Bancos, IDSE y SUA</span>
             </TabsTrigger>
             <TabsTrigger
               value="reportes"
-              className="flex-none h-auto rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+              className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
             >
               <HugeiconsIcon icon={Analytics01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
               <span>Reportes y Cumplimiento</span>
@@ -580,8 +703,10 @@ export function PayrollView({
         <TabsContent value="prenomina" className="mt-0">
           <PayrollPrenominaTab
             employees={employees}
+            payrollStatus={currentStatus}
             onSelectAdjust={setSelectedAdjustEmployee}
             onSelectSlip={setSelectedSlipEmployee}
+            onRetryStamp={requestStampPayroll}
           />
         </TabsContent>
 
@@ -618,6 +743,120 @@ export function PayrollView({
         </TabsContent>
       </Tabs>
 
+      {/* AlertDialog nativo de confirmación para Dispersión y Timbrado SAT 4.0 */}
+      <AlertDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDispersing && !isStamping) {
+            setConfirmAction(null);
+          }
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-md rounded-2xl p-6 border border-border/60">
+          <AlertDialogHeader className="text-left space-y-1.5">
+            <AlertDialogTitle className="text-lg font-semibold tracking-tight">
+              {confirmAction === "disperse"
+                ? "Confirmar aprobación y dispersión"
+                : "Emitir timbrado fiscal SAT (CFDI 4.0)"}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs sm:text-sm text-muted-foreground">
+              {confirmAction === "disperse"
+                ? `Al confirmar, el periodo ${periodName} pasará a modo solo lectura y se registrará la orden de dispersión.`
+                : `Esta acción certificará ante el PAC los recibos de ${periodName}. Los timbres emitidos ante el SAT son irreversibles (requieren cancelación fiscal).`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {/* Resumen financiero de verificación */}
+          <div className="rounded-xl border border-border/60 bg-muted/30 p-3.5 space-y-2 text-xs tabular-nums">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Periodo</span>
+              <span className="font-medium text-foreground">{periodName}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Colaboradores</span>
+              <span className="font-medium text-foreground text-right">{employees.length}</span>
+            </div>
+            <Separator className="bg-border/60" />
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Percepciones Brutas</span>
+              <span className="font-medium text-foreground text-right">
+                {formatMXN(totals.gross)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Deducciones Totales</span>
+              <span className="font-medium text-destructive text-right">
+                -{formatMXN(totals.deductions)}
+              </span>
+            </div>
+            <Separator className="bg-border/60" />
+            <div className="flex items-center justify-between text-sm pt-0.5">
+              <span className="font-semibold text-foreground">Neto a Dispersar</span>
+              <span className="font-bold text-primary text-right">
+                {formatMXN(totals.net)} MXN
+              </span>
+            </div>
+          </div>
+
+          {(totals.withoutBank > 0 || totals.zeroSalary > 0) && (
+            <div className="rounded-xl bg-warning/80 border border-warning-foreground/15 p-3 text-xs text-warning-foreground flex items-start gap-2.5">
+              <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                {totals.withoutBank > 0 && (
+                  <p>
+                    <strong>{totals.withoutBank} colaborador(es)</strong> no tienen CLABE válida y
+                    quedarán excluidos del layout bancario.
+                  </p>
+                )}
+                {totals.zeroSalary > 0 && (
+                  <p>
+                    <strong>{totals.zeroSalary} colaborador(es)</strong> registran sueldo base $0.00.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          <AlertDialogFooter className="gap-2 pt-1">
+            <AlertDialogCancel
+              disabled={isDispersing || isStamping}
+              className="min-h-11 sm:min-h-9"
+            >
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDispersing || isStamping}
+              onClick={(e) => {
+                e.preventDefault();
+                if (confirmAction === "disperse") {
+                  void executeDispersePayout();
+                } else if (confirmAction === "stamp") {
+                  void executeStampPayroll();
+                }
+              }}
+              className="min-h-11 sm:min-h-9 gap-1.5"
+            >
+              {isDispersing || isStamping ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>{confirmAction === "disperse" ? "Dispersando..." : "Timbrando..."}</span>
+                </>
+              ) : confirmAction === "disperse" ? (
+                <>
+                  <Receipt className="size-4" />
+                  <span>Confirmar Dispersión</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="size-4" />
+                  <span>Emitir CFDI 4.0</span>
+                </>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Modal 1: Recibo Individual */}
       <PayrollSlipModal
         isOpen={!!selectedSlipEmployee}
@@ -632,7 +871,7 @@ export function PayrollView({
         periodType={payrollSummary?.periodType}
       />
 
-      {/* Modal 2: Ajustar Bonos */}
+      {/* Modal 2: Ajustar Bonos e INFONAVIT */}
       <AdjustPayrollItemModal
         isOpen={!!selectedAdjustEmployee}
         onOpenChange={(open) => !open && setSelectedAdjustEmployee(null)}

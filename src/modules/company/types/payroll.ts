@@ -96,7 +96,17 @@ export interface PayrollEmployeeItem {
     satSeal?: string;
     pacRfc?: string;
     qrCode?: string;
+    errorMessage?: string;
   };
+}
+
+export interface PayrollPeriodOption {
+  id: string;
+  periodName: string;
+  startDate: string;
+  endDate: string;
+  status: PayrollPeriodSummary["status"];
+  isCurrent?: boolean;
 }
 
 export interface PayrollPeriodSummary {

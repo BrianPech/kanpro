@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { DollarSign } from "@/components/ui/icons";
+import { DollarSign, Info, Loader2 } from "@/components/ui/icons";
 import {
   Dialog,
   DialogContent,
@@ -44,7 +44,7 @@ const INFONAVIT_UNIT: Record<InfonavitDiscountType, string> = {
 };
 
 const CONTROL_CLASS =
-  "h-10 rounded-lg border-border bg-background text-sm font-normal shadow-none";
+  "min-h-11 sm:min-h-10 rounded-lg border-border/60 bg-background text-sm font-normal shadow-none";
 
 export interface InfonavitAdjustmentPayload {
   enabled: boolean;
@@ -63,7 +63,26 @@ interface AdjustPayrollItemModalProps {
     bonusAttendance: number,
     bonusPerformance: number,
     infonavit?: InfonavitAdjustmentPayload
-  ) => void;
+  ) => Promise<boolean> | void;
+}
+
+function toInputString(val: number | undefined): string {
+  if (val === undefined || !Number.isFinite(val) || val <= 0) return "";
+  return String(val);
+}
+
+function sanitizeDecimalInput(raw: string): string {
+  const cleaned = raw.replace(/[^0-9.]/g, "");
+  const parts = cleaned.split(".");
+  if (parts.length <= 2) return cleaned;
+  return `${parts[0]}.${parts.slice(1).join("")}`;
+}
+
+function parseNonNegative(raw: string): number {
+  if (!raw.trim()) return 0;
+  const parsed = Number.parseFloat(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return parsed;
 }
 
 export function AdjustPayrollItemModal({
@@ -72,52 +91,86 @@ export function AdjustPayrollItemModal({
   employee,
   onAdjust,
 }: AdjustPayrollItemModalProps) {
-  const [punctuality, setPunctuality] = useState(employee?.punctualityBonus || 0);
-  const [attendance, setAttendance] = useState(employee?.attendanceBonus || 0);
-  const [performance, setPerformance] = useState(employee?.performanceBonus || 0);
+  const [punctuality, setPunctuality] = useState(toInputString(employee?.punctualityBonus));
+  const [attendance, setAttendance] = useState(toInputString(employee?.attendanceBonus));
+  const [performance, setPerformance] = useState(toInputString(employee?.performanceBonus));
 
   const [infonavitEnabled, setInfonavitEnabled] = useState(Boolean(employee?.infonavitCredit));
   const [creditNumber, setCreditNumber] = useState(employee?.infonavitCredit?.creditNumber || "");
   const [discountType, setDiscountType] = useState<InfonavitDiscountType>(
     employee?.infonavitCredit?.discountType || "cuota_fija"
   );
-  const [discountValue, setDiscountValue] = useState<number>(
-    employee?.infonavitCredit?.discountValue || 0
+  const [discountValue, setDiscountValue] = useState(
+    toInputString(employee?.infonavitCredit?.discountValue)
   );
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    setPunctuality(employee?.punctualityBonus || 0);
-    setAttendance(employee?.attendanceBonus || 0);
-    setPerformance(employee?.performanceBonus || 0);
+    setPunctuality(toInputString(employee?.punctualityBonus));
+    setAttendance(toInputString(employee?.attendanceBonus));
+    setPerformance(toInputString(employee?.performanceBonus));
     setInfonavitEnabled(Boolean(employee?.infonavitCredit));
     setCreditNumber(employee?.infonavitCredit?.creditNumber || "");
     setDiscountType(employee?.infonavitCredit?.discountType || "cuota_fija");
-    setDiscountValue(employee?.infonavitCredit?.discountValue || 0);
-  }, [employee]);
+    setDiscountValue(toInputString(employee?.infonavitCredit?.discountValue));
+    setValidationError(null);
+    setIsSaving(false);
+  }, [employee, isOpen]);
 
   if (!employee) return null;
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    onAdjust(employee.employeeId, punctuality, attendance, performance, {
-      enabled: infonavitEnabled,
-      creditNumber: creditNumber.trim(),
-      discountType,
-      discountValue,
-    });
-    onOpenChange(false);
+    setValidationError(null);
+
+    const parsedPunctuality = parseNonNegative(punctuality);
+    const parsedAttendance = parseNonNegative(attendance);
+    const parsedPerformance = parseNonNegative(performance);
+    const parsedDiscountValue = parseNonNegative(discountValue);
+
+    if (infonavitEnabled && parsedDiscountValue <= 0) {
+      setValidationError("Ingresa un valor de descuento INFONAVIT mayor a 0.");
+      return;
+    }
+
+    if (infonavitEnabled && discountType === "porcentaje" && parsedDiscountValue > 100) {
+      setValidationError("El porcentaje de retención INFONAVIT no puede superar 100%.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const result = await onAdjust(
+        employee.employeeId,
+        parsedPunctuality,
+        parsedAttendance,
+        parsedPerformance,
+        {
+          enabled: infonavitEnabled,
+          creditNumber: creditNumber.trim(),
+          discountType,
+          discountValue: parsedDiscountValue,
+        }
+      );
+      if (result !== false) {
+        onOpenChange(false);
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px] rounded-2xl p-6 bg-card border-border max-h-[90vh] overflow-y-auto">
+    <Dialog open={isOpen} onOpenChange={(open) => !isSaving && onOpenChange(open)}>
+      <DialogContent className="sm:max-w-[480px] rounded-2xl p-6 bg-card border-border/60 max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSave} className="space-y-4">
           <DialogHeader className="space-y-1.5 text-left">
             <div className="flex items-center gap-1.5 text-primary font-semibold text-xs uppercase tracking-wider">
               <DollarSign className="size-3.5" />
               <span>Ajuste de Pre-Nómina</span>
             </div>
-            <DialogTitle className="text-lg font-bold text-foreground">
+            <DialogTitle className="text-lg font-semibold tracking-tight text-foreground">
               Bonos & INFONAVIT · {employee.employeeName}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -127,15 +180,18 @@ export function AdjustPayrollItemModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field className="gap-1.5">
-              <FieldLabel className="text-xs font-medium">Puntualidad</FieldLabel>
+              <FieldLabel htmlFor="bonus-punctuality" className="text-xs font-medium">
+                Puntualidad
+              </FieldLabel>
               <InputGroup className={CONTROL_CLASS}>
                 <InputGroupInput
-                  type="number"
-                  min="0"
-                  step="50"
+                  id="bonus-punctuality"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
                   value={punctuality}
-                  onChange={(e) => setPunctuality(parseFloat(e.target.value) || 0)}
-                  className="tabular-nums"
+                  onChange={(e) => setPunctuality(sanitizeDecimalInput(e.target.value))}
+                  className="tabular-nums text-right"
                 />
                 <InputGroupAddon align="inline-end">
                   <InputGroupText className="text-[11px]">MXN</InputGroupText>
@@ -144,15 +200,18 @@ export function AdjustPayrollItemModal({
             </Field>
 
             <Field className="gap-1.5">
-              <FieldLabel className="text-xs font-medium">Asistencia</FieldLabel>
+              <FieldLabel htmlFor="bonus-attendance" className="text-xs font-medium">
+                Asistencia
+              </FieldLabel>
               <InputGroup className={CONTROL_CLASS}>
                 <InputGroupInput
-                  type="number"
-                  min="0"
-                  step="50"
+                  id="bonus-attendance"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
                   value={attendance}
-                  onChange={(e) => setAttendance(parseFloat(e.target.value) || 0)}
-                  className="tabular-nums"
+                  onChange={(e) => setAttendance(sanitizeDecimalInput(e.target.value))}
+                  className="tabular-nums text-right"
                 />
                 <InputGroupAddon align="inline-end">
                   <InputGroupText className="text-[11px]">MXN</InputGroupText>
@@ -161,15 +220,18 @@ export function AdjustPayrollItemModal({
             </Field>
 
             <Field className="gap-1.5">
-              <FieldLabel className="text-xs font-medium">Desempeño</FieldLabel>
+              <FieldLabel htmlFor="bonus-performance" className="text-xs font-medium">
+                Desempeño
+              </FieldLabel>
               <InputGroup className={CONTROL_CLASS}>
                 <InputGroupInput
-                  type="number"
-                  min="0"
-                  step="100"
+                  id="bonus-performance"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
                   value={performance}
-                  onChange={(e) => setPerformance(parseFloat(e.target.value) || 0)}
-                  className="tabular-nums"
+                  onChange={(e) => setPerformance(sanitizeDecimalInput(e.target.value))}
+                  className="tabular-nums text-right"
                 />
                 <InputGroupAddon align="inline-end">
                   <InputGroupText className="text-[11px]">MXN</InputGroupText>
@@ -178,32 +240,49 @@ export function AdjustPayrollItemModal({
             </Field>
           </div>
 
-          <Separator />
+          <Separator className="bg-border/60" />
 
           {/* Sección Crédito INFONAVIT */}
           <div className="space-y-3">
             <Field
               orientation="horizontal"
-              className="justify-between rounded-xl border border-border bg-muted/20 p-3"
+              className="justify-between rounded-xl border border-border/60 bg-muted/20 p-3"
             >
               <FieldContent>
-                <FieldLabel className="text-xs font-semibold">Crédito INFONAVIT activo</FieldLabel>
+                <FieldLabel htmlFor="infonavit-enabled" className="text-xs font-semibold">
+                  Crédito INFONAVIT activo
+                </FieldLabel>
                 <FieldDescription className="text-[11px]">
                   Retención según Aviso de Retención de Descuentos (Art. 110 LFT).
                 </FieldDescription>
               </FieldContent>
-              <Switch checked={infonavitEnabled} onCheckedChange={setInfonavitEnabled} />
+              <Switch
+                id="infonavit-enabled"
+                aria-label="Crédito INFONAVIT activo"
+                checked={infonavitEnabled}
+                onCheckedChange={(checked) => {
+                  setInfonavitEnabled(checked);
+                  setValidationError(null);
+                }}
+              />
             </Field>
 
             {infonavitEnabled && (
               <div className="space-y-3 pt-1">
                 <Field className="gap-1.5">
-                  <FieldLabel className="text-xs font-medium">Modalidad de descuento</FieldLabel>
+                  <FieldLabel htmlFor="infonavit-type" className="text-xs font-medium">
+                    Modalidad de descuento
+                  </FieldLabel>
                   <Select
                     value={discountType}
-                    onValueChange={(val) => val && setDiscountType(val as InfonavitDiscountType)}
+                    onValueChange={(val) => {
+                      if (val) {
+                        setDiscountType(val as InfonavitDiscountType);
+                        setValidationError(null);
+                      }
+                    }}
                   >
-                    <SelectTrigger className={`w-full ${CONTROL_CLASS}`}>
+                    <SelectTrigger id="infonavit-type" className={`w-full ${CONTROL_CLASS}`}>
                       <SelectValue>{INFONAVIT_TYPE_LABELS[discountType]}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -216,15 +295,21 @@ export function AdjustPayrollItemModal({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Field className="gap-1.5">
-                    <FieldLabel className="text-xs font-medium">Valor / Factor</FieldLabel>
+                    <FieldLabel htmlFor="infonavit-value" className="text-xs font-medium">
+                      Valor / Factor
+                    </FieldLabel>
                     <InputGroup className={CONTROL_CLASS}>
                       <InputGroupInput
-                        type="number"
-                        min="0"
-                        step={discountType === "cuota_fija" ? "50" : "0.01"}
+                        id="infonavit-value"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder={discountType === "porcentaje" ? "0 – 100" : "0.00"}
                         value={discountValue}
-                        onChange={(e) => setDiscountValue(parseFloat(e.target.value) || 0)}
-                        className="tabular-nums"
+                        onChange={(e) => {
+                          setDiscountValue(sanitizeDecimalInput(e.target.value));
+                          setValidationError(null);
+                        }}
+                        className="tabular-nums text-right"
                       />
                       <InputGroupAddon align="inline-end">
                         <InputGroupText className="text-[11px]">
@@ -235,11 +320,13 @@ export function AdjustPayrollItemModal({
                   </Field>
 
                   <Field className="gap-1.5">
-                    <FieldLabel className="text-xs font-medium">
+                    <FieldLabel htmlFor="infonavit-credit-number" className="text-xs font-medium">
                       No. de crédito (opcional, 10 dígitos)
                     </FieldLabel>
                     <Input
+                      id="infonavit-credit-number"
                       type="text"
+                      inputMode="numeric"
                       maxLength={10}
                       placeholder="1234567890"
                       value={creditNumber}
@@ -252,11 +339,41 @@ export function AdjustPayrollItemModal({
             )}
           </div>
 
-          <DialogFooter className="flex flex-col-reverse sm:flex-row gap-2 pt-3 border-t border-border">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          {validationError && (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {validationError}
+            </p>
+          )}
+
+          {/* Nota explícita de recálculo fiscal en servidor */}
+          <div className="flex items-start gap-2 rounded-xl bg-muted/30 border border-border/60 p-3 text-[11px] text-muted-foreground leading-relaxed">
+            <Info className="size-3.5 shrink-0 mt-0.5 text-primary" />
+            <span>
+              ISR, subsidio al empleo, IMSS e INFONAVIT se recalcularán automáticamente en el
+              servidor al guardar estos ajustes.
+            </span>
+          </div>
+
+          <DialogFooter className="flex flex-col-reverse sm:flex-row gap-2 pt-3 border-t border-border/60">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSaving}
+              onClick={() => onOpenChange(false)}
+              className="min-h-11 sm:min-h-9"
+            >
               Cancelar
             </Button>
-            <Button type="submit">Aplicar a Pre-Nómina</Button>
+            <Button type="submit" disabled={isSaving} className="min-h-11 sm:min-h-9 gap-1.5">
+              {isSaving ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Recalculando...</span>
+                </>
+              ) : (
+                <span>Aplicar a Pre-Nómina</span>
+              )}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
