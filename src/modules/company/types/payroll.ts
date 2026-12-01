@@ -1,10 +1,22 @@
 import type { FiscalParametersVersionSnapshot } from "../repositories/fiscal-parameters.repository";
 import type { InfonavitDiscountType } from "../utils/payroll-calculator";
 
+export interface CompanyPayrollFiscalInfo {
+  legalName: string;
+  rfc?: string | null;
+  imssPatronalRegistry?: string | null;
+  fiscalAddress?: string | null;
+  contactPhone?: string | null;
+  logoUrl?: string | null;
+}
+
 export interface PayrollEmployeeItem {
   id: string;
   employeeId: string;
+  employeeCode?: string | null;
   employeeName: string;
+  curp?: string | null;
+  nss?: string | null;
   jobTitle: string;
   department: string;
   avatarUrl?: string | null;
@@ -64,6 +76,7 @@ export interface PayrollEmployeeItem {
   deferredIncidentsCount?: number;
 
   // Net
+  roundingAdjustment?: number; // Concepto 199: Ajuste por redondeo (- favorece al colaborador)
   totalPerceptions: number;
   totalDeductions: number;
   netPayEstimated: number;
@@ -89,6 +102,7 @@ export interface PayrollEmployeeItem {
 export interface PayrollPeriodSummary {
   periodId: string;
   periodName: string;
+  periodNumber?: number;
   periodType: "quincenal" | "semanal" | "catorcenal" | "mensual";
   startDate: string;
   endDate: string;

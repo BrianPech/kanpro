@@ -13,6 +13,7 @@ import {
   getVacationDaysForYear,
   LFT_VACATION_PREMIUM_RATE,
 } from "./vacation-calculator";
+import type { NetPayRoundingStep } from "../types/company-policies";
 
 export interface FortnightPeriodInfo {
   periodName: string;
@@ -42,6 +43,53 @@ export const SAT_MONTH_DAYS_FACTOR = 30.4;
 
 export function roundCurrency(amount: number): number {
   return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Calcula el número consecutivo anual del periodo según su fecha de cierre y periodicidad:
+ * mensual (1–12), quincenal (1–24), catorcenal (1–26), semanal (1–52).
+ */
+export function calculateAnnualPeriodNumber(endDate: string, periodicity: string): number {
+  const match = endDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return 1;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const freq = periodicity.toLowerCase().trim();
+
+  if (freq === "mensual") return month;
+  if (freq === "quincenal") return (month - 1) * 2 + (day <= 15 ? 1 : 2);
+
+  const startOfYear = Date.UTC(year, 0, 1, 12, 0, 0);
+  const current = Date.UTC(year, month - 1, day, 12, 0, 0);
+  const dayOfYear = Math.max(1, Math.floor((current - startOfYear) / 86_400_000) + 1);
+
+  if (freq === "catorcenal") return Math.min(26, Math.ceil(dayOfYear / 14));
+  return Math.min(53, Math.ceil(dayOfYear / 7));
+}
+
+/**
+ * Concepto 199 (Ajuste por Redondeo, estilo Nominax):
+ * Redondea el neto hacia arriba al múltiplo configurado (0.10, 0.50 o 1.00)
+ * para favorecer al trabajador. El ajuste resultante es <= 0 en deducciones.
+ */
+export function calculateNetPayRounding(
+  rawNet: number,
+  step: NetPayRoundingStep = "none"
+): { adjustment: number; roundedNet: number } {
+  const cleanNet = Math.max(0, roundCurrency(rawNet));
+  if (step === "none" || cleanNet <= 0) {
+    return { adjustment: 0, roundedNet: cleanNet };
+  }
+
+  const stepValue = Number(step);
+  if (!Number.isFinite(stepValue) || stepValue <= 0) {
+    return { adjustment: 0, roundedNet: cleanNet };
+  }
+
+  const roundedNet = roundCurrency(Math.ceil((cleanNet - 1e-9) / stepValue) * stepValue);
+  const adjustment = roundCurrency(cleanNet - roundedNet);
+  return { adjustment: adjustment === 0 ? 0 : adjustment, roundedNet };
 }
 
 /**
@@ -398,6 +446,8 @@ export interface EmployeePayrollCalculationInput {
   // Otras deducciones legales (sin multas - Art. 107 LFT)
   infonavitDeduction?: number;
   infonavitCredit?: InfonavitCreditConfig | null;
+  /** Regla opcional de redondeo del neto (concepto 199, default "none"). */
+  netPayRoundingStep?: NetPayRoundingStep;
   // Parámetros fiscales vigentes del periodo (obligatorios, leídos de BD)
   umaDiaria: number;
   salarioMinimoGeneral: number;
@@ -420,6 +470,7 @@ export interface EmployeePayrollCalculationResult {
   sbcDaily: number;
   imssDeduction: number;
   infonavitDeduction: number;
+  roundingAdjustment: number;
   totalDeductions: number;
   netPayEstimated: number;
 }
@@ -524,10 +575,13 @@ export function calculateEmployeePayroll(
   );
   const infonavitDeduction = Math.min(rawInfonavit, availableBeforeInfonavit);
 
-  const totalDeductions = roundCurrency(
+  const baseDeductions = roundCurrency(
     absenceDeductions + imss.totalWorkerShare + isrEstimated + infonavitDeduction
   );
-  const netPayEstimated = Math.max(0, roundCurrency(totalPerceptions - totalDeductions));
+  const rawNet = Math.max(0, roundCurrency(totalPerceptions - baseDeductions));
+  const { adjustment: roundingAdjustment, roundedNet: netPayEstimated } =
+    calculateNetPayRounding(rawNet, input.netPayRoundingStep ?? "none");
+  const totalDeductions = roundCurrency(baseDeductions + roundingAdjustment);
 
   return {
     dailySalary: roundCurrency(dailySalary),
@@ -544,6 +598,7 @@ export function calculateEmployeePayroll(
     sbcDaily: imss.sbcCappedDaily,
     imssDeduction: imss.totalWorkerShare,
     infonavitDeduction,
+    roundingAdjustment,
     totalDeductions,
     netPayEstimated,
   };

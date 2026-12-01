@@ -17,6 +17,7 @@ import {
   Loader2,
   Layers,
   ShieldCheck,
+  Printer,
 } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { PayrollSummaryData, WorkforceKPIs } from "../types/dashboard";
-import { PayrollEmployeeItem, PayrollPeriodSummary } from "../types/payroll";
+import {
+  type CompanyPayrollFiscalInfo,
+  PayrollEmployeeItem,
+  PayrollPeriodSummary,
+} from "../types/payroll";
+import { openPrintablePayrollReceipts } from "../utils/payroll-receipt-exporter";
 import type { FiscalParameterBundle } from "../repositories/fiscal-parameters.repository";
 import { PayrollSlipModal } from "./payroll/payroll-slip-modal";
 import {
@@ -65,6 +71,7 @@ import { AttentionBanner } from "./shared/attention-banner";
 interface PayrollViewProps {
   payrollSummary?: PayrollPeriodSummary;
   companyName?: string;
+  companyFiscal?: CompanyPayrollFiscalInfo;
   kpis?: WorkforceKPIs;
   payroll?: PayrollSummaryData;
   fiscalBundle?: FiscalParameterBundle | null;
@@ -84,6 +91,7 @@ function formatMXN(amount: number): string {
 export function PayrollView({
   payrollSummary,
   companyName = "Mi Empresa",
+  companyFiscal,
   payroll: fallbackPayroll,
   fiscalBundle = null,
   fiscalBlockError = null,
@@ -229,6 +237,29 @@ export function PayrollView({
       setEmployees(prevEmployees);
       const message = err instanceof Error ? err.message : "Error al actualizar ajustes.";
       toast.error("Error al guardar ajustes", { description: message });
+    }
+  };
+
+  const handlePrintBatchReceipts = () => {
+    if (employees.length === 0) {
+      toast.error("No hay recibos de colaboradores para imprimir.");
+      return;
+    }
+
+    try {
+      openPrintablePayrollReceipts({
+        employees,
+        companyFiscal: companyFiscal ?? { legalName: companyName },
+        periodName,
+        startDate,
+        endDate,
+        periodType: payrollSummary?.periodType,
+        periodNumber: payrollSummary?.periodNumber,
+        receiptsPerPage: 2,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "No se pudo abrir la impresión masiva.";
+      toast.error("Error al generar recibos PDF", { description: message });
     }
   };
 
@@ -382,6 +413,17 @@ export function PayrollView({
           </div>
         }
       >
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handlePrintBatchReceipts}
+          disabled={employees.length === 0}
+          className="gap-1.5"
+        >
+          <Printer className="size-4" />
+          <span>Recibos PDF</span>
+        </Button>
+
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -583,6 +625,11 @@ export function PayrollView({
         employee={selectedSlipEmployee}
         periodName={periodName}
         companyName={companyName}
+        companyFiscal={companyFiscal}
+        startDate={startDate}
+        endDate={endDate}
+        periodNumber={payrollSummary?.periodNumber}
+        periodType={payrollSummary?.periodType}
       />
 
       {/* Modal 2: Ajustar Bonos */}

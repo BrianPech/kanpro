@@ -17,10 +17,13 @@ import {
   calculateExemptPerceptions,
   calculateInfonavitDeduction,
   calculateEmployeePayroll,
+  calculateAnnualPeriodNumber,
+  calculateNetPayRounding,
   calculateSettlementEstimate,
   calculateOvertimePay,
   calculateAbsenceDeduction,
 } from "@/modules/company/utils/payroll-calculator";
+import { buildPayrollReceiptsHtml } from "@/modules/company/utils/payroll-receipt-exporter";
 import {
   FISCAL_BUNDLE_2026_FEB,
   createMockFiscalParametersRepo,
@@ -1433,6 +1436,128 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
           discountValue: 150,
         }).success
       ).toBe(false);
+    });
+
+    test("Caso dorado Nominax (HYPHA INC): empata SBC, IMSS, ISR, redondeo 199 y neto al centavo", () => {
+      const monthlyBrackets = FISCAL_BUNDLE_2026_FEB.isr_brackets_mensual!.value;
+      const sub2026 = FISCAL_BUNDLE_2026_FEB.subsidio_empleo_mensual!.value;
+
+      const receipt = calculateEmployeePayroll({
+        monthlySalary: 9480, // SD $316.00 * 30 días
+        periodicity: "mensual",
+        periodDays: 30,
+        hireDate: "2023-07-01",
+        periodEndDate: "2026-06-30",
+        unjustifiedAbsences: 0,
+        absenceDeductions: 0,
+        imssDisabilityDays: 0,
+        unpaidLeaveDays: 0,
+        suspensionDays: 0,
+        doubleOvertimePay: 0,
+        tripleOvertimePay: 0,
+        punctualityBonus: 0,
+        attendanceBonus: 0,
+        performanceBonus: 0,
+        vacationPremiumPay: 0,
+        imssComplementPay: 0,
+        netPayRoundingStep: "0.10",
+        umaDiaria: FISCAL_BUNDLE_2026_FEB.uma_diaria!.value.diaria,
+        salarioMinimoGeneral: FISCAL_BUNDLE_2026_FEB.salario_minimo_general!.value.general,
+        subsidioEmpleo: sub2026,
+        isrBrackets: monthlyBrackets,
+      });
+
+      expect(receipt.dailySalary).toBe(316);
+      expect(receipt.integrationFactor).toBe(1.0521);
+      expect(receipt.sbcDaily).toBe(332.46);
+      expect(receipt.imssDeduction).toBe(236.88);
+      expect(receipt.isrEstimated).toBe(136.79);
+      expect(receipt.roundingAdjustment).toBe(-0.07);
+      expect(receipt.totalDeductions).toBe(373.6);
+      expect(receipt.netPayEstimated).toBe(9106.4);
+
+      // Sin redondeo: ajuste 0 y neto exacto
+      expect(calculateNetPayRounding(9106.33, "none")).toEqual({
+        adjustment: 0,
+        roundedNet: 9106.33,
+      });
+      // Múltiplo exacto: ajuste 0
+      expect(calculateNetPayRounding(9106.4, "0.10")).toEqual({
+        adjustment: 0,
+        roundedNet: 9106.4,
+      });
+    });
+
+    test("calculateAnnualPeriodNumber y buildPayrollReceiptsHtml: formato Nominax, escape XSS y lote", () => {
+      expect(calculateAnnualPeriodNumber("2026-06-30", "mensual")).toBe(6);
+      expect(calculateAnnualPeriodNumber("2026-06-15", "quincenal")).toBe(11);
+      expect(calculateAnnualPeriodNumber("2026-06-30", "quincenal")).toBe(12);
+      expect(calculateAnnualPeriodNumber("2026-01-14", "semanal")).toBe(2);
+
+      const sampleEmp: PayrollEmployeeItem = {
+        id: "pay-1",
+        employeeId: "emp-1",
+        employeeCode: "1",
+        employeeName: "Ortiz Diaz, Ana Paula <script>",
+        curp: "OIDA971221MJCRZN02",
+        nss: "03239725819",
+        jobTitle: "Administracion",
+        department: "Administracion",
+        hireDate: "2023-07-01",
+        monthlySalary: 9480,
+        dailySalary: 316,
+        sbcDaily: 332.46,
+        baseSalaryPeriod: 9480,
+        daysWorked: 30,
+        overtimeHours: 0,
+        overtimePay: 0,
+        punctualityBonus: 0,
+        attendanceBonus: 0,
+        performanceBonus: 0,
+        unjustifiedAbsences: 0,
+        absenceDeductions: 0,
+        lateArrivals: 0,
+        delayDeductions: 0,
+        imssDeduction: 236.88,
+        isrEstimated: 136.79,
+        roundingAdjustment: -0.07,
+        totalPerceptions: 9480,
+        totalDeductions: 373.6,
+        netPayEstimated: 9106.4,
+      };
+
+      const html = buildPayrollReceiptsHtml({
+        employees: [sampleEmp, { ...sampleEmp, id: "pay-2", employeeId: "emp-2", employeeCode: "2" }],
+        companyFiscal: {
+          legalName: "HYPHA INC",
+          rfc: "HIN-220930-TC1",
+          imssPatronalRegistry: "Z3513950108",
+          fiscalAddress: "ITZAMNA #MZA 26, Playa del Carmen, Q. Roo. C.P. 77760",
+        },
+        periodName: "Junio 2026",
+        startDate: "2026-06-01",
+        endDate: "2026-06-30",
+        periodType: "mensual",
+        periodNumber: 6,
+        receiptsPerPage: 1,
+      });
+
+      expect(html).toContain("HYPHA INC");
+      expect(html).toContain("HIN-220930-TC1");
+      expect(html).toContain("Z3513950108");
+      expect(html).toContain("OIDA971221MJCRZN02");
+      expect(html).toContain("03239725819");
+      expect(html).toContain("001");
+      expect(html).toContain("101");
+      expect(html).toContain("102");
+      expect(html).toContain("199");
+      expect(html).toContain("Ajuste por Redondeo");
+      expect(html).toContain("Nombre y Firma");
+      expect(html).toContain("entera satisfacción");
+      expect(html).toContain('class="page-break"');
+      // Escape XSS verificado
+      expect(html).not.toContain("<script>");
+      expect(html).toContain("&lt;script&gt;");
     });
   });
 });

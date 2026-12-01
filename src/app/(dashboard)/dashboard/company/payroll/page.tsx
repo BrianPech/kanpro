@@ -59,6 +59,7 @@ export default async function CompanyPayrollPage() {
     <PayrollView
       payrollSummary={payrollData?.summary}
       companyName={payrollData?.companyName}
+      companyFiscal={payrollData?.companyFiscal}
       kpis={dashboardData.kpis}
       payroll={dashboardData.payrollSummary}
       fiscalBundle={fiscalBundle}

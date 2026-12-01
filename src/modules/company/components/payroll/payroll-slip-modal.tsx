@@ -20,8 +20,16 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { PayrollEmployeeItem } from "../../types/payroll";
+import {
+  type CompanyPayrollFiscalInfo,
+  type PayrollEmployeeItem,
+} from "../../types/payroll";
 import { CompanyStatusBadge } from "../shared/company-status-badge";
+import {
+  buildPayrollReceiptLines,
+  PAYROLL_RECEIPT_LEGAL_DISCLAIMER,
+} from "../../utils/payroll-concepts-catalog";
+import { openPrintablePayrollReceipts } from "../../utils/payroll-receipt-exporter";
 
 interface PayrollSlipModalProps {
   isOpen: boolean;
@@ -29,10 +37,16 @@ interface PayrollSlipModalProps {
   employee: PayrollEmployeeItem | null;
   periodName: string;
   companyName?: string;
+  companyFiscal?: CompanyPayrollFiscalInfo;
+  startDate?: string;
+  endDate?: string;
+  periodNumber?: number;
+  periodType?: string;
 }
 
 function formatMXN(amount: number): string {
-  return `$${amount.toLocaleString("es-MX", {
+  const sign = amount < 0 ? "-" : "";
+  return `${sign}$${Math.abs(amount).toLocaleString("es-MX", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -44,13 +58,38 @@ export function PayrollSlipModal({
   employee,
   periodName,
   companyName = "K'anPro Solutions S.A. de C.V.",
+  companyFiscal,
+  startDate,
+  endDate,
+  periodNumber,
+  periodType,
 }: PayrollSlipModalProps) {
   if (!employee) return null;
 
   const isStamped = Boolean(employee.cfdi && employee.cfdi.status === "timbrado");
+  const { perceptions, deductions } = buildPayrollReceiptLines(employee);
+  const resolvedFiscal: CompanyPayrollFiscalInfo = companyFiscal ?? {
+    legalName: companyName,
+  };
+  const dailySalary =
+    employee.dailySalary ?? (employee.monthlySalary ? employee.monthlySalary / 30 : 0);
 
   const handlePrint = () => {
-    window.print();
+    try {
+      openPrintablePayrollReceipts({
+        employees: [employee],
+        companyFiscal: resolvedFiscal,
+        periodName,
+        startDate: startDate || "",
+        endDate: endDate || "",
+        periodType,
+        periodNumber,
+        receiptsPerPage: 1,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "No se pudo abrir la vista de impresión.";
+      toast.error("Error al imprimir recibo", { description: message });
+    }
   };
 
   const handleDownloadXml = () => {
@@ -129,33 +168,72 @@ export function PayrollSlipModal({
         </DialogHeader>
 
         <div className="space-y-4 pt-1 text-xs">
-          {/* Encabezado Empresa y Cuenta */}
-          <div className="p-3.5 rounded-xl bg-muted/40 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <span className="text-[11px] text-muted-foreground font-medium block">
-                Empresa Pagadora
-              </span>
-              <span className="font-semibold text-foreground">{companyName}</span>
-            </div>
-            <div className="flex items-center gap-4 sm:text-right">
-              <div>
+          {/* Encabezado Patronal y Ficha Fiscal del Colaborador (estilo Nominax) */}
+          <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+              <div className="space-y-0.5">
                 <span className="text-[11px] text-muted-foreground font-medium block">
-                  Días Pagados
+                  Empresa Pagadora
                 </span>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {employee.daysWorked} días
+                <span className="font-semibold text-foreground block">
+                  {resolvedFiscal.legalName}
                 </span>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground font-mono">
+                  {resolvedFiscal.rfc && <span>RFC: {resolvedFiscal.rfc}</span>}
+                  {resolvedFiscal.imssPatronalRegistry && (
+                    <span>Reg. Patronal IMSS: {resolvedFiscal.imssPatronalRegistry}</span>
+                  )}
+                </div>
               </div>
-              {employee.bankAccount && (
+              <div className="flex items-center gap-4 sm:text-right">
                 <div>
                   <span className="text-[11px] text-muted-foreground font-medium block">
-                    Cuenta de Dispersión
+                    {periodNumber ? `Periodo #${periodNumber}` : "Días Pagados"}
                   </span>
-                  <span className="font-mono text-muted-foreground">
-                    {employee.bankAccount.bankName} ••••{employee.bankAccount.clabe.slice(-4)}
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {employee.daysWorked} días
                   </span>
                 </div>
-              )}
+                {employee.bankAccount && (
+                  <div>
+                    <span className="text-[11px] text-muted-foreground font-medium block">
+                      Cuenta de Dispersión
+                    </span>
+                    <span className="font-mono text-muted-foreground">
+                      {employee.bankAccount.bankName} ••••{employee.bankAccount.clabe.slice(-4)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+              <div>
+                <span className="text-muted-foreground block">CURP</span>
+                <span className="font-mono font-medium text-foreground">
+                  {employee.curp || "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Afil. IMSS (NSS)</span>
+                <span className="font-mono font-medium text-foreground">
+                  {employee.nss || "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Fecha Ingreso</span>
+                <span className="font-medium text-foreground tabular-nums">
+                  {employee.hireDate || "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Salario Diario / SBC</span>
+                <span className="font-medium text-foreground tabular-nums">
+                  {`${formatMXN(dailySalary)} / ${formatMXN(employee.sbcDaily ?? 0)}`}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -211,7 +289,7 @@ export function PayrollSlipModal({
             </div>
           )}
 
-          {/* Desglose Percepciones vs Deducciones */}
+          {/* Desglose Percepciones vs Deducciones con claves estándar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Percepciones */}
             <div className="p-4 rounded-xl bg-muted/30 border border-border space-y-2.5 flex flex-col justify-between">
@@ -221,68 +299,19 @@ export function PayrollSlipModal({
                 </h4>
 
                 <div className="space-y-1.5 text-xs tabular-nums">
-                  <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">Sueldo Base Periodo</span>
-                    <span className="font-medium text-foreground">
-                      {formatMXN(employee.baseSalaryPeriod)}
-                    </span>
-                  </div>
-
-                  {employee.overtimeHours > 0 && (
-                    <div className="flex justify-between gap-2">
+                  {perceptions.map((line) => (
+                    <div key={line.code} className="flex justify-between gap-2">
                       <span className="text-muted-foreground">
-                        {`Horas Extra (+${employee.overtimeHours}h)`}
+                        <span className="font-mono text-[10px] mr-1.5 text-muted-foreground/80">
+                          {line.code}
+                        </span>
+                        {line.label}
                       </span>
                       <span className="font-medium text-foreground">
-                        +{formatMXN(employee.overtimePay)}
+                        {formatMXN(line.amount)}
                       </span>
                     </div>
-                  )}
-
-                  {employee.punctualityBonus > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">Bono de Puntualidad</span>
-                      <span className="font-medium text-foreground">
-                        +{formatMXN(employee.punctualityBonus)}
-                      </span>
-                    </div>
-                  )}
-
-                  {employee.attendanceBonus > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">Bono de Asistencia</span>
-                      <span className="font-medium text-foreground">
-                        +{formatMXN(employee.attendanceBonus)}
-                      </span>
-                    </div>
-                  )}
-
-                  {employee.performanceBonus > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">Bono de Desempeño</span>
-                      <span className="font-medium text-foreground">
-                        +{formatMXN(employee.performanceBonus)}
-                      </span>
-                    </div>
-                  )}
-
-                  {(employee.vacationPremiumPay ?? 0) > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">Prima Vacacional (25%)</span>
-                      <span className="font-medium text-foreground">
-                        +{formatMXN(employee.vacationPremiumPay ?? 0)}
-                      </span>
-                    </div>
-                  )}
-
-                  {(employee.imssComplementPay ?? 0) > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">Complemento IMSS</span>
-                      <span className="font-medium text-foreground">
-                        +{formatMXN(employee.imssComplementPay ?? 0)}
-                      </span>
-                    </div>
-                  )}
+                  ))}
                 </div>
               </div>
 
@@ -300,38 +329,28 @@ export function PayrollSlipModal({
                 </h4>
 
                 <div className="space-y-1.5 text-xs tabular-nums">
-                  {employee.unjustifiedAbsences > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">
-                        {`Faltas Injustificadas (${employee.unjustifiedAbsences}d)`}
-                      </span>
-                      <span className="font-medium text-destructive">
-                        -{formatMXN(employee.absenceDeductions)}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">IMSS Cuota Obrera (2.375%)</span>
-                    <span className="font-medium text-destructive">
-                      -{formatMXN(employee.imssDeduction)}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">ISR Art. 96 a Pagar</span>
-                    <span className="font-medium text-destructive">
-                      -{formatMXN(employee.isrEstimated)}
-                    </span>
-                  </div>
-
-                  {(employee.infonavitDeduction ?? 0) > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">Crédito INFONAVIT</span>
-                      <span className="font-medium text-destructive">
-                        -{formatMXN(employee.infonavitDeduction ?? 0)}
-                      </span>
-                    </div>
+                  {deductions.length === 0 ? (
+                    <span className="text-muted-foreground">Sin deducciones en el periodo</span>
+                  ) : (
+                    deductions.map((line) => (
+                      <div key={line.code} className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">
+                          <span className="font-mono text-[10px] mr-1.5 text-muted-foreground/80">
+                            {line.code}
+                          </span>
+                          {line.label}
+                        </span>
+                        <span
+                          className={
+                            line.amount < 0
+                              ? "font-medium text-primary"
+                              : "font-medium text-destructive"
+                          }
+                        >
+                          {line.amount < 0 ? formatMXN(line.amount) : `-${formatMXN(line.amount)}`}
+                        </span>
+                      </div>
+                    ))
                   )}
                 </div>
               </div>
@@ -393,6 +412,11 @@ export function PayrollSlipModal({
             </div>
             <CheckCircle2 className="size-7 text-primary shrink-0" />
           </div>
+
+          {/* Leyenda legal de conformidad (estilo recibo físico Nominax) */}
+          <p className="text-[11px] text-muted-foreground leading-relaxed px-1">
+            {PAYROLL_RECEIPT_LEGAL_DISCLAIMER}
+          </p>
         </div>
 
         <DialogFooter className="pt-3 border-t border-border flex justify-end">

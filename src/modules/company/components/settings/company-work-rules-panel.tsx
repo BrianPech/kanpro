@@ -54,6 +54,7 @@ import type {
   DelayResetPeriod,
   DisciplinaryPayMode,
   EarlyDepartureMode,
+  NetPayRoundingStep,
   PayrollPeriodicity,
   SeventhDayMode,
 } from "../../types/company-policies";
@@ -107,6 +108,13 @@ const CUTOFF_DAYS_LABELS: Record<string, string> = {
   "1": "1 día antes del cierre",
   "2": "2 días antes del cierre",
   "3": "3 días antes del cierre",
+};
+
+const ROUNDING_STEP_LABELS: Record<NetPayRoundingStep, string> = {
+  none: "Sin redondeo (exacto al centavo)",
+  "0.10": "Múltiplo de $0.10 (estilo Nominax)",
+  "0.50": "Múltiplo de $0.50",
+  "1.00": "Peso cerrado ($1.00)",
 };
 
 /** Clases coherentes con los formularios de la plataforma (ej. Perfil de empresa). */
@@ -943,6 +951,41 @@ export function CompanyWorkRulesPanel({
                     </SelectContent>
                   </Select>
                 </Field>
+
+                <Field className="gap-1.5 min-w-0 sm:col-span-2">
+                  <FieldLabel htmlFor="net-pay-rounding-step" className="text-sm font-medium">
+                    Ajuste por redondeo de neto (Concepto 199)
+                  </FieldLabel>
+                  <Select
+                    value={config.netPayRoundingStep ?? "none"}
+                    onValueChange={(val) =>
+                      val &&
+                      setConfig((prev) => ({
+                        ...prev,
+                        netPayRoundingStep: val as NetPayRoundingStep,
+                      }))
+                    }
+                  >
+                    <SelectTrigger
+                      id="net-pay-rounding-step"
+                      className={cn("w-full min-w-0", CONTROL_CLASS)}
+                    >
+                      <SelectValue>
+                        {ROUNDING_STEP_LABELS[config.netPayRoundingStep ?? "none"]}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Sin redondeo (exacto al centavo)</SelectItem>
+                      <SelectItem value="0.10">Múltiplo de $0.10 (estilo Nominax)</SelectItem>
+                      <SelectItem value="0.50">Múltiplo de $0.50</SelectItem>
+                      <SelectItem value="1.00">Peso cerrado ($1.00)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FieldDescription className="text-xs">
+                    Redondea el neto hacia arriba a favor del colaborador y registra la diferencia
+                    en el recibo bajo la clave 199.
+                  </FieldDescription>
+                </Field>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1088,6 +1131,14 @@ export function CompanyWorkRulesPanel({
                   <dt className="text-muted-foreground">Periodicidad</dt>
                   <dd className="font-medium text-foreground">
                     {PERIODICITY_LABELS[config.payrollPeriodicity] ?? config.payrollPeriodicity}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">Redondeo neto (199)</dt>
+                  <dd className="font-medium text-foreground">
+                    {(config.netPayRoundingStep ?? "none") === "none"
+                      ? "Sin redondeo"
+                      : `$${config.netPayRoundingStep}`}
                   </dd>
                 </div>
                 <Separator />

@@ -49,7 +49,10 @@ export interface PayrollLeaveRecord {
 
 export interface PayrollEmployeeSource {
   id: string;
+  employee_code?: string | null;
   full_name: string | null;
+  curp?: string | null;
+  nss?: string | null;
   job_title: string | null;
   department: string | null;
   avatar_url: string | null;
@@ -386,6 +389,7 @@ export function assemblePayrollEmployeeItem(
     vacationPremiumPay,
     imssComplementPay,
     infonavitCredit,
+    netPayRoundingStep: workRules.netPayRoundingStep,
     umaDiaria: resolvedFiscal.uma.value.diaria,
     salarioMinimoGeneral: resolvedFiscal.salarioMinimo.value.general,
     subsidioEmpleo: resolvedFiscal.subsidioEmpleo.value,
@@ -397,7 +401,10 @@ export function assemblePayrollEmployeeItem(
   return {
     id: savedItem?.id || `pay-${emp.id}`,
     employeeId: emp.id,
+    employeeCode: emp.employee_code ?? null,
     employeeName: emp.full_name || "Colaborador",
+    curp: emp.curp ?? null,
+    nss: emp.nss ?? null,
     jobTitle: emp.job_title || "Puesto General",
     department: emp.department || "Operaciones",
     avatarUrl: emp.avatar_url,
@@ -439,6 +446,7 @@ export function assemblePayrollEmployeeItem(
     unpaidLeaveDays,
     paidLeaveDays,
     deferredIncidentsCount: deferredToNextPeriod.length,
+    roundingAdjustment: receipt.roundingAdjustment,
     totalPerceptions: receipt.totalPerceptions,
     totalDeductions: receipt.totalDeductions,
     netPayEstimated: receipt.netPayEstimated,

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
 import {
+  CompanyPayrollFiscalInfo,
   PayrollPeriodSummary,
   PayrollEmployeeItem,
 } from "../types/payroll";
@@ -9,6 +10,7 @@ import {
   getMexicoDateISO,
 } from "@/lib/formatters";
 import {
+  calculateAnnualPeriodNumber,
   getFortnightPeriodInfo,
   roundCurrency,
   FortnightPeriodInfo,
@@ -56,6 +58,7 @@ function isPlainObject(val: unknown): val is Record<string, unknown> {
 export interface CompanyPayrollDataResult {
   summary: PayrollPeriodSummary;
   companyName: string;
+  companyFiscal?: CompanyPayrollFiscalInfo;
 }
 
 export class CompanyPayrollService {
@@ -100,7 +103,9 @@ export class CompanyPayrollService {
 
     const companyRes = await this.supabase
       .from("company_profiles")
-      .select("id, company_name, legal_name, rfc, payroll_impact_config")
+      .select(
+        "id, company_name, legal_name, rfc, imss_patronal_registry, fiscal_address, contact_phone, logo_url, payroll_impact_config"
+      )
       .eq("id", companyId)
       .maybeSingle();
 
@@ -147,6 +152,7 @@ export class CompanyPayrollService {
         .select(`
           id,
           employee_id,
+          employee_code,
           full_name,
           job_title,
           department,
@@ -157,6 +163,7 @@ export class CompanyPayrollService {
           status,
           rfc,
           curp,
+          nss,
           bank_name,
           clabe_account,
           infonavit_credit_number,
@@ -291,6 +298,7 @@ export class CompanyPayrollService {
     const summary: PayrollPeriodSummary = {
       periodId: savedPayroll?.id || `payroll-${startDate}`,
       periodName,
+      periodNumber: calculateAnnualPeriodNumber(endDate, periodType),
       periodType,
       startDate,
       endDate,
@@ -309,7 +317,16 @@ export class CompanyPayrollService {
       employees: payrollEmployees,
     };
 
-    return { summary, companyName };
+    const companyFiscal: CompanyPayrollFiscalInfo = {
+      legalName: companyRes.data?.legal_name || companyRes.data?.company_name || companyName,
+      rfc: companyRes.data?.rfc ?? null,
+      imssPatronalRegistry: companyRes.data?.imss_patronal_registry ?? null,
+      fiscalAddress: companyRes.data?.fiscal_address ?? null,
+      contactPhone: companyRes.data?.contact_phone ?? null,
+      logoUrl: companyRes.data?.logo_url ?? null,
+    };
+
+    return { summary, companyName, companyFiscal };
   }
 
   /**

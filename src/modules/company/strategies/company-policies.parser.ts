@@ -21,6 +21,7 @@ import {
   type LeaveCatalogueConfig,
   type LeaveCatalogueKey,
   type LeaveRuleConfig,
+  type NetPayRoundingStep,
   type OvertimeRulesConfig,
   type PayrollPeriodicity,
   type VacationRulesConfig,
@@ -139,6 +140,7 @@ export const DEFAULT_COMPANY_WORK_RULES_CONFIG: CompanyWorkRulesConfig = {
   payrollPeriodicity: "quincenal",
   incidentCutoffDay: 15,
   cutoffDaysBeforeEnd: 0,
+  netPayRoundingStep: "none",
   punctualityBonus: {
     enabled: false,
     amount: 0,
@@ -180,6 +182,13 @@ const VALID_PERIODICITIES = new Set<PayrollPeriodicity>([
   "catorcenal",
   "quincenal",
   "mensual",
+]);
+
+const VALID_ROUNDING_STEPS = new Set<NetPayRoundingStep>([
+  "none",
+  "0.10",
+  "0.50",
+  "1.00",
 ]);
 
 const VALID_BONUS_TYPES = new Set<BonusAmountType>(["fixed", "percentage"]);
@@ -613,6 +622,11 @@ export function parseCompanyWorkRulesConfig(raw: unknown): CompanyWorkRulesConfi
         ? source.cutoffDaysBeforeEnd
         : DEFAULT_COMPANY_WORK_RULES_CONFIG.cutoffDaysBeforeEnd
     ) as CutoffDaysBeforeEnd,
+    netPayRoundingStep:
+      typeof source.netPayRoundingStep === "string" &&
+      VALID_ROUNDING_STEPS.has(source.netPayRoundingStep as NetPayRoundingStep)
+        ? (source.netPayRoundingStep as NetPayRoundingStep)
+        : "none",
     punctualityBonus: parseBonusConfig(
       source.punctualityBonus,
       DEFAULT_COMPANY_WORK_RULES_CONFIG.punctualityBonus

@@ -133,6 +133,8 @@ export interface FelipeInvariants {
 
 export type CutoffDaysBeforeEnd = 0 | 1 | 2 | 3;
 
+export type NetPayRoundingStep = "none" | "0.10" | "0.50" | "1.00";
+
 export interface CompanyWorkRulesConfig extends PayrollImpactConfig {
   timezone: typeof BUSINESS_TIME_ZONE;
   earlyDepartureMode: EarlyDepartureMode;
@@ -146,6 +148,8 @@ export interface CompanyWorkRulesConfig extends PayrollImpactConfig {
   incidentCutoffDay: number;
   /** Días antes del fin del periodo para el corte de incidencias (0 = fin del periodo, 1–3 = adelantado). */
   cutoffDaysBeforeEnd: CutoffDaysBeforeEnd;
+  /** Ajuste por redondeo de neto a pagar (concepto 199, estilo Nominax). Default: "none". */
+  netPayRoundingStep?: NetPayRoundingStep;
   punctualityBonus: AttendanceBonusConfig;
   attendanceBonus: AttendanceBonusConfig;
   disciplinaryRules: DisciplinaryRulesConfig;
