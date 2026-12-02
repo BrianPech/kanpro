@@ -7,6 +7,16 @@ export const adjustBonusesSchema = z.object({
   punctualityBonus: z.number().nonnegative("El bono de puntualidad no puede ser negativo"),
   attendanceBonus: z.number().nonnegative("El bono de asistencia no puede ser negativo"),
   performanceBonus: z.number().nonnegative("El bono de desempeño no puede ser negativo"),
+  overtimeHours: z
+    .number()
+    .nonnegative("Las horas extra no pueden ser negativas")
+    .max(120, "Las horas extra no pueden exceder 120 por periodo")
+    .optional(),
+  unjustifiedAbsences: z
+    .number()
+    .nonnegative("Las faltas no pueden ser negativas")
+    .max(31, "Las faltas no pueden exceder 31 días")
+    .optional(),
   startDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha inválido (YYYY-MM-DD)")

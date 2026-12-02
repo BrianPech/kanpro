@@ -30,6 +30,7 @@ export interface PayrollEmployeeItem {
 
   // Additions (Percepciones)
   overtimeHours: number;
+  attendanceOvertimeHours?: number;
   overtimePay: number; // calculated with 200%/300%
   punctualityBonus: number;
   attendanceBonus: number;
@@ -38,6 +39,7 @@ export interface PayrollEmployeeItem {
 
   // Deductions (Deducciones)
   unjustifiedAbsences: number;
+  derivedAbsencesCount?: number;
   absenceDeductions: number;
   lateArrivals: number;
   delayDeductions: number;

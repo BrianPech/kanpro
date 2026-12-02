@@ -122,6 +122,8 @@ export interface BatchBonusUpdateItem {
   punctualityBonus: number;
   attendanceBonus: number;
   performanceBonus: number;
+  overtimeHours: number;
+  unjustifiedAbsences: number;
 }
 
 const PERIODICITY_LABELS: Record<string, string> = {
@@ -326,18 +328,26 @@ export function PayrollView({
     if (updates.length === 0) return true;
 
     try {
-      const results = await Promise.all(
-        updates.map((item) =>
-          adjustEmployeeBonusesAction({
-            employeeId: item.employeeId,
-            punctualityBonus: item.punctualityBonus,
-            attendanceBonus: item.attendanceBonus,
-            performanceBonus: item.performanceBonus,
-            startDate,
-            endDate,
-          })
-        )
-      );
+      const results: Array<{ success: boolean; error?: string }> = [];
+      const CHUNK_SIZE = 10;
+      for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+        const chunk = updates.slice(i, i + CHUNK_SIZE);
+        const chunkResults = await Promise.all(
+          chunk.map((item) =>
+            adjustEmployeeBonusesAction({
+              employeeId: item.employeeId,
+              punctualityBonus: item.punctualityBonus,
+              attendanceBonus: item.attendanceBonus,
+              performanceBonus: item.performanceBonus,
+              overtimeHours: item.overtimeHours,
+              unjustifiedAbsences: item.unjustifiedAbsences,
+              startDate,
+              endDate,
+            })
+          )
+        );
+        results.push(...chunkResults);
+      }
 
       const failed = results.filter((r) => !r.success);
       if (failed.length > 0) {

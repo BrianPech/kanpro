@@ -97,6 +97,8 @@ interface BonusDraft {
   punctuality: string;
   attendance: string;
   performance: string;
+  overtimeHours: string;
+  absences: string;
 }
 
 const PERIOD_TYPE_LABEL: Record<PayrollPeriodSummary["periodType"], string> = {
@@ -263,6 +265,8 @@ export function PayrollPrenominaTab({
       punctuality: emp.punctualityBonus > 0 ? String(emp.punctualityBonus) : "",
       attendance: emp.attendanceBonus > 0 ? String(emp.attendanceBonus) : "",
       performance: emp.performanceBonus > 0 ? String(emp.performanceBonus) : "",
+      overtimeHours: emp.overtimeHours > 0 ? String(emp.overtimeHours) : "",
+      absences: emp.unjustifiedAbsences > 0 ? String(emp.unjustifiedAbsences) : "",
     };
   };
 
@@ -281,28 +285,44 @@ export function PayrollPrenominaTab({
     }));
   };
 
-  const dirtyUpdates = useMemo<BatchBonusUpdateItem[]>(() => {
+  const { dirtyUpdates, floorViolationsCount } = useMemo(() => {
     const updates: BatchBonusUpdateItem[] = [];
+    let violations = 0;
+
     for (const emp of employees) {
       const draft = drafts[emp.employeeId];
       if (!draft) continue;
       const p = parseNonNeg(draft.punctuality);
       const a = parseNonNeg(draft.attendance);
       const perf = parseNonNeg(draft.performance);
+      const ot = Math.min(120, parseNonNeg(draft.overtimeHours));
+      const abs = Math.min(31, parseNonNeg(draft.absences));
+      const minOt = emp.attendanceOvertimeHours ?? 0;
+      const minAbs = emp.derivedAbsencesCount ?? 0;
+
+      if (ot < minOt || abs < minAbs) {
+        violations += 1;
+        continue;
+      }
+
       if (
         p !== emp.punctualityBonus ||
         a !== emp.attendanceBonus ||
-        perf !== emp.performanceBonus
+        perf !== emp.performanceBonus ||
+        ot !== emp.overtimeHours ||
+        abs !== emp.unjustifiedAbsences
       ) {
         updates.push({
           employeeId: emp.employeeId,
           punctualityBonus: p,
           attendanceBonus: a,
           performanceBonus: perf,
+          overtimeHours: ot,
+          unjustifiedAbsences: abs,
         });
       }
     }
-    return updates;
+    return { dirtyUpdates: updates, floorViolationsCount: violations };
   }, [employees, drafts]);
 
   const handleEnterBatchEdit = () => {
@@ -577,15 +597,21 @@ export function PayrollPrenominaTab({
         {/* Barra de confirmación de Afectar Nómina (edición masiva en línea) */}
         {isBatchEditMode && (
           <div className="px-4 sm:px-5 py-2.5 bg-primary/[0.04] border-b border-primary/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-foreground">
+            <div className="flex items-center gap-2 text-foreground flex-wrap">
               <Edit2 className="size-3.5 text-primary shrink-0" />
               <span>
-                <strong>Modo Afectar Nómina:</strong> edita bonos directamente en la tabla (usa{" "}
+                <strong>Modo Afectar Nómina:</strong> edita faltas, horas extra y bonos en línea (usa{" "}
                 <kbd className="px-1 py-0.5 rounded bg-muted border border-border/60 font-mono text-[10px]">
                   Tab
                 </kbd>{" "}
-                para avanzar). ISR e IMSS se recalcularán en servidor al guardar.
+                para avanzar). ISR, IMSS y séptimo día se recalculan en servidor.
               </span>
+              <Link
+                href="/dashboard/company/incidents"
+                className="text-primary underline hover:opacity-80 font-medium"
+              >
+                Ir a Incidencias →
+              </Link>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <Button
@@ -602,7 +628,7 @@ export function PayrollPrenominaTab({
                 type="button"
                 size="sm"
                 variant="default"
-                disabled={isSavingBatch || dirtyUpdates.length === 0}
+                disabled={isSavingBatch || dirtyUpdates.length === 0 || floorViolationsCount > 0}
                 onClick={() => void handleSaveBatchEdit()}
                 className="min-h-9 sm:min-h-8 text-xs gap-1.5"
               >
@@ -610,6 +636,11 @@ export function PayrollPrenominaTab({
                   <>
                     <Loader2 className="size-3.5 animate-spin" />
                     <span>Guardando...</span>
+                  </>
+                ) : floorViolationsCount > 0 ? (
+                  <>
+                    <AlertTriangle className="size-3.5" />
+                    <span>Corrige mínimos de Asistencia</span>
                   </>
                 ) : (
                   <>
@@ -673,12 +704,13 @@ export function PayrollPrenominaTab({
             <Table>
               <TableHeader className="sticky top-0 z-20 bg-muted/80 backdrop-blur-sm">
                 <TableRow className="border-border/60 hover:bg-transparent">
-                  <TableHead className="w-16 font-mono text-xs">No.</TableHead>
-                  <TableHead className="min-w-[220px]">Colaborador</TableHead>
-                  <TableHead className="text-right w-32">Puntualidad</TableHead>
-                  <TableHead className="text-right w-32">Asistencia</TableHead>
-                  <TableHead className="text-right w-32">Desempeño</TableHead>
-                  <TableHead className="text-right">Percepciones (est.)</TableHead>
+                  <TableHead className="w-14 font-mono text-xs">No.</TableHead>
+                  <TableHead className="min-w-[200px]">Colaborador</TableHead>
+                  <TableHead className="text-right w-24">Faltas (d)</TableHead>
+                  <TableHead className="text-right w-24">Hrs Extra</TableHead>
+                  <TableHead className="text-right w-28">Puntualidad</TableHead>
+                  <TableHead className="text-right w-28">Asistencia</TableHead>
+                  <TableHead className="text-right w-28">Desempeño</TableHead>
                   <TableHead className="text-right">Neto actual</TableHead>
                 </TableRow>
               </TableHeader>
@@ -688,34 +720,100 @@ export function PayrollPrenominaTab({
                   const p = parseNonNeg(draft.punctuality);
                   const a = parseNonNeg(draft.attendance);
                   const perf = parseNonNeg(draft.performance);
+                  const ot = Math.min(120, parseNonNeg(draft.overtimeHours));
+                  const abs = Math.min(31, parseNonNeg(draft.absences));
+                  const minOt = emp.attendanceOvertimeHours ?? 0;
+                  const minAbs = emp.derivedAbsencesCount ?? 0;
+                  const isAbsBelowFloor = abs < minAbs;
+                  const isOtBelowFloor = ot < minOt;
                   const isDirty =
                     p !== emp.punctualityBonus ||
                     a !== emp.attendanceBonus ||
-                    perf !== emp.performanceBonus;
-                  const estGross =
-                    emp.baseSalaryPeriod +
-                    emp.overtimePay +
-                    p +
-                    a +
-                    perf +
-                    (emp.vacationPremiumPay ?? 0) +
-                    (emp.imssComplementPay ?? 0);
+                    perf !== emp.performanceBonus ||
+                    ot !== emp.overtimeHours ||
+                    abs !== emp.unjustifiedAbsences;
 
                   return (
                     <TableRow
                       key={emp.id}
-                      className={`border-border/60 ${isDirty ? "bg-primary/[0.04]" : ""}`}
+                      className={`border-border/60 ${
+                        isAbsBelowFloor || isOtBelowFloor
+                          ? "bg-warning/30"
+                          : isDirty
+                            ? "bg-primary/[0.04]"
+                            : ""
+                      }`}
                     >
                       <TableCell className="font-mono text-xs text-muted-foreground tabular-nums py-2">
                         {emp.employeeCode || "—"}
                       </TableCell>
                       <TableCell className="py-2">
-                        <div className="font-medium text-sm text-foreground truncate max-w-[240px]">
+                        <div className="font-medium text-sm text-foreground truncate max-w-[220px]">
                           {emp.employeeName}
                         </div>
-                        <div className="text-[11px] text-muted-foreground truncate max-w-[240px]">
+                        <div className="text-[11px] text-muted-foreground truncate max-w-[220px]">
                           {emp.jobTitle} · {emp.department}
                         </div>
+                      </TableCell>
+                      <TableCell className="py-2 align-top">
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Faltas injustificadas en días para ${emp.employeeName}`}
+                          aria-invalid={isAbsBelowFloor}
+                          placeholder="0"
+                          disabled={isSavingBatch}
+                          value={draft.absences}
+                          onChange={(e) => updateDraftField(emp, "absences", e.target.value)}
+                          className={`h-9 text-right tabular-nums text-xs shadow-none ${
+                            isAbsBelowFloor
+                              ? "border-warning-foreground/60 focus-visible:ring-warning-foreground/30"
+                              : "border-border/60"
+                          }`}
+                        />
+                        {minAbs > 0 && (
+                          <p
+                            className={`text-[10px] mt-1 text-right tabular-nums leading-tight ${
+                              isAbsBelowFloor
+                                ? "text-warning-foreground font-medium"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {isAbsBelowFloor
+                              ? `Mín. ${minAbs}d (Asistencia)`
+                              : `Asistencia: ${minAbs}d`}
+                          </p>
+                        )}
+                      </TableCell>
+                      <TableCell className="py-2 align-top">
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Horas extra para ${emp.employeeName}`}
+                          aria-invalid={isOtBelowFloor}
+                          placeholder="0"
+                          disabled={isSavingBatch}
+                          value={draft.overtimeHours}
+                          onChange={(e) => updateDraftField(emp, "overtimeHours", e.target.value)}
+                          className={`h-9 text-right tabular-nums text-xs shadow-none ${
+                            isOtBelowFloor
+                              ? "border-warning-foreground/60 focus-visible:ring-warning-foreground/30"
+                              : "border-border/60"
+                          }`}
+                        />
+                        {minOt > 0 && (
+                          <p
+                            className={`text-[10px] mt-1 text-right tabular-nums leading-tight ${
+                              isOtBelowFloor
+                                ? "text-warning-foreground font-medium"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {isOtBelowFloor
+                              ? `Mín. ${minOt}h (Asistencia)`
+                              : `Asistencia: ${minOt}h`}
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell className="py-2">
                         <Input
@@ -752,9 +850,6 @@ export function PayrollPrenominaTab({
                           onChange={(e) => updateDraftField(emp, "performance", e.target.value)}
                           className="h-9 text-right tabular-nums text-xs border-border/60 shadow-none"
                         />
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-sm font-semibold text-foreground py-2">
-                        {formatMXN(estGross)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-sm font-bold text-primary py-2">
                         {formatMXN(emp.netPayEstimated)}

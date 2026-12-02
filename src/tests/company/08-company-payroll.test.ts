@@ -65,6 +65,26 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
         punctualityBonus: -100,
       };
       expect(adjustBonusesSchema.safeParse(negative).success).toBe(false);
+
+      expect(
+        adjustBonusesSchema.safeParse({
+          ...valid,
+          overtimeHours: 12,
+          unjustifiedAbsences: 2,
+        }).success
+      ).toBe(true);
+      expect(
+        adjustBonusesSchema.safeParse({
+          ...valid,
+          overtimeHours: 125,
+        }).success
+      ).toBe(false);
+      expect(
+        adjustBonusesSchema.safeParse({
+          ...valid,
+          unjustifiedAbsences: -1,
+        }).success
+      ).toBe(false);
     });
 
     test("dispersePayrollSchema: Valida desglose completo y rechaza nómina sin colaboradores", () => {

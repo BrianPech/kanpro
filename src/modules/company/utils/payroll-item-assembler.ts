@@ -11,6 +11,7 @@ import type { IncidentCategory } from "../types/incidents";
 import {
   calculateAbsenceDeduction,
   calculateEmployeePayroll,
+  calculateOvertimePay,
   type InfonavitCreditConfig,
   type InfonavitDiscountType,
 } from "./payroll-calculator";
@@ -324,7 +325,9 @@ export function assemblePayrollEmployeeItem(
     impactConfig.delayDeductionDays,
     impactConfig.seventhDayMode
   ).calculate({ monthlySalary, count: incidentDelays });
-  const unjustifiedAbsences = attendanceAbsences + incidentImpact.absenceEquivalents;
+  const derivedAbsences = attendanceAbsences + incidentImpact.absenceEquivalents;
+  const savedManualAbsences = Math.max(0, Number(savedItem?.unjustified_absences) || 0);
+  const unjustifiedAbsences = Math.max(derivedAbsences, savedManualAbsences);
 
   const suspensionDays = empIncidents
     .filter((i) => i.category === "suspension" && (i.status === "aprobado" || i.status === "resuelto"))
@@ -337,8 +340,21 @@ export function assemblePayrollEmployeeItem(
   );
   const { paidLeaveDays, unpaidLeaveDays, vacationPremiumPay, leaveBonusTriggers } =
     summarizeEmployeeLeaves(leaves, startDate, endDate, monthlySalary, workRules);
-  const { overtimeHours, doubleOvertimePay, tripleOvertimePay, overtimePay } =
-    summarizeEmployeeOvertime(empAtt, monthlySalary, workRules);
+  const attendanceOvertime = summarizeEmployeeOvertime(empAtt, monthlySalary, workRules);
+  const savedManualOvertime = Math.max(0, Number(savedItem?.overtime_hours) || 0);
+  const extraManualOvertimeHours = Math.max(
+    0,
+    savedManualOvertime - attendanceOvertime.overtimeHours
+  );
+  const manualDoubleHours = Math.min(9, extraManualOvertimeHours);
+  const manualTripleHours = Math.max(0, extraManualOvertimeHours - 9);
+  const manualDoublePay = calculateOvertimePay(monthlySalary, manualDoubleHours, "doble");
+  const manualTriplePay = calculateOvertimePay(monthlySalary, manualTripleHours, "triple");
+
+  const overtimeHours = attendanceOvertime.overtimeHours + extraManualOvertimeHours;
+  const doubleOvertimePay = attendanceOvertime.doubleOvertimePay + manualDoublePay;
+  const tripleOvertimePay = attendanceOvertime.tripleOvertimePay + manualTriplePay;
+  const overtimePay = attendanceOvertime.overtimePay + manualDoublePay + manualTriplePay;
 
   const bonusRes = evaluatePeriodBonuses({
     incidents: [...empIncidents, ...leaveBonusTriggers],
@@ -361,11 +377,15 @@ export function assemblePayrollEmployeeItem(
       ? Number(savedItem.performance_bonus)
       : incidentImpact.bonus;
 
+  const extraManualAbsences = Math.max(0, unjustifiedAbsences - derivedAbsences);
   const absenceDeductions =
     impactConfig.seventhDayMode === "completo"
       ? calculateAbsenceDeduction(monthlySalary, unjustifiedAbsences, "completo")
-      : calculateAbsenceDeduction(monthlySalary, attendanceAbsences, impactConfig.seventhDayMode) +
-        incidentImpact.deduction;
+      : calculateAbsenceDeduction(
+          monthlySalary,
+          attendanceAbsences + extraManualAbsences,
+          impactConfig.seventhDayMode
+        ) + incidentImpact.deduction;
 
   const infonavitCredit = parseEmployeeInfonavitCredit(emp);
   const empIsrBrackets = resolvedFiscal.isrBracketsByPeriodicity[empPeriodicity]!.value;
@@ -414,12 +434,14 @@ export function assemblePayrollEmployeeItem(
     baseSalaryPeriod: receipt.baseSalaryPeriod,
     daysWorked: receipt.daysWorked,
     overtimeHours,
+    attendanceOvertimeHours: attendanceOvertime.overtimeHours,
     overtimePay,
     punctualityBonus,
     attendanceBonus,
     performanceBonus,
     vacationPremiumPay,
     unjustifiedAbsences,
+    derivedAbsencesCount: derivedAbsences,
     absenceDeductions,
     lateArrivals,
     delayDeductions: 0,

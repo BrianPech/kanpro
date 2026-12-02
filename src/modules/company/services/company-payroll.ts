@@ -346,11 +346,15 @@ export class CompanyPayrollService {
 
     let { data: payroll } = await this.supabase
       .from("company_payrolls")
-      .select("id")
+      .select("id, status")
       .eq("company_id", companyId)
       .eq("start_date", startDate)
       .eq("end_date", endDate)
       .maybeSingle();
+
+    if (payroll && (payroll.status === "pagada" || payroll.status === "timbrada")) {
+      throw new Error("No se pueden modificar conceptos de una nómina cerrada o timbrada.");
+    }
 
     if (!payroll) {
       const { data: newPayroll, error: createError } = await this.supabase
@@ -364,7 +368,7 @@ export class CompanyPayrollService {
           payout_date: periodInfo.payoutDate,
           status: "borrador",
         })
-        .select("id")
+        .select("id, status")
         .single();
 
       if (createError || !newPayroll) {
@@ -419,6 +423,10 @@ export class CompanyPayrollService {
           punctuality_bonus: input.punctualityBonus,
           attendance_bonus: input.attendanceBonus,
           performance_bonus: input.performanceBonus,
+          ...(input.overtimeHours !== undefined ? { overtime_hours: input.overtimeHours } : {}),
+          ...(input.unjustifiedAbsences !== undefined
+            ? { unjustified_absences: input.unjustifiedAbsences }
+            : {}),
           bank_name: employee.bank_name || "BBVA México",
           clabe: employee.clabe_account || null,
           updated_at: new Date().toISOString(),
