@@ -103,6 +103,7 @@ export interface PayrollEmployeeItem {
 export interface PayrollPeriodOption {
   id: string;
   periodName: string;
+  periodType?: PayrollPeriodSummary["periodType"];
   startDate: string;
   endDate: string;
   status: PayrollPeriodSummary["status"];

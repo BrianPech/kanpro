@@ -26,6 +26,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ListOrdered,
+  Users,
+  Eye,
 } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -110,7 +112,25 @@ interface PayrollViewProps {
   } | null;
   availablePeriods?: PayrollPeriodOption[];
   selectedPeriodId?: string;
+  availableYears?: string[];
+  selectedYear?: string;
+  selectedPeriodicity?: string;
 }
+
+export interface BatchBonusUpdateItem {
+  employeeId: string;
+  punctualityBonus: number;
+  attendanceBonus: number;
+  performanceBonus: number;
+}
+
+const PERIODICITY_LABELS: Record<string, string> = {
+  all: "Todas",
+  quincenal: "Quincenal",
+  semanal: "Semanal",
+  catorcenal: "Catorcenal",
+  mensual: "Mensual",
+};
 
 type ConfirmActionType = "disperse" | "stamp" | null;
 
@@ -140,6 +160,9 @@ export function PayrollView({
   fiscalBlockError = null,
   availablePeriods = [],
   selectedPeriodId,
+  availableYears = [],
+  selectedYear = "all",
+  selectedPeriodicity = "all",
 }: PayrollViewProps) {
   const router = useRouter();
   const fallbackPeriod = useMemo(() => getFortnightPeriodInfo(), []);
@@ -175,6 +198,27 @@ export function PayrollView({
     useState<PayrollEmployeeItem | null>(null);
   const [selectedAdjustEmployee, setSelectedAdjustEmployee] =
     useState<PayrollEmployeeItem | null>(null);
+  const [activeEmployeeId, setActiveEmployeeId] = useState<string>(
+    payrollSummary?.employees?.[0]?.employeeId || ""
+  );
+
+  useEffect(() => {
+    if (employees.length === 0) {
+      setActiveEmployeeId("");
+      return;
+    }
+    setActiveEmployeeId((prev) =>
+      employees.some((e) => e.employeeId === prev) ? prev : employees[0].employeeId
+    );
+  }, [employees]);
+
+  const activeEmployeeIndex = employees.findIndex((e) => e.employeeId === activeEmployeeId);
+  const activeEmployee = activeEmployeeIndex >= 0 ? employees[activeEmployeeIndex] : employees[0] ?? null;
+  const prevActiveEmployee = activeEmployeeIndex > 0 ? employees[activeEmployeeIndex - 1] : null;
+  const nextActiveEmployee =
+    activeEmployeeIndex >= 0 && activeEmployeeIndex < employees.length - 1
+      ? employees[activeEmployeeIndex + 1]
+      : null;
 
   const periodOptions = useMemo<PayrollPeriodOption[]>(() => {
     if (availablePeriods.length > 0) return availablePeriods;
@@ -240,9 +284,79 @@ export function PayrollView({
           ? { status: "neutral" as const, label: "Borrador", icon: Clock }
           : { status: "warning" as const, label: "Por Dispersar", icon: Clock };
 
+  const navigateWithFilters = (next: {
+    periodId?: string;
+    year?: string;
+    periodicity?: string;
+  }) => {
+    const params = new URLSearchParams();
+    const y = next.year ?? selectedYear;
+    const p = next.periodicity ?? selectedPeriodicity;
+    if (next.periodId) params.set("periodId", next.periodId);
+    if (y && y !== "all") params.set("year", y);
+    if (p && p !== "all") params.set("periodicity", p);
+    const qs = params.toString();
+    router.push(qs ? `/dashboard/company/payroll?${qs}` : "/dashboard/company/payroll");
+  };
+
   const handleSelectPeriod = (nextPeriodId: string | null) => {
     if (!nextPeriodId || nextPeriodId === activePeriodOptionId) return;
-    router.push(`/dashboard/company/payroll?periodId=${encodeURIComponent(nextPeriodId)}`);
+    navigateWithFilters({ periodId: nextPeriodId });
+  };
+
+  const handleSelectYear = (nextYear: string | null) => {
+    if (!nextYear || nextYear === selectedYear) return;
+    navigateWithFilters({ year: nextYear, periodId: undefined });
+  };
+
+  const handleSelectPeriodicity = (nextPeriodicity: string | null) => {
+    if (!nextPeriodicity || nextPeriodicity === selectedPeriodicity) return;
+    navigateWithFilters({ periodicity: nextPeriodicity, periodId: undefined });
+  };
+
+  const handleBatchAdjustBonuses = async (
+    updates: BatchBonusUpdateItem[]
+  ): Promise<boolean> => {
+    if (isLocked) {
+      toast.error("Periodo cerrado", {
+        description: "No es posible afectar una nómina dispersada o timbrada.",
+      });
+      return false;
+    }
+    if (updates.length === 0) return true;
+
+    try {
+      const results = await Promise.all(
+        updates.map((item) =>
+          adjustEmployeeBonusesAction({
+            employeeId: item.employeeId,
+            punctualityBonus: item.punctualityBonus,
+            attendanceBonus: item.attendanceBonus,
+            performanceBonus: item.performanceBonus,
+            startDate,
+            endDate,
+          })
+        )
+      );
+
+      const failed = results.filter((r) => !r.success);
+      if (failed.length > 0) {
+        toast.error(`Falló la actualización en ${failed.length} colaborador(es)`, {
+          description: failed[0]?.error || "Revisa los montos e intenta nuevamente.",
+        });
+        return false;
+      }
+
+      toast.success(`Se afectaron ${updates.length} colaborador(es)`, {
+        description: "ISR, subsidio al empleo e IMSS recalculados en servidor.",
+      });
+      router.refresh();
+      return true;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Error al guardar cambios en lote.";
+      toast.error("Error al afectar nómina", { description: message });
+      return false;
+    }
   };
 
   const handleAdjustBonus = async (
@@ -447,95 +561,201 @@ export function PayrollView({
     <div className="space-y-6 animate-in fade-in duration-300 font-sans">
       {/* Header translúcido estilo Apple HIG: Clarity, Deference & Depth */}
       <header className="md:sticky md:top-0 z-30 -mx-1 px-1 py-3 backdrop-blur-md bg-background/80 border-b border-border/60">
-        <div className="flex flex-col gap-3.5">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="font-heading text-2xl sm:text-[28px] font-semibold tracking-tight text-foreground">
-                  Nómina & Dispersión
-                </h1>
-                <CompanyStatusBadge
-                  status={fiscalBlockError ? "destructive" : statusBadgeProps.status}
-                  label={fiscalBlockError ? "Cálculo Bloqueado" : statusBadgeProps.label}
-                  icon={fiscalBlockError ? AlertTriangle : statusBadgeProps.icon}
-                />
-                {fiscalVersion && (
-                  <Badge
-                    variant="outline"
-                    className="text-[11px] font-medium text-muted-foreground font-mono border-border/60"
-                  >
-                    {`UMA ${fiscalVersion.uma_diaria} · Sub ${fiscalVersion.subsidio_empleo_mensual}`}
-                  </Badge>
-                )}
-                <Badge variant="secondary" className="text-[11px] font-medium">
-                  PAC Sandbox
-                </Badge>
-              </div>
-              <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">
-                {`${payrollSummary?.periodNumber ? `Periodo #${payrollSummary.periodNumber} · ` : ""}${periodName} (${startDate} al ${endDate}) · Pago: ${payoutDate}`}
-              </p>
-            </div>
-
-            {/* Stepper + Selector de Periodo estilo Nominax sincronizado con ?periodId= */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                aria-label="Periodo anterior"
-                disabled={!previousPeriodOption}
-                onClick={() => previousPeriodOption && handleSelectPeriod(previousPeriodOption.id)}
-                className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 sm:size-9 rounded-lg border-border/60 bg-background/90 shadow-none shrink-0"
-              >
-                <ChevronLeft className="size-4" />
-              </Button>
-
-              <Select
-                value={activePeriodOptionId}
-                onValueChange={handleSelectPeriod}
-              >
-                <SelectTrigger
-                  aria-label="Seleccionar periodo de nómina"
-                  className="w-full sm:w-[290px] min-h-11 sm:min-h-9 rounded-lg border-border/60 bg-background/90 text-xs sm:text-sm shadow-none"
+        <div className="flex flex-col gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="font-heading text-2xl sm:text-[26px] font-semibold tracking-tight text-foreground">
+                Nómina & Dispersión
+              </h1>
+              <CompanyStatusBadge
+                status={fiscalBlockError ? "destructive" : statusBadgeProps.status}
+                label={fiscalBlockError ? "Cálculo Bloqueado" : statusBadgeProps.label}
+                icon={fiscalBlockError ? AlertTriangle : statusBadgeProps.icon}
+              />
+              {fiscalVersion && (
+                <Badge
+                  variant="outline"
+                  className="text-[11px] font-medium text-muted-foreground font-mono border-border/60"
                 >
-                  <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-                    <Calendar className="size-3.5 text-muted-foreground shrink-0" />
-                    <span className="truncate">
-                      <SelectValue>
-                        {activePeriodOption
-                          ? `${activePeriodOption.periodName} · ${getPeriodStatusLabel(activePeriodOption.status)}`
-                          : periodName}
-                      </SelectValue>
-                    </span>
-                  </div>
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {periodOptions.map((opt) => (
-                    <SelectItem key={opt.id} value={opt.id}>
-                      <div className="flex items-center justify-between gap-3 w-full">
-                        <span className="truncate">{opt.periodName}</span>
-                        <span className="text-[11px] text-muted-foreground shrink-0">
-                          {getPeriodStatusLabel(opt.status)}
-                        </span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                aria-label="Periodo siguiente"
-                disabled={!nextPeriodOption}
-                onClick={() => nextPeriodOption && handleSelectPeriod(nextPeriodOption.id)}
-                className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 sm:size-9 rounded-lg border-border/60 bg-background/90 shadow-none shrink-0"
-              >
-                <ChevronRight className="size-4" />
-              </Button>
+                  {`UMA ${fiscalVersion.uma_diaria} · Sub ${fiscalVersion.subsidio_empleo_mensual}`}
+                </Badge>
+              )}
+              <Badge variant="secondary" className="text-[11px] font-medium">
+                PAC Sandbox
+              </Badge>
             </div>
           </div>
+
+          {/* Barra de Contexto Operativo estilo Nominax (Periodo + Periodicidad + Año + Empleado Activo) */}
+            <div className="rounded-xl border border-border/60 bg-muted/30 p-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
+              {/* Bloque izquierdo: Periodo ◄ ► + Periodicidad + Año */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1.5 hidden sm:inline">
+                  Periodo
+                </span>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  aria-label="Periodo anterior"
+                  disabled={!previousPeriodOption}
+                  onClick={() => previousPeriodOption && handleSelectPeriod(previousPeriodOption.id)}
+                  className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
+                >
+                  <ChevronLeft className="size-4" />
+                </Button>
+
+                <Select value={activePeriodOptionId} onValueChange={handleSelectPeriod}>
+                  <SelectTrigger
+                    aria-label="Seleccionar periodo de nómina"
+                    className="w-full sm:w-[250px] min-h-11 sm:min-h-8 sm:h-8 rounded-lg border-border/60 bg-background text-xs shadow-none"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                      <Calendar className="size-3.5 text-muted-foreground shrink-0" />
+                      <span className="truncate">
+                        <SelectValue>
+                          {activePeriodOption
+                            ? `${activePeriodOption.periodName} · ${getPeriodStatusLabel(activePeriodOption.status)}`
+                            : periodName}
+                        </SelectValue>
+                      </span>
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {periodOptions.map((opt) => (
+                      <SelectItem key={opt.id} value={opt.id}>
+                        <div className="flex items-center justify-between gap-3 w-full">
+                          <span className="truncate">{opt.periodName}</span>
+                          <span className="text-[11px] text-muted-foreground shrink-0">
+                            {getPeriodStatusLabel(opt.status)}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  aria-label="Periodo siguiente"
+                  disabled={!nextPeriodOption}
+                  onClick={() => nextPeriodOption && handleSelectPeriod(nextPeriodOption.id)}
+                  className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+
+                <Select value={selectedPeriodicity} onValueChange={handleSelectPeriodicity}>
+                  <SelectTrigger
+                    aria-label="Filtrar por periodicidad"
+                    className="w-[125px] min-h-11 sm:min-h-8 sm:h-8 rounded-lg border-border/60 bg-background text-xs shadow-none"
+                  >
+                    <SelectValue>{PERIODICITY_LABELS[selectedPeriodicity] ?? "Todas"}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas</SelectItem>
+                    <SelectItem value="quincenal">Quincenal</SelectItem>
+                    <SelectItem value="semanal">Semanal</SelectItem>
+                    <SelectItem value="catorcenal">Catorcenal</SelectItem>
+                    <SelectItem value="mensual">Mensual</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Select value={selectedYear} onValueChange={handleSelectYear}>
+                  <SelectTrigger
+                    aria-label="Filtrar por año fiscal"
+                    className="w-[92px] min-h-11 sm:min-h-8 sm:h-8 rounded-lg border-border/60 bg-background text-xs tabular-nums shadow-none"
+                  >
+                    <SelectValue>{selectedYear === "all" ? "Año" : selectedYear}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos</SelectItem>
+                    {(availableYears.length > 0 ? availableYears : [startDate.slice(0, 4)]).map(
+                      (yr) => (
+                        <SelectItem key={yr} value={yr}>
+                          {yr}
+                        </SelectItem>
+                      )
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Bloque derecho: Empleado Activo ◄ ► + Acceso directo a Recibo */}
+              {employees.length > 0 && activeEmployee && (
+                <div className="flex flex-wrap items-center gap-1.5 xl:border-l xl:border-border/60 xl:pl-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1 hidden sm:inline">
+                    Empleado
+                  </span>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    aria-label="Empleado anterior"
+                    disabled={!prevActiveEmployee}
+                    onClick={() =>
+                      prevActiveEmployee && setActiveEmployeeId(prevActiveEmployee.employeeId)
+                    }
+                    className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </Button>
+
+                  <Select
+                    value={activeEmployee.employeeId}
+                    onValueChange={(val) => val && setActiveEmployeeId(val)}
+                  >
+                    <SelectTrigger
+                      aria-label="Seleccionar empleado activo"
+                      className="w-full sm:w-[220px] min-h-11 sm:min-h-8 sm:h-8 rounded-lg border-border/60 bg-background text-xs shadow-none"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                        <Users className="size-3.5 text-muted-foreground shrink-0" />
+                        <span className="truncate">
+                          <SelectValue>
+                            {`${activeEmployee.employeeCode ? `${activeEmployee.employeeCode} · ` : ""}${activeEmployee.employeeName}`}
+                          </SelectValue>
+                        </span>
+                      </div>
+                    </SelectTrigger>
+                    <SelectContent align="end">
+                      {employees.map((emp) => (
+                        <SelectItem key={emp.employeeId} value={emp.employeeId}>
+                          {`${emp.employeeCode ? `${emp.employeeCode} · ` : ""}${emp.employeeName}`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    aria-label="Empleado siguiente"
+                    disabled={!nextActiveEmployee}
+                    onClick={() =>
+                      nextActiveEmployee && setActiveEmployeeId(nextActiveEmployee.employeeId)
+                    }
+                    className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
+                  >
+                    <ChevronRight className="size-4" />
+                  </Button>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setSelectedSlipEmployee(activeEmployee)}
+                    className="min-h-11 sm:min-h-8 sm:h-8 px-2.5 text-xs gap-1 rounded-lg border-border/60 bg-background shadow-none shrink-0"
+                  >
+                    <Eye className="size-3.5 text-primary" />
+                    <span>Recibo</span>
+                  </Button>
+                </div>
+              )}
+            </div>
 
           {/* Barra de acciones con jerarquía estricta: 1 CTA primario sólido + secundarios sutiles */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
@@ -747,9 +967,22 @@ export function PayrollView({
           <PayrollPrenominaTab
             employees={employees}
             payrollStatus={currentStatus}
+            periodMeta={{
+              periodName,
+              periodNumber: payrollSummary?.periodNumber,
+              periodType: payrollSummary?.periodType ?? "quincenal",
+              startDate,
+              endDate,
+              payoutDate,
+              statusLabel: statusBadgeProps.label,
+              statusType: statusBadgeProps.status,
+            }}
+            activeEmployeeId={activeEmployeeId}
+            onSelectActiveEmployee={setActiveEmployeeId}
             onSelectAdjust={setSelectedAdjustEmployee}
             onSelectSlip={setSelectedSlipEmployee}
             onRetryStamp={requestStampPayroll}
+            onBatchAdjustBonuses={handleBatchAdjustBonuses}
           />
         </TabsContent>
 

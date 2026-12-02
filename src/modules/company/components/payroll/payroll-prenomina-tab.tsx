@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  DollarSign,
   Clock,
   Users,
   Search,
@@ -12,11 +11,12 @@ import {
   Edit2,
   AlertTriangle,
   AlertCircle,
-  CreditCard,
   CheckCircle2,
   Lock,
   RefreshCw,
   XCircle,
+  Loader2,
+  Check,
 } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -56,17 +56,33 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { PayrollEmployeeItem } from "../../types/payroll";
+import type { PayrollEmployeeItem, PayrollPeriodSummary } from "../../types/payroll";
+import type { BatchBonusUpdateItem } from "../payroll-view";
 import { formatMXN } from "../../utils/payroll-calculator";
-import { CompanyStatusBadge } from "../shared/company-status-badge";
+import { CompanyStatusBadge, type StatusType } from "../shared/company-status-badge";
 import { AttentionBanner } from "../shared/attention-banner";
+
+export interface PayrollPeriodMeta {
+  periodName: string;
+  periodNumber?: number;
+  periodType: PayrollPeriodSummary["periodType"];
+  startDate: string;
+  endDate: string;
+  payoutDate: string;
+  statusLabel: string;
+  statusType: StatusType;
+}
 
 interface PayrollPrenominaTabProps {
   employees: PayrollEmployeeItem[];
   payrollStatus: "borrador" | "calculada" | "pagada" | "timbrada";
+  periodMeta: PayrollPeriodMeta;
+  activeEmployeeId?: string;
+  onSelectActiveEmployee?: (employeeId: string) => void;
   onSelectAdjust: (employee: PayrollEmployeeItem) => void;
   onSelectSlip: (employee: PayrollEmployeeItem) => void;
   onRetryStamp?: () => void;
+  onBatchAdjustBonuses?: (updates: BatchBonusUpdateItem[]) => Promise<boolean>;
 }
 
 interface IncidentPill {
@@ -75,6 +91,32 @@ interface IncidentPill {
   className: string;
   href?: string;
   linkLabel?: string;
+}
+
+interface BonusDraft {
+  punctuality: string;
+  attendance: string;
+  performance: string;
+}
+
+const PERIOD_TYPE_LABEL: Record<PayrollPeriodSummary["periodType"], string> = {
+  quincenal: "Quincenal",
+  semanal: "Semanal",
+  catorcenal: "Catorcenal",
+  mensual: "Mensual",
+};
+
+function sanitizeDecimal(raw: string): string {
+  const cleaned = raw.replace(/[^0-9.]/g, "");
+  const parts = cleaned.split(".");
+  if (parts.length <= 2) return cleaned;
+  return `${parts[0]}.${parts.slice(1).join("")}`;
+}
+
+function parseNonNeg(raw: string): number {
+  if (!raw.trim()) return 0;
+  const n = Number.parseFloat(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
 function buildEmployeeIncidentPills(emp: PayrollEmployeeItem): IncidentPill[] {
@@ -129,7 +171,7 @@ function buildEmployeeIncidentPills(emp: PayrollEmployeeItem): IncidentPill[] {
     const eq = emp.delayAbsenceEquivalents ?? 0;
     pills.push({
       key: "delays",
-      label: `${emp.incidentDelays ?? 0} retardos → ${eq} ${eq === 1 ? "falta" : "faltas"} (−$${(emp.delayConversionDeduction ?? 0).toLocaleString()})`,
+      label: `${emp.incidentDelays ?? 0} retardos → ${eq} ${eq === 1 ? "falta" : "faltas"} (-${formatMXN(emp.delayConversionDeduction ?? 0)})`,
       className: "bg-warning text-warning-foreground border-transparent",
     });
   }
@@ -170,13 +212,20 @@ function buildEmployeeIncidentPills(emp: PayrollEmployeeItem): IncidentPill[] {
 export function PayrollPrenominaTab({
   employees,
   payrollStatus,
+  periodMeta,
+  activeEmployeeId,
+  onSelectActiveEmployee,
   onSelectAdjust,
   onSelectSlip,
   onRetryStamp,
+  onBatchAdjustBonuses,
 }: PayrollPrenominaTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState<string>("all");
   const [density, setDensity] = useState<"standard" | "compact">("standard");
+  const [isBatchEditMode, setIsBatchEditMode] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, BonusDraft>>({});
+  const [isSavingBatch, setIsSavingBatch] = useState(false);
 
   const isLocked = payrollStatus === "pagada" || payrollStatus === "timbrada";
   const isCompact = density === "compact";
@@ -207,6 +256,82 @@ export function PayrollPrenominaTab({
     (e) => !e.bankAccount?.clabe || !/^\d{18}$/.test(e.bankAccount.clabe.trim())
   );
   const cfdiErrorCount = employees.filter((e) => e.cfdi?.status === "error").length;
+
+  const getEmployeeDraft = (emp: PayrollEmployeeItem): BonusDraft => {
+    if (drafts[emp.employeeId]) return drafts[emp.employeeId];
+    return {
+      punctuality: emp.punctualityBonus > 0 ? String(emp.punctualityBonus) : "",
+      attendance: emp.attendanceBonus > 0 ? String(emp.attendanceBonus) : "",
+      performance: emp.performanceBonus > 0 ? String(emp.performanceBonus) : "",
+    };
+  };
+
+  const updateDraftField = (
+    emp: PayrollEmployeeItem,
+    field: keyof BonusDraft,
+    value: string
+  ) => {
+    const clean = sanitizeDecimal(value);
+    setDrafts((prev) => ({
+      ...prev,
+      [emp.employeeId]: {
+        ...getEmployeeDraft(emp),
+        [field]: clean,
+      },
+    }));
+  };
+
+  const dirtyUpdates = useMemo<BatchBonusUpdateItem[]>(() => {
+    const updates: BatchBonusUpdateItem[] = [];
+    for (const emp of employees) {
+      const draft = drafts[emp.employeeId];
+      if (!draft) continue;
+      const p = parseNonNeg(draft.punctuality);
+      const a = parseNonNeg(draft.attendance);
+      const perf = parseNonNeg(draft.performance);
+      if (
+        p !== emp.punctualityBonus ||
+        a !== emp.attendanceBonus ||
+        perf !== emp.performanceBonus
+      ) {
+        updates.push({
+          employeeId: emp.employeeId,
+          punctualityBonus: p,
+          attendanceBonus: a,
+          performanceBonus: perf,
+        });
+      }
+    }
+    return updates;
+  }, [employees, drafts]);
+
+  const handleEnterBatchEdit = () => {
+    if (isLocked) return;
+    setDrafts({});
+    setIsBatchEditMode(true);
+  };
+
+  const handleCancelBatchEdit = () => {
+    setDrafts({});
+    setIsBatchEditMode(false);
+  };
+
+  const handleSaveBatchEdit = async () => {
+    if (!onBatchAdjustBonuses || dirtyUpdates.length === 0) {
+      setIsBatchEditMode(false);
+      return;
+    }
+    setIsSavingBatch(true);
+    try {
+      const ok = await onBatchAdjustBonuses(dirtyUpdates);
+      if (ok) {
+        setDrafts({});
+        setIsBatchEditMode(false);
+      }
+    } finally {
+      setIsSavingBatch(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -243,89 +368,107 @@ export function PayrollPrenominaTab({
         </div>
       )}
 
-      {/* KPIs con jerarquía Apple HIG: Dispersión Neta como cifra maestra */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card
-          size="sm"
-          className="gap-1.5 p-4 rounded-xl bg-primary/[0.04] border-primary/20 shadow-none"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-primary truncate">
-              Dispersión Neta
-            </span>
-            <div className="size-6 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <CreditCard className="size-3.5" />
+      {/* Resumen de Nómina 2-columnas estilo Nominax Modernizado (Apple HIG) */}
+      <Card className="overflow-hidden border-border/60 shadow-none">
+        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-border/60">
+          {/* Izquierda: Ficha del Periodo (Periodo, Fechas, Fecha de Pago, Estatus) */}
+          <div className="lg:col-span-7 p-4 sm:p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Resumen de Nómina
+              </span>
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                {PERIOD_TYPE_LABEL[periodMeta.periodType]} · Ordinaria
+              </span>
             </div>
-          </div>
-          <div className="text-2xl font-semibold text-primary tracking-tight tabular-nums leading-tight">
-            {formatMXN(totalNetCalculated)}{" "}
-            <span className="text-xs font-medium text-primary/70">MXN</span>
-          </div>
-          <p className="text-[11px] text-muted-foreground leading-tight truncate">
-            {`Neto estimado a dispersar (${employees.length} colab.)`}
-          </p>
-        </Card>
 
-        <Card size="sm" className="gap-1.5 p-4 rounded-xl border-border/60 shadow-none">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground truncate">
-              Percepciones Brutas
-            </span>
-            <div className="size-6 rounded-md bg-muted text-foreground flex items-center justify-center shrink-0">
-              <DollarSign className="size-3.5" />
-            </div>
-          </div>
-          <div className="text-lg font-semibold text-foreground tracking-tight tabular-nums leading-tight">
-            {formatMXN(totalGrossCalculated)}{" "}
-            <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
-          </div>
-          <p className="text-[11px] text-muted-foreground leading-tight truncate tabular-nums">
-            {totalOvertimeCalculated > 0
-              ? `Incluye +${formatMXN(totalOvertimeCalculated)} horas extras`
-              : "Sueldos base, bonos y prima"}
-          </p>
-        </Card>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
+              <div className="flex items-baseline justify-between sm:justify-start sm:gap-2">
+                <dt className="text-muted-foreground font-medium sm:w-24 shrink-0">Periodo:</dt>
+                <dd className="font-semibold text-foreground truncate">
+                  {periodMeta.periodNumber
+                    ? `#${periodMeta.periodNumber} · ${periodMeta.periodName}`
+                    : periodMeta.periodName}
+                </dd>
+              </div>
 
-        <Card size="sm" className="gap-1.5 p-4 rounded-xl border-border/60 shadow-none">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground truncate">
-              Deducciones Totales
-            </span>
-            <div className="size-6 rounded-md bg-error text-error-foreground flex items-center justify-center shrink-0">
-              <AlertTriangle className="size-3.5" />
-            </div>
-          </div>
-          <div className="text-lg font-semibold text-destructive tracking-tight tabular-nums leading-tight">
-            -{formatMXN(totalDeductionsCalculated)}{" "}
-            <span className="text-[11px] font-medium text-muted-foreground">MXN</span>
-          </div>
-          <p className="text-[11px] text-muted-foreground leading-tight truncate">
-            ISR, IMSS 2.375%, INFONAVIT y faltas
-          </p>
-        </Card>
+              <div className="flex items-baseline justify-between sm:justify-start sm:gap-2">
+                <dt className="text-muted-foreground font-medium sm:w-24 shrink-0">Estatus:</dt>
+                <dd>
+                  <CompanyStatusBadge
+                    status={periodMeta.statusType}
+                    label={periodMeta.statusLabel}
+                  />
+                </dd>
+              </div>
 
-        <Card size="sm" className="gap-1.5 p-4 rounded-xl border-border/60 shadow-none">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground truncate">
-              Colaboradores
-            </span>
-            <div className="size-6 rounded-md bg-muted text-foreground flex items-center justify-center shrink-0">
-              <Users className="size-3.5" />
+              <div className="flex items-baseline justify-between sm:justify-start sm:gap-2">
+                <dt className="text-muted-foreground font-medium sm:w-24 shrink-0">Fechas:</dt>
+                <dd className="font-medium text-foreground tabular-nums">
+                  {`Del ${periodMeta.startDate} al ${periodMeta.endDate}`}
+                </dd>
+              </div>
+
+              <div className="flex items-baseline justify-between sm:justify-start sm:gap-2">
+                <dt className="text-muted-foreground font-medium sm:w-24 shrink-0">
+                  Fecha de Pago:
+                </dt>
+                <dd className="font-semibold text-foreground tabular-nums">
+                  {periodMeta.payoutDate}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Derecha: Cuadre Financiero (Percepciones, Deducciones, Empleados, Neto a Pagar) */}
+          <div className="lg:col-span-5 flex flex-col justify-between bg-muted/15">
+            <div className="p-4 sm:px-5 sm:py-3.5 space-y-1.5 text-xs tabular-nums">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-muted-foreground">
+                  Percepciones
+                  {totalOvertimeCalculated > 0 && (
+                    <span className="text-[11px] ml-1.5">
+                      {`(+${formatMXN(totalOvertimeCalculated)} hrs extra)`}
+                    </span>
+                  )}
+                </span>
+                <span className="font-semibold text-foreground text-right">
+                  {formatMXN(totalGrossCalculated)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-muted-foreground">Deducciones (ISR, IMSS, INFONAVIT)</span>
+                <span className="font-semibold text-destructive text-right">
+                  -{formatMXN(totalDeductionsCalculated)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-muted-foreground">Colaboradores</span>
+                <span className="font-medium text-foreground text-right">
+                  {employees.length}
+                  {employeesWithoutBank.length > 0 && (
+                    <span className="text-warning-foreground ml-1.5">
+                      {`(${employeesWithoutBank.length} sin CLABE)`}
+                    </span>
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className="px-4 sm:px-5 py-3 bg-primary/[0.05] border-t border-primary/15 flex items-center justify-between gap-3 tabular-nums">
+              <span className="text-xs font-semibold text-primary uppercase tracking-wider">
+                Neto a Pagar
+              </span>
+              <span className="text-xl sm:text-2xl font-semibold tracking-tight text-primary">
+                {formatMXN(totalNetCalculated)}{" "}
+                <span className="text-xs font-medium text-primary/70">MXN</span>
+              </span>
             </div>
           </div>
-          <div className="text-lg font-semibold text-foreground tracking-tight tabular-nums leading-tight">
-            {employees.length}{" "}
-            <span className="text-[11px] font-medium text-muted-foreground">activos</span>
-          </div>
-          <p className="text-[11px] text-muted-foreground leading-tight truncate tabular-nums">
-            {cfdiErrorCount > 0
-              ? `${cfdiErrorCount} con error de timbrado SAT`
-              : employeesWithoutBank.length > 0
-                ? `${employeesWithoutBank.length} pendiente(s) de CLABE`
-                : "100% con CLABE bancaria lista"}
-          </p>
-        </Card>
-      </div>
+        </div>
+      </Card>
 
       {/* Alerta de cuentas CLABE faltantes */}
       {employeesWithoutBank.length > 0 && (
@@ -336,15 +479,15 @@ export function PayrollPrenominaTab({
         />
       )}
 
-      {/* Tabla de Pre-Nómina */}
+      {/* Tabla de Resumen / Pre-Nómina */}
       <Card className="overflow-hidden border-border/60 shadow-none">
         <div className="p-4 sm:p-5 border-b border-border/60 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
           <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
             <div className="relative flex-1 max-w-md">
               <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                aria-label="Buscar colaborador, puesto o departamento"
-                placeholder="Buscar colaborador, puesto o departamento..."
+                aria-label="Buscar colaborador, número, puesto o departamento"
+                placeholder="Buscar colaborador, número, puesto o área..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 w-full min-h-11 sm:min-h-9 border-border/60 shadow-none"
@@ -377,41 +520,111 @@ export function PayrollPrenominaTab({
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-center flex-wrap">
-            <div
-              role="group"
-              aria-label="Densidad de tabla"
-              className="inline-flex items-center rounded-lg border border-border/60 bg-muted/40 p-0.5 text-xs"
-            >
-              <button
+            {/* Botón Afectar Nómina (Edición rápida masiva en línea) */}
+            {!isLocked && onBatchAdjustBonuses && employees.length > 0 && (
+              <Button
                 type="button"
-                onClick={() => setDensity("standard")}
-                aria-pressed={!isCompact}
-                className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
-                  !isCompact
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                size="sm"
+                variant={isBatchEditMode ? "secondary" : "outline"}
+                onClick={isBatchEditMode ? handleCancelBatchEdit : handleEnterBatchEdit}
+                disabled={isSavingBatch}
+                className="min-h-11 sm:min-h-8 text-xs gap-1.5 border-border/60 shadow-none"
               >
-                Estándar
-              </button>
-              <button
-                type="button"
-                onClick={() => setDensity("compact")}
-                aria-pressed={isCompact}
-                className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
-                  isCompact
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                <Edit2 className="size-3.5" />
+                <span>{isBatchEditMode ? "Salir de Afectar" : "Afectar Nómina"}</span>
+              </Button>
+            )}
+
+            {!isBatchEditMode && (
+              <div
+                role="group"
+                aria-label="Densidad de tabla"
+                className="inline-flex items-center rounded-lg border border-border/60 bg-muted/40 p-0.5 text-xs"
               >
-                Compacto
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setDensity("standard")}
+                  aria-pressed={!isCompact}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    !isCompact
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Estándar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDensity("compact")}
+                  aria-pressed={isCompact}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    isCompact
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Compacto
+                </button>
+              </div>
+            )}
+
             <Badge variant="secondary" className="text-xs font-medium tabular-nums">
-              {`${filteredEmployees.length} de ${employees.length} colaboradores`}
+              {`${filteredEmployees.length} de ${employees.length}`}
             </Badge>
           </div>
         </div>
+
+        {/* Barra de confirmación de Afectar Nómina (edición masiva en línea) */}
+        {isBatchEditMode && (
+          <div className="px-4 sm:px-5 py-2.5 bg-primary/[0.04] border-b border-primary/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-foreground">
+              <Edit2 className="size-3.5 text-primary shrink-0" />
+              <span>
+                <strong>Modo Afectar Nómina:</strong> edita bonos directamente en la tabla (usa{" "}
+                <kbd className="px-1 py-0.5 rounded bg-muted border border-border/60 font-mono text-[10px]">
+                  Tab
+                </kbd>{" "}
+                para avanzar). ISR e IMSS se recalcularán en servidor al guardar.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isSavingBatch}
+                onClick={handleCancelBatchEdit}
+                className="min-h-9 sm:min-h-8 text-xs"
+              >
+                Descartar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                disabled={isSavingBatch || dirtyUpdates.length === 0}
+                onClick={() => void handleSaveBatchEdit()}
+                className="min-h-9 sm:min-h-8 text-xs gap-1.5"
+              >
+                {isSavingBatch ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="size-3.5" />
+                    <span>
+                      {dirtyUpdates.length > 0
+                        ? `Guardar ${dirtyUpdates.length} cambio(s)`
+                        : "Sin cambios"}
+                    </span>
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {employees.length === 0 ? (
           <div className="p-8">
@@ -454,6 +667,104 @@ export function PayrollPrenominaTab({
               </EmptyHeader>
             </Empty>
           </div>
+        ) : isBatchEditMode ? (
+          /* Vista de Edición Rápida Masiva ("Afectar Nómina") */
+          <div className="overflow-x-auto max-h-[68vh]">
+            <Table>
+              <TableHeader className="sticky top-0 z-20 bg-muted/80 backdrop-blur-sm">
+                <TableRow className="border-border/60 hover:bg-transparent">
+                  <TableHead className="w-16 font-mono text-xs">No.</TableHead>
+                  <TableHead className="min-w-[220px]">Colaborador</TableHead>
+                  <TableHead className="text-right w-32">Puntualidad</TableHead>
+                  <TableHead className="text-right w-32">Asistencia</TableHead>
+                  <TableHead className="text-right w-32">Desempeño</TableHead>
+                  <TableHead className="text-right">Percepciones (est.)</TableHead>
+                  <TableHead className="text-right">Neto actual</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredEmployees.map((emp) => {
+                  const draft = getEmployeeDraft(emp);
+                  const p = parseNonNeg(draft.punctuality);
+                  const a = parseNonNeg(draft.attendance);
+                  const perf = parseNonNeg(draft.performance);
+                  const isDirty =
+                    p !== emp.punctualityBonus ||
+                    a !== emp.attendanceBonus ||
+                    perf !== emp.performanceBonus;
+                  const estGross =
+                    emp.baseSalaryPeriod +
+                    emp.overtimePay +
+                    p +
+                    a +
+                    perf +
+                    (emp.vacationPremiumPay ?? 0) +
+                    (emp.imssComplementPay ?? 0);
+
+                  return (
+                    <TableRow
+                      key={emp.id}
+                      className={`border-border/60 ${isDirty ? "bg-primary/[0.04]" : ""}`}
+                    >
+                      <TableCell className="font-mono text-xs text-muted-foreground tabular-nums py-2">
+                        {emp.employeeCode || "—"}
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <div className="font-medium text-sm text-foreground truncate max-w-[240px]">
+                          {emp.employeeName}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground truncate max-w-[240px]">
+                          {emp.jobTitle} · {emp.department}
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Bono de puntualidad para ${emp.employeeName}`}
+                          placeholder="0.00"
+                          disabled={isSavingBatch}
+                          value={draft.punctuality}
+                          onChange={(e) => updateDraftField(emp, "punctuality", e.target.value)}
+                          className="h-9 text-right tabular-nums text-xs border-border/60 shadow-none"
+                        />
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Bono de asistencia para ${emp.employeeName}`}
+                          placeholder="0.00"
+                          disabled={isSavingBatch}
+                          value={draft.attendance}
+                          onChange={(e) => updateDraftField(emp, "attendance", e.target.value)}
+                          className="h-9 text-right tabular-nums text-xs border-border/60 shadow-none"
+                        />
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Bono de desempeño para ${emp.employeeName}`}
+                          placeholder="0.00"
+                          disabled={isSavingBatch}
+                          value={draft.performance}
+                          onChange={(e) => updateDraftField(emp, "performance", e.target.value)}
+                          className="h-9 text-right tabular-nums text-xs border-border/60 shadow-none"
+                        />
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-sm font-semibold text-foreground py-2">
+                        {formatMXN(estGross)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-sm font-bold text-primary py-2">
+                        {formatMXN(emp.netPayEstimated)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
         ) : (
           <div className="overflow-x-auto max-h-[68vh]">
             <Table>
@@ -482,10 +793,18 @@ export function PayrollPrenominaTab({
                   const hiddenPills = incidentPills.slice(2);
                   const cfdiStatus = emp.cfdi?.status ?? "pendiente";
                   const cellPadding = isCompact ? "py-1.5" : "";
+                  const isActiveRow = activeEmployeeId === emp.employeeId;
 
                   const handleRowClick = (e: React.MouseEvent<HTMLTableRowElement>) => {
                     const target = e.target as HTMLElement | null;
                     if (target?.closest("button, a, [role='button']")) return;
+                    onSelectActiveEmployee?.(emp.employeeId);
+                  };
+
+                  const handleRowDoubleClick = (e: React.MouseEvent<HTMLTableRowElement>) => {
+                    const target = e.target as HTMLElement | null;
+                    if (target?.closest("button, a, [role='button']")) return;
+                    onSelectActiveEmployee?.(emp.employeeId);
                     onSelectSlip(emp);
                   };
 
@@ -493,7 +812,11 @@ export function PayrollPrenominaTab({
                     <TableRow
                       key={emp.id}
                       onClick={handleRowClick}
-                      className="group border-border/60 cursor-pointer"
+                      onDoubleClick={handleRowDoubleClick}
+                      data-selected={isActiveRow ? "true" : undefined}
+                      className={`group border-border/60 cursor-pointer transition-colors ${
+                        isActiveRow ? "bg-primary/[0.06] hover:bg-primary/[0.08]" : ""
+                      }`}
                     >
                       <TableCell
                         className={`font-mono text-xs text-muted-foreground tabular-nums ${cellPadding}`}
@@ -503,7 +826,11 @@ export function PayrollPrenominaTab({
 
                       {/* Columna fija de Colaborador con truncado seguro y pills colapsadas */}
                       <TableCell
-                        className={`md:sticky md:left-0 md:z-10 bg-card group-hover:bg-muted/30 max-w-[260px] whitespace-normal md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] transition-colors ${cellPadding}`}
+                        className={`md:sticky md:left-0 md:z-10 max-w-[260px] whitespace-normal md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] transition-colors ${
+                          isActiveRow
+                            ? "bg-primary/[0.06] group-hover:bg-primary/[0.08]"
+                            : "bg-card group-hover:bg-muted/30"
+                        } ${cellPadding}`}
                       >
                         <div className="flex items-start gap-2.5">
                           {!isCompact && (
@@ -641,7 +968,7 @@ export function PayrollPrenominaTab({
                         </span>
                       </TableCell>
 
-                      {/* Estados CFDI granulares + CLABE bancaria con señal no dependiente de color */}
+                      {/* Estados CFDI granulares + CLABE bancaria */}
                       <TableCell className={cellPadding}>
                         <div className="flex flex-col gap-1 items-start">
                           {cfdiStatus === "timbrado" ? (
@@ -720,7 +1047,7 @@ export function PayrollPrenominaTab({
                         </div>
                       </TableCell>
 
-                      <TableCell className="text-right">
+                      <TableCell className={`text-right ${cellPadding}`}>
                         <div className="flex items-center justify-end gap-1.5">
                           {isLocked ? (
                             <Tooltip>
@@ -757,7 +1084,10 @@ export function PayrollPrenominaTab({
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => onSelectSlip(emp)}
+                            onClick={() => {
+                              onSelectActiveEmployee?.(emp.employeeId);
+                              onSelectSlip(emp);
+                            }}
                             className="min-h-11 sm:min-h-8 px-2.5 text-xs gap-1 border-border/60 shadow-none"
                           >
                             <Eye className="size-3.5" />
