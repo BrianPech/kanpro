@@ -1,12 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import {
   Printer,
   CheckCircle2,
   ShieldCheck,
   FileCode,
   ExternalLink,
+  ChevronLeft,
+  ChevronRight,
 } from "@/components/ui/icons";
 import {
   Dialog,
@@ -36,6 +38,8 @@ interface PayrollSlipModalProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   employee: PayrollEmployeeItem | null;
+  employees?: PayrollEmployeeItem[];
+  onSelectEmployee?: (employee: PayrollEmployeeItem) => void;
   periodName: string;
   companyName?: string;
   companyFiscal?: CompanyPayrollFiscalInfo;
@@ -49,6 +53,8 @@ export function PayrollSlipModal({
   isOpen,
   onOpenChange,
   employee,
+  employees = [],
+  onSelectEmployee,
   periodName,
   companyName = "K'anPro Solutions S.A. de C.V.",
   companyFiscal,
@@ -57,6 +63,34 @@ export function PayrollSlipModal({
   periodNumber,
   periodType,
 }: PayrollSlipModalProps) {
+  const currentIndex = employee
+    ? employees.findIndex((item) => item.id === employee.id)
+    : -1;
+  const canNavigate = Boolean(onSelectEmployee && employees.length > 1 && currentIndex >= 0);
+  const prevEmployee = canNavigate && currentIndex > 0 ? employees[currentIndex - 1] : null;
+  const nextEmployee =
+    canNavigate && currentIndex < employees.length - 1 ? employees[currentIndex + 1] : null;
+
+  useEffect(() => {
+    if (!isOpen || !canNavigate || !onSelectEmployee) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+
+      if (event.key === "ArrowLeft" && prevEmployee) {
+        event.preventDefault();
+        onSelectEmployee(prevEmployee);
+      } else if (event.key === "ArrowRight" && nextEmployee) {
+        event.preventDefault();
+        onSelectEmployee(nextEmployee);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, canNavigate, onSelectEmployee, prevEmployee, nextEmployee]);
+
   if (!employee) return null;
 
   const isStamped = Boolean(employee.cfdi && employee.cfdi.status === "timbrado");
@@ -153,11 +187,42 @@ export function PayrollSlipModal({
           </div>
 
           <DialogTitle className="text-lg font-bold text-foreground tracking-tight">
+            {employee.employeeCode ? `${employee.employeeCode} · ` : ""}
             {employee.employeeName}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             {employee.jobTitle} · {employee.department} · Periodo: {periodName}
           </DialogDescription>
+
+          {canNavigate && onSelectEmployee && (
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!prevEmployee}
+                onClick={() => prevEmployee && onSelectEmployee(prevEmployee)}
+                className="min-h-9 px-2.5 text-xs gap-1 border-border/60 shadow-none"
+              >
+                <ChevronLeft className="size-3.5" />
+                <span>Anterior</span>
+              </Button>
+              <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                {`Recibo ${currentIndex + 1} de ${employees.length} · Usa ← →`}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!nextEmployee}
+                onClick={() => nextEmployee && onSelectEmployee(nextEmployee)}
+                className="min-h-9 px-2.5 text-xs gap-1 border-border/60 shadow-none"
+              >
+                <span>Siguiente</span>
+                <ChevronRight className="size-3.5" />
+              </Button>
+            </div>
+          )}
         </DialogHeader>
 
         <div className="space-y-4 pt-1 text-xs">

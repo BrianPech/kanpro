@@ -176,8 +176,10 @@ export function PayrollPrenominaTab({
 }: PayrollPrenominaTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState<string>("all");
+  const [density, setDensity] = useState<"standard" | "compact">("standard");
 
   const isLocked = payrollStatus === "pagada" || payrollStatus === "timbrada";
+  const isCompact = density === "compact";
 
   const departments = useMemo(
     () => Array.from(new Set(employees.map((e) => e.department).filter(Boolean))).sort(),
@@ -189,6 +191,7 @@ export function PayrollPrenominaTab({
     return employees.filter((e) => {
       const matchesSearch =
         e.employeeName.toLowerCase().includes(q) ||
+        (e.employeeCode || "").toLowerCase().includes(q) ||
         e.jobTitle.toLowerCase().includes(q) ||
         e.department.toLowerCase().includes(q);
       const matchesDept = departmentFilter === "all" || e.department === departmentFilter;
@@ -373,7 +376,37 @@ export function PayrollPrenominaTab({
             )}
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-center">
+          <div className="flex items-center gap-2 self-start sm:self-center flex-wrap">
+            <div
+              role="group"
+              aria-label="Densidad de tabla"
+              className="inline-flex items-center rounded-lg border border-border/60 bg-muted/40 p-0.5 text-xs"
+            >
+              <button
+                type="button"
+                onClick={() => setDensity("standard")}
+                aria-pressed={!isCompact}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                  !isCompact
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Estándar
+              </button>
+              <button
+                type="button"
+                onClick={() => setDensity("compact")}
+                aria-pressed={isCompact}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                  isCompact
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Compacto
+              </button>
+            </div>
             <Badge variant="secondary" className="text-xs font-medium tabular-nums">
               {`${filteredEmployees.length} de ${employees.length} colaboradores`}
             </Badge>
@@ -426,6 +459,7 @@ export function PayrollPrenominaTab({
             <Table>
               <TableHeader className="sticky top-0 z-20 bg-muted/80 backdrop-blur-sm">
                 <TableRow className="border-border/60 hover:bg-transparent">
+                  <TableHead className="w-16 font-mono text-xs">No.</TableHead>
                   <TableHead className="md:sticky md:left-0 md:z-30 bg-muted/95 backdrop-blur-sm min-w-[230px] max-w-[260px] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                     Colaborador
                   </TableHead>
@@ -447,25 +481,69 @@ export function PayrollPrenominaTab({
                   const visiblePills = incidentPills.slice(0, 2);
                   const hiddenPills = incidentPills.slice(2);
                   const cfdiStatus = emp.cfdi?.status ?? "pendiente";
+                  const cellPadding = isCompact ? "py-1.5" : "";
+
+                  const handleRowClick = (e: React.MouseEvent<HTMLTableRowElement>) => {
+                    const target = e.target as HTMLElement | null;
+                    if (target?.closest("button, a, [role='button']")) return;
+                    onSelectSlip(emp);
+                  };
 
                   return (
-                    <TableRow key={emp.id} className="group border-border/60">
+                    <TableRow
+                      key={emp.id}
+                      onClick={handleRowClick}
+                      className="group border-border/60 cursor-pointer"
+                    >
+                      <TableCell
+                        className={`font-mono text-xs text-muted-foreground tabular-nums ${cellPadding}`}
+                      >
+                        {emp.employeeCode || "—"}
+                      </TableCell>
+
                       {/* Columna fija de Colaborador con truncado seguro y pills colapsadas */}
-                      <TableCell className="md:sticky md:left-0 md:z-10 bg-card group-hover:bg-muted/30 max-w-[260px] whitespace-normal md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] transition-colors">
+                      <TableCell
+                        className={`md:sticky md:left-0 md:z-10 bg-card group-hover:bg-muted/30 max-w-[260px] whitespace-normal md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] transition-colors ${cellPadding}`}
+                      >
                         <div className="flex items-start gap-2.5">
-                          <Avatar className="size-9 shrink-0">
-                            <AvatarImage src={emp.avatarUrl || ""} />
-                            <AvatarFallback className="text-xs font-semibold bg-muted text-muted-foreground">
-                              {emp.employeeName.slice(0, 2).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
+                          {!isCompact && (
+                            <Avatar className="size-9 shrink-0">
+                              <AvatarImage src={emp.avatarUrl || ""} />
+                              <AvatarFallback className="text-xs font-semibold bg-muted text-muted-foreground">
+                                {emp.employeeName.slice(0, 2).toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                          )}
 
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div
-                              title={emp.employeeName}
-                              className="font-semibold text-sm text-foreground truncate"
-                            >
-                              {emp.employeeName}
+                            <div className="flex items-center gap-1.5">
+                              <div
+                                title={emp.employeeName}
+                                className="font-semibold text-sm text-foreground truncate"
+                              >
+                                {emp.employeeName}
+                              </div>
+                              {isCompact && incidentPills.length > 0 && (
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <Badge
+                                        variant="secondary"
+                                        className="text-[10px] px-1.5 py-0 font-medium cursor-help tabular-nums shrink-0"
+                                      >
+                                        {`${incidentPills.length} inc.`}
+                                      </Badge>
+                                    }
+                                  />
+                                  <TooltipContent side="top" className="max-w-xs">
+                                    <ul className="space-y-1 text-[11px]">
+                                      {incidentPills.map((pill) => (
+                                        <li key={pill.key}>• {pill.label}</li>
+                                      ))}
+                                    </ul>
+                                  </TooltipContent>
+                                </Tooltip>
+                              )}
                             </div>
                             <div
                               title={`${emp.jobTitle} · ${emp.department}`}
@@ -474,7 +552,7 @@ export function PayrollPrenominaTab({
                               {emp.jobTitle} · {emp.department}
                             </div>
 
-                            {visiblePills.length > 0 && (
+                            {!isCompact && visiblePills.length > 0 && (
                               <div className="flex items-center gap-1 flex-wrap pt-1">
                                 {visiblePills.map((pill) => (
                                   <Badge
@@ -525,20 +603,24 @@ export function PayrollPrenominaTab({
                         </div>
                       </TableCell>
 
-                      <TableCell className="text-right tabular-nums text-sm font-medium text-foreground">
+                      <TableCell
+                        className={`text-right tabular-nums text-sm font-medium text-foreground ${cellPadding}`}
+                      >
                         {emp.daysWorked}
                       </TableCell>
 
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className={`text-right tabular-nums ${cellPadding}`}>
                         <div className="text-sm font-semibold text-foreground">
                           {formatMXN(emp.totalPerceptions)}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          Base {formatMXN(emp.baseSalaryPeriod)}
-                        </div>
+                        {!isCompact && (
+                          <div className="text-[11px] text-muted-foreground">
+                            Base {formatMXN(emp.baseSalaryPeriod)}
+                          </div>
+                        )}
                       </TableCell>
 
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className={`text-right tabular-nums ${cellPadding}`}>
                         <div className="text-xs font-medium text-foreground">
                           ISR {formatMXN(emp.isrEstimated)}
                         </div>
@@ -547,18 +629,20 @@ export function PayrollPrenominaTab({
                         </div>
                       </TableCell>
 
-                      <TableCell className="text-right tabular-nums text-sm font-medium text-destructive">
+                      <TableCell
+                        className={`text-right tabular-nums text-sm font-medium text-destructive ${cellPadding}`}
+                      >
                         -{formatMXN(emp.totalDeductions)}
                       </TableCell>
 
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className={`text-right tabular-nums ${cellPadding}`}>
                         <span className="text-sm font-bold text-primary">
                           {formatMXN(emp.netPayEstimated)}
                         </span>
                       </TableCell>
 
                       {/* Estados CFDI granulares + CLABE bancaria con señal no dependiente de color */}
-                      <TableCell>
+                      <TableCell className={cellPadding}>
                         <div className="flex flex-col gap-1 items-start">
                           {cfdiStatus === "timbrado" ? (
                             <CompanyStatusBadge

@@ -23,6 +23,9 @@ import {
   Clock,
   AlertTriangle,
   Lock,
+  ChevronLeft,
+  ChevronRight,
+  ListOrdered,
 } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,6 +79,7 @@ import {
   type InfonavitAdjustmentPayload,
 } from "./payroll/adjust-payroll-item-modal";
 import { PayrollPrenominaTab } from "./payroll/payroll-prenomina-tab";
+import { PayrollConceptsTotalsTab } from "./payroll/payroll-concepts-totals-tab";
 import { PayrollSpecialRunsTab } from "./payroll/payroll-special-runs-tab";
 import { PayrollSettlementTab } from "./payroll/payroll-settlement-tab";
 import { PayrollExportsTab } from "./payroll/payroll-exports-tab";
@@ -188,7 +192,15 @@ export function PayrollView({
 
   const activePeriodOptionId =
     selectedPeriodId || periodId || periodOptions[0]?.id || "";
-  const activePeriodOption = periodOptions.find((p) => p.id === activePeriodOptionId);
+  const activePeriodIndex = periodOptions.findIndex((p) => p.id === activePeriodOptionId);
+  const activePeriodOption = activePeriodIndex >= 0 ? periodOptions[activePeriodIndex] : periodOptions[0];
+  // periodOptions viene ordenado descendente por start_date: +1 es anterior, -1 es siguiente
+  const previousPeriodOption =
+    activePeriodIndex >= 0 && activePeriodIndex < periodOptions.length - 1
+      ? periodOptions[activePeriodIndex + 1]
+      : null;
+  const nextPeriodOption =
+    activePeriodIndex > 0 ? periodOptions[activePeriodIndex - 1] : null;
 
   const umaDiaria = fiscalBundle?.uma_diaria?.value.diaria ?? 117.31;
   const salarioMinimoGeneral = fiscalBundle?.salario_minimo_general?.value.general ?? 315.04;
@@ -459,20 +471,32 @@ export function PayrollView({
                   PAC Sandbox
                 </Badge>
               </div>
-              <p className="text-xs sm:text-sm text-muted-foreground">
-                {`${periodName} (${startDate} al ${endDate}) · LFT, ISR Art. 96 e IMSS 2.375%.`}
+              <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">
+                {`${payrollSummary?.periodNumber ? `Periodo #${payrollSummary.periodNumber} · ` : ""}${periodName} (${startDate} al ${endDate}) · Pago: ${payoutDate}`}
               </p>
             </div>
 
-            {/* Selector de Periodo sincronizado con ?periodId= */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Stepper + Selector de Periodo estilo Nominax sincronizado con ?periodId= */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                aria-label="Periodo anterior"
+                disabled={!previousPeriodOption}
+                onClick={() => previousPeriodOption && handleSelectPeriod(previousPeriodOption.id)}
+                className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 sm:size-9 rounded-lg border-border/60 bg-background/90 shadow-none shrink-0"
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+
               <Select
                 value={activePeriodOptionId}
                 onValueChange={handleSelectPeriod}
               >
                 <SelectTrigger
                   aria-label="Seleccionar periodo de nómina"
-                  className="w-full sm:w-[310px] min-h-11 sm:min-h-9 rounded-lg border-border/60 bg-background/90 text-xs sm:text-sm shadow-none"
+                  className="w-full sm:w-[290px] min-h-11 sm:min-h-9 rounded-lg border-border/60 bg-background/90 text-xs sm:text-sm shadow-none"
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                     <Calendar className="size-3.5 text-muted-foreground shrink-0" />
@@ -498,6 +522,18 @@ export function PayrollView({
                   ))}
                 </SelectContent>
               </Select>
+
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                aria-label="Periodo siguiente"
+                disabled={!nextPeriodOption}
+                onClick={() => nextPeriodOption && handleSelectPeriod(nextPeriodOption.id)}
+                className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 sm:size-9 rounded-lg border-border/60 bg-background/90 shadow-none shrink-0"
+              >
+                <ChevronRight className="size-4" />
+              </Button>
             </div>
           </div>
 
@@ -655,26 +691,33 @@ export function PayrollView({
         />
       )}
 
-      {/* Navegación interna de 5 pestañas */}
+      {/* Navegación interna alineada al vocabulario de RH en México */}
       <Tabs defaultValue="prenomina" className="space-y-4">
         <div className="border-b border-border/60 overflow-x-auto overflow-y-hidden">
           <TabsList
             variant="line"
-            className="group-data-horizontal/tabs:h-auto w-max min-w-full justify-start gap-2 sm:gap-6 rounded-none p-0 bg-transparent"
+            className="group-data-horizontal/tabs:h-auto w-max min-w-full justify-start gap-2 sm:gap-5 rounded-none p-0 bg-transparent"
           >
             <TabsTrigger
               value="prenomina"
               className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
             >
               <HugeiconsIcon icon={Invoice01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
-              <span>Pre-nómina</span>
+              <span>Resumen de Nómina</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="conceptos"
+              className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+            >
+              <ListOrdered className="size-4 shrink-0" />
+              <span>Totales de Conceptos</span>
             </TabsTrigger>
             <TabsTrigger
               value="especiales"
               className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
             >
               <HugeiconsIcon icon={GiftIcon} size={18} strokeWidth={1.8} className="shrink-0" />
-              <span>Especiales</span>
+              <span>Procesos Anuales</span>
             </TabsTrigger>
             <TabsTrigger
               value="finiquitos"
@@ -695,7 +738,7 @@ export function PayrollView({
               className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
             >
               <HugeiconsIcon icon={Analytics01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
-              <span>Reportes y Cumplimiento</span>
+              <span>Pólizas y Cumplimiento</span>
             </TabsTrigger>
           </TabsList>
         </div>
@@ -707,6 +750,14 @@ export function PayrollView({
             onSelectAdjust={setSelectedAdjustEmployee}
             onSelectSlip={setSelectedSlipEmployee}
             onRetryStamp={requestStampPayroll}
+          />
+        </TabsContent>
+
+        <TabsContent value="conceptos" className="mt-0">
+          <PayrollConceptsTotalsTab
+            employees={employees}
+            periodName={periodName}
+            periodEndDate={endDate}
           />
         </TabsContent>
 
@@ -857,11 +908,13 @@ export function PayrollView({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Modal 1: Recibo Individual */}
+      {/* Modal 1: Recibo Individual con navegación Anterior/Siguiente */}
       <PayrollSlipModal
         isOpen={!!selectedSlipEmployee}
         onOpenChange={(open) => !open && setSelectedSlipEmployee(null)}
         employee={selectedSlipEmployee}
+        employees={employees}
+        onSelectEmployee={setSelectedSlipEmployee}
         periodName={periodName}
         companyName={companyName}
         companyFiscal={companyFiscal}
