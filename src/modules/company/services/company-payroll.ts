@@ -88,7 +88,8 @@ export class CompanyPayrollService {
    */
   async getCompanyPayrollData(
     companyId: string,
-    refDate = new Date()
+    refDate = new Date(),
+    payrollId?: string
   ): Promise<CompanyPayrollDataResult> {
     const defaultPeriodInfo: FortnightPeriodInfo = getFortnightPeriodInfo(refDate);
 
@@ -122,14 +123,37 @@ export class CompanyPayrollService {
     });
 
     const periodType = workRules.payrollPeriodicity;
-    const startDate = periodType === "quincenal" ? defaultPeriodInfo.startDate : periodWithCutoff.startDate;
-    const endDate = periodType === "quincenal" ? defaultPeriodInfo.endDate : periodWithCutoff.endDate;
+    let startDate = periodType === "quincenal" ? defaultPeriodInfo.startDate : periodWithCutoff.startDate;
+    let endDate = periodType === "quincenal" ? defaultPeriodInfo.endDate : periodWithCutoff.endDate;
     const cutoffDate = periodWithCutoff.cutoffDate;
-    const periodName =
+    let periodName =
       periodType === "quincenal"
         ? defaultPeriodInfo.periodName
         : `Periodo ${periodType} (${startDate} al ${endDate})`;
-    const payoutDate = endDate;
+    let payoutDate = endDate;
+
+    const explicitPayrollId =
+      payrollId && !payrollId.startsWith("payroll-") ? payrollId : undefined;
+    const savedPayrollQuery = this.supabase
+      .from("company_payrolls")
+      .select(`
+        id,
+        period_name,
+        period_type,
+        start_date,
+        end_date,
+        payout_date,
+        status,
+        dispersed_at,
+        timbrada_at,
+        fiscal_parameters_version,
+        company_payroll_items!company_payroll_items_payroll_id_fkey (*)
+      `)
+      .eq("company_id", companyId);
+
+    const savedPayrollPromise = explicitPayrollId
+      ? savedPayrollQuery.eq("id", explicitPayrollId).maybeSingle()
+      : savedPayrollQuery.eq("start_date", startDate).eq("end_date", endDate).maybeSingle();
 
     const leavesTable = this.supabase.from("company_leaves");
     const leavesPromise =
@@ -176,20 +200,7 @@ export class CompanyPayrollService {
         .eq("company_id", companyId)
         .in("status", ["active", "onboarding"])
         .order("full_name", { ascending: true }),
-      this.supabase
-        .from("company_payrolls")
-        .select(`
-          id,
-          status,
-          dispersed_at,
-          timbrada_at,
-          fiscal_parameters_version,
-          company_payroll_items!company_payroll_items_payroll_id_fkey (*)
-        `)
-        .eq("company_id", companyId)
-        .eq("start_date", startDate)
-        .eq("end_date", endDate)
-        .maybeSingle(),
+      savedPayrollPromise,
       this.supabase
         .from("company_attendance")
         .select("*")
@@ -256,16 +267,88 @@ export class CompanyPayrollService {
 
     const savedItemsMap = new Map<string, PayrollItemRow>();
     const savedPayroll = savedPayrollRes.data;
-    if (savedPayroll && Array.isArray(savedPayroll.company_payroll_items)) {
-      savedPayroll.company_payroll_items.forEach((item) => {
-        savedItemsMap.set(item.employee_id, item);
-      });
+    if (savedPayroll) {
+      if (savedPayroll.period_name) periodName = savedPayroll.period_name;
+      if (savedPayroll.start_date) startDate = savedPayroll.start_date;
+      if (savedPayroll.end_date) endDate = savedPayroll.end_date;
+      if (savedPayroll.payout_date) payoutDate = savedPayroll.payout_date;
+      if (Array.isArray(savedPayroll.company_payroll_items)) {
+        savedPayroll.company_payroll_items.forEach((item) => {
+          savedItemsMap.set(item.employee_id, item);
+        });
+      }
     }
 
-    const payrollEmployees: PayrollEmployeeItem[] = activeEmployees.map((emp) =>
-      assemblePayrollEmployeeItem({
+    const isSpecialRun = Boolean(savedPayroll?.period_name?.startsWith("Corrida Especial"));
+    const payrollEmployees: PayrollEmployeeItem[] = activeEmployees.map((emp) => {
+      const savedItem = savedItemsMap.get(emp.id);
+      if (isSpecialRun && savedItem) {
+        const pBonus = Number(savedItem.punctuality_bonus) || 0;
+        const aBonus = Number(savedItem.attendance_bonus) || 0;
+        const perfBonus = Number(savedItem.performance_bonus) || 0;
+        const otPay = Number(savedItem.overtime_pay) || 0;
+        const computedSpecialGross = roundCurrency(pBonus + aBonus + perfBonus + otPay);
+        const gross =
+          computedSpecialGross > 0
+            ? computedSpecialGross
+            : roundCurrency(Number(savedItem.total_perceptions) || 0);
+        const deductions = roundCurrency(Number(savedItem.total_deductions) || 0);
+        const net = roundCurrency(Math.max(0, gross - deductions));
+        const clabeClean = emp.clabe_account?.trim();
+        const hasValidBank = Boolean(clabeClean && /^\d{18}$/.test(clabeClean));
+        return {
+          id: savedItem.id,
+          employeeId: emp.id,
+          employeeCode: emp.employee_code ?? null,
+          employeeName: emp.full_name || savedItem.employee_name || "Colaborador",
+          curp: emp.curp ?? null,
+          nss: emp.nss ?? null,
+          jobTitle: emp.job_title || savedItem.job_title || "Puesto General",
+          department: emp.department || savedItem.department || "Operaciones",
+          avatarUrl: emp.avatar_url,
+          hireDate: emp.hire_date,
+          monthlySalary: Math.max(0, Number(emp.base_salary_monthly) || 0),
+          dailySalary: roundCurrency((Math.max(0, Number(emp.base_salary_monthly) || 0)) / 30),
+          baseSalaryPeriod: 0,
+          daysWorked: Number(savedItem.days_worked) || 0,
+          overtimeHours: Number(savedItem.overtime_hours) || 0,
+          overtimePay: Number(savedItem.overtime_pay) || 0,
+          punctualityBonus: Number(savedItem.punctuality_bonus) || 0,
+          attendanceBonus: Number(savedItem.attendance_bonus) || 0,
+          performanceBonus: Number(savedItem.performance_bonus) || 0,
+          unjustifiedAbsences: Number(savedItem.unjustified_absences) || 0,
+          absenceDeductions: Number(savedItem.absence_deductions) || 0,
+          lateArrivals: 0,
+          delayDeductions: 0,
+          imssDeduction: Number(savedItem.imss_deduction) || 0,
+          isrEstimated: Number(savedItem.isr_estimated) || 0,
+          infonavitDeduction: Number(savedItem.infonavit_deduction) || 0,
+          totalPerceptions: gross,
+          totalDeductions: deductions,
+          netPayEstimated: net,
+          bankAccount: hasValidBank && clabeClean
+            ? { bankName: emp.bank_name?.trim() || "Banco Registrado", clabe: clabeClean }
+            : undefined,
+          hasValidBankDetails: hasValidBank,
+          cfdi: savedItem.cfdi_uuid
+            ? {
+                uuid: savedItem.cfdi_uuid,
+                status:
+                  (savedItem.cfdi_status as "pendiente" | "timbrado" | "error" | "cancelado") ||
+                  "timbrado",
+                xml: savedItem.cfdi_xml || undefined,
+                stampDate: savedItem.cfdi_stamp_date || undefined,
+                satSeal: savedItem.cfdi_sat_seal || undefined,
+                pacRfc: savedItem.cfdi_pac_rfc || undefined,
+                qrCode: savedItem.cfdi_qr_code || undefined,
+              }
+            : undefined,
+        };
+      }
+
+      return assemblePayrollEmployeeItem({
         employee: emp,
-        savedItem: savedItemsMap.get(emp.id),
+        savedItem,
         attendance: attendanceByEmp.get(emp.id) || [],
         incidents: incidentsByEmp.get(emp.id) || [],
         leaves: leavesByEmp.get(emp.id) || [],
@@ -280,8 +363,8 @@ export class CompanyPayrollService {
         impactConfig,
         workRules,
         resolvedFiscal,
-      })
-    );
+      });
+    });
 
     const totals = payrollEmployees.reduce(
       (acc, emp) => ({
@@ -1201,8 +1284,9 @@ export class CompanyPayrollService {
 export async function getCompanyPayrollData(
   supabase: SupabaseClient<Database>,
   companyId: string,
-  refDate = new Date()
+  refDate = new Date(),
+  payrollId?: string
 ): Promise<CompanyPayrollDataResult> {
   const service = new CompanyPayrollService(supabase);
-  return service.getCompanyPayrollData(companyId, refDate);
+  return service.getCompanyPayrollData(companyId, refDate, payrollId);
 }

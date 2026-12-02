@@ -120,12 +120,15 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
     ? availablePeriods.find((p) => p.id === requestedPeriodId) ?? availablePeriods[0]
     : availablePeriods[0];
   const refDate = matchedPeriod ? new Date(`${matchedPeriod.startDate}T12:00:00`) : new Date();
+  const explicitPayrollId =
+    matchedPeriod && !matchedPeriod.id.startsWith("payroll-") ? matchedPeriod.id : undefined;
 
   let payrollData: CompanyPayrollDataResult | null = null;
   let fiscalBlockError: { periodDate: string; missingParameters: string[] } | null = null;
 
   const [payrollResult, dashboardData] = await Promise.all([
-    getCompanyPayrollData(supabase, targetCompanyId, refDate).catch((err: unknown) => {
+    getCompanyPayrollData(supabase, targetCompanyId, refDate, explicitPayrollId).catch(
+      (err: unknown) => {
       if (err instanceof MissingFiscalParametersError) {
         fiscalBlockError = {
           periodDate: err.periodDate,
