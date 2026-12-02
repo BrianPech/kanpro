@@ -10,6 +10,9 @@ import {
   updateEmployeeInfonavitSchema,
   closePayrollPeriodSchema,
   stampPayrollPeriodSchema,
+  stampPayrollItemSchema,
+  cancelPayrollItemCfdiSchema,
+  createSpecialPayrollRunSchema,
   type AdjustBonusesInput,
   type DispersePayrollInput,
   type DispersePayrollPeriodInput,
@@ -17,6 +20,9 @@ import {
   type UpdateEmployeeInfonavitInput,
   type ClosePayrollPeriodInput,
   type StampPayrollPeriodInput,
+  type StampPayrollItemInput,
+  type CancelPayrollItemCfdiInput,
+  type CreateSpecialPayrollRunInput,
 } from "../schemas/payroll.schema";
 import {
   CompanyPayrollService,
@@ -294,5 +300,118 @@ export async function closePayrollPeriodAction(
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : "Error inesperado al cerrar periodo de nómina.";
     return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Re-timbra un recibo individual de nómina ante el PAC (CFDI 4.0)
+ */
+export async function stampPayrollItemAction(
+  rawInput: StampPayrollItemInput
+): Promise<ActionResponse<{ itemId: string; uuid: string; stampDate: string }>> {
+  const parsed = stampPayrollItemSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Identificador de recibo inválido.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, error: "No autorizado." };
+  }
+
+  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+
+  try {
+    const service = new CompanyPayrollService(supabase);
+    const data = await service.stampSinglePayrollItem(companyId, parsed.data);
+    revalidatePath("/dashboard/company/payroll");
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Error inesperado al re-timbrar recibo.",
+    };
+  }
+}
+
+/**
+ * Cancela un CFDI 4.0 individual ante el PAC con motivo oficial SAT (01/02/03/04)
+ */
+export async function cancelPayrollItemCfdiAction(
+  rawInput: CancelPayrollItemCfdiInput
+): Promise<ActionResponse<{ itemId: string; uuid: string; cancelledAt: string; acuseFolio: string }>> {
+  const parsed = cancelPayrollItemCfdiSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Datos de cancelación CFDI inválidos.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, error: "No autorizado." };
+  }
+
+  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+
+  try {
+    const service = new CompanyPayrollService(supabase);
+    const data = await service.cancelPayrollItemCfdi(companyId, parsed.data);
+    revalidatePath("/dashboard/company/payroll");
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Error inesperado al cancelar CFDI.",
+    };
+  }
+}
+
+/**
+ * Crea y persiste una corrida especial de nómina (Aguinaldo, PTU o Prima Vacacional)
+ */
+export async function createSpecialPayrollRunAction(
+  rawInput: CreateSpecialPayrollRunInput
+): Promise<
+  ActionResponse<{ payrollId: string; periodName: string; totalGross: number; employeesCount: number }>
+> {
+  const parsed = createSpecialPayrollRunSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Datos de corrida especial inválidos.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, error: "No autorizado." };
+  }
+
+  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+
+  try {
+    const service = new CompanyPayrollService(supabase);
+    const data = await service.createSpecialPayrollRun(companyId, parsed.data);
+    revalidatePath("/dashboard/company/payroll");
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Error inesperado al crear corrida especial.",
+    };
   }
 }

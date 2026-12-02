@@ -5,6 +5,8 @@ import {
   updateEmployeeBankDetailsSchema,
   updateEmployeeInfonavitSchema,
   closePayrollPeriodSchema,
+  cancelPayrollItemCfdiSchema,
+  createSpecialPayrollRunSchema,
 } from "@/modules/company/schemas/payroll.schema";
 import {
   MexicanCLABE,
@@ -23,7 +25,10 @@ import {
   calculateOvertimePay,
   calculateAbsenceDeduction,
 } from "@/modules/company/utils/payroll-calculator";
-import { buildPayrollReceiptsHtml } from "@/modules/company/utils/payroll-receipt-exporter";
+import {
+  buildPayrollReceiptsHtml,
+  buildSettlementLetterHtml,
+} from "@/modules/company/utils/payroll-receipt-exporter";
 import {
   FISCAL_BUNDLE_2026_FEB,
   createMockFiscalParametersRepo,
@@ -85,6 +90,97 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
           unjustifiedAbsences: -1,
         }).success
       ).toBe(false);
+    });
+
+    test("cancelPayrollItemCfdiSchema y createSpecialPayrollRunSchema: validan motivo SAT 01 y corridas especiales", () => {
+      // Motivo 01 exige UUID sustituto
+      expect(
+        cancelPayrollItemCfdiSchema.safeParse({ itemId: "item-1", reason: "01" }).success
+      ).toBe(false);
+      expect(
+        cancelPayrollItemCfdiSchema.safeParse({
+          itemId: "item-1",
+          reason: "01",
+          replacementUuid: "550e8400-e29b-41d4-a716-446655440000",
+        }).success
+      ).toBe(true);
+      // Motivo 02 no requiere UUID sustituto
+      expect(
+        cancelPayrollItemCfdiSchema.safeParse({ itemId: "item-1", reason: "02" }).success
+      ).toBe(true);
+
+      // Corrida especial válida vs vacía
+      expect(
+        createSpecialPayrollRunSchema.safeParse({
+          runType: "aguinaldo",
+          periodEndDate: "2026-12-15",
+          aguinaldoDays: 15,
+          items: [
+            {
+              employeeId: "emp-1",
+              employeeName: "Ana Morales",
+              jobTitle: "Camarista",
+              department: "Ama de Llaves",
+              grossAmount: 5000,
+              exemptAmount: 3519.3,
+              taxableAmount: 1480.7,
+            },
+          ],
+        }).success
+      ).toBe(true);
+      expect(
+        createSpecialPayrollRunSchema.safeParse({
+          runType: "ptu",
+          periodEndDate: "2026-05-20",
+          items: [],
+        }).success
+      ).toBe(false);
+
+      // Carta Finiquito HTML escapa XSS y contiene conceptos LFT
+      const html = buildSettlementLetterHtml({
+        employee: {
+          id: "pay-1",
+          employeeId: "emp-1",
+          employeeName: "Ana <script>alert(1)</script>",
+          jobTitle: "Camarista",
+          department: "Operaciones",
+          baseSalaryPeriod: 6000,
+          daysWorked: 15,
+          overtimeHours: 0,
+          overtimePay: 0,
+          punctualityBonus: 0,
+          attendanceBonus: 0,
+          performanceBonus: 0,
+          unjustifiedAbsences: 0,
+          absenceDeductions: 0,
+          lateArrivals: 0,
+          delayDeductions: 0,
+          imssDeduction: 0,
+          isrEstimated: 0,
+          totalPerceptions: 6000,
+          totalDeductions: 0,
+          netPayEstimated: 6000,
+        },
+        companyFiscal: { legalName: "Hotelera QA S.A. de C.V.", rfc: "HQA200101ABC" },
+        reason: "renuncia",
+        terminationDate: "2026-12-15",
+        estimate: {
+          dailySalary: 400,
+          yearsOfService: 2,
+          daysWorkedInYear: 349,
+          pendingSalaryPay: 2000,
+          proportionalAguinaldo: 5736.99,
+          vacationPay: 5600,
+          vacationPremiumPay: 1400,
+          constitutionalIndemnity: 0,
+          twentyDaysPerYear: 0,
+          seniorityPremium: 0,
+          totalGross: 14736.99,
+        },
+      });
+      expect(html).not.toContain("<script>");
+      expect(html).toContain("CARTA DE FINIQUITO POR RENUNCIA VOLUNTARIA");
+      expect(html).toContain("14,736.99");
     });
 
     test("dispersePayrollSchema: Valida desglose completo y rechaza nómina sin colaboradores", () => {

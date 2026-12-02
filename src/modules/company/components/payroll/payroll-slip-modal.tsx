@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Printer,
   CheckCircle2,
@@ -9,6 +9,9 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
+  RefreshCw,
+  XCircle,
+  Loader2,
 } from "@/components/ui/icons";
 import {
   Dialog,
@@ -18,6 +21,25 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -34,12 +56,25 @@ import {
 import { openPrintablePayrollReceipts } from "../../utils/payroll-receipt-exporter";
 import { formatMXN } from "../../utils/payroll-calculator";
 
+const SAT_CANCEL_REASONS: Record<"01" | "02" | "03" | "04", string> = {
+  "01": "01 — Comprobante emitido con errores con relación",
+  "02": "02 — Comprobante emitido con errores sin relación",
+  "03": "03 — No se llevó a cabo la operación",
+  "04": "04 — Operación nominativa relacionada en factura global",
+};
+
 interface PayrollSlipModalProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   employee: PayrollEmployeeItem | null;
   employees?: PayrollEmployeeItem[];
   onSelectEmployee?: (employee: PayrollEmployeeItem) => void;
+  onCancelCfdi?: (
+    itemId: string,
+    reason: "01" | "02" | "03" | "04",
+    replacementUuid?: string
+  ) => Promise<boolean>;
+  onRetryStampItem?: (itemId: string) => Promise<boolean>;
   periodName: string;
   companyName?: string;
   companyFiscal?: CompanyPayrollFiscalInfo;
@@ -55,6 +90,8 @@ export function PayrollSlipModal({
   employee,
   employees = [],
   onSelectEmployee,
+  onCancelCfdi,
+  onRetryStampItem,
   periodName,
   companyName = "K'anPro Solutions S.A. de C.V.",
   companyFiscal,
@@ -63,6 +100,12 @@ export function PayrollSlipModal({
   periodNumber,
   periodType,
 }: PayrollSlipModalProps) {
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState<"01" | "02" | "03" | "04">("02");
+  const [replacementUuid, setReplacementUuid] = useState("");
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [isRetryingStamp, setIsRetryingStamp] = useState(false);
+
   const currentIndex = employee
     ? employees.findIndex((item) => item.id === employee.id)
     : -1;
@@ -183,6 +226,46 @@ export function PayrollSlipModal({
                   <span>XML SAT</span>
                 </Button>
               )}
+              {isStamped && onCancelCfdi && !employee.id.startsWith("pay-") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setCancelReason("02");
+                    setReplacementUuid("");
+                    setCancelDialogOpen(true);
+                  }}
+                  className="h-8 px-2.5 text-xs gap-1 border-destructive/30 text-destructive hover:text-destructive"
+                >
+                  <XCircle className="size-3.5" />
+                  <span>Cancelar CFDI</span>
+                </Button>
+              )}
+              {(employee.cfdi?.status === "error" || employee.cfdi?.status === "cancelado") &&
+                onRetryStampItem &&
+                !employee.id.startsWith("pay-") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isRetryingStamp}
+                    onClick={async () => {
+                      setIsRetryingStamp(true);
+                      try {
+                        await onRetryStampItem(employee.id);
+                      } finally {
+                        setIsRetryingStamp(false);
+                      }
+                    }}
+                    className="h-8 px-2.5 text-xs gap-1"
+                  >
+                    {isRetryingStamp ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="size-3.5 text-primary" />
+                    )}
+                    <span>Re-timbrar SAT</span>
+                  </Button>
+                )}
             </div>
           </div>
 
@@ -487,6 +570,105 @@ export function PayrollSlipModal({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      {/* AlertDialog de Cancelación CFDI 4.0 con Motivos SAT */}
+      <AlertDialog
+        open={cancelDialogOpen}
+        onOpenChange={(open) => !isCancelling && setCancelDialogOpen(open)}
+      >
+        <AlertDialogContent className="sm:max-w-md rounded-2xl p-6 border border-border/60">
+          <AlertDialogHeader className="text-left space-y-1.5">
+            <AlertDialogTitle className="text-lg font-semibold tracking-tight text-destructive">
+              Cancelar CFDI 4.0 ante el SAT
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-muted-foreground">
+              {`Se solicitará la cancelación del folio ${employee.cfdi?.uuid ?? ""} de ${employee.employeeName}.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="space-y-3 text-xs">
+            <div className="space-y-1.5">
+              <Label htmlFor="sat-cancel-reason" className="text-xs font-medium">
+                Motivo oficial SAT
+              </Label>
+              <Select
+                value={cancelReason}
+                onValueChange={(val) =>
+                  val && setCancelReason(val as "01" | "02" | "03" | "04")
+                }
+              >
+                <SelectTrigger id="sat-cancel-reason" className="w-full min-h-10 rounded-lg border-border/60">
+                  <SelectValue>{SAT_CANCEL_REASONS[cancelReason]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(SAT_CANCEL_REASONS) as Array<"01" | "02" | "03" | "04">).map(
+                    (key) => (
+                      <SelectItem key={key} value={key}>
+                        {SAT_CANCEL_REASONS[key]}
+                      </SelectItem>
+                    )
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {cancelReason === "01" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="sat-replacement-uuid" className="text-xs font-medium">
+                  Folio Fiscal (UUID) sustituto
+                </Label>
+                <Input
+                  id="sat-replacement-uuid"
+                  type="text"
+                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                  value={replacementUuid}
+                  onChange={(e) => setReplacementUuid(e.target.value)}
+                  className="font-mono text-xs min-h-10 border-border/60"
+                />
+              </div>
+            )}
+          </div>
+
+          <AlertDialogFooter className="gap-2 pt-2">
+            <AlertDialogCancel disabled={isCancelling} className="min-h-10 sm:min-h-9">
+              Volver
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isCancelling || (cancelReason === "01" && !replacementUuid.trim())}
+              onClick={async (e) => {
+                e.preventDefault();
+                if (!onCancelCfdi) return;
+                setIsCancelling(true);
+                try {
+                  const ok = await onCancelCfdi(
+                    employee.id,
+                    cancelReason,
+                    cancelReason === "01" ? replacementUuid.trim() : undefined
+                  );
+                  if (ok) {
+                    setCancelDialogOpen(false);
+                  }
+                } finally {
+                  setIsCancelling(false);
+                }
+              }}
+              className="min-h-10 sm:min-h-9 bg-destructive text-destructive-foreground hover:bg-destructive/90 gap-1.5"
+            >
+              {isCancelling ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  <span>Cancelando...</span>
+                </>
+              ) : (
+                <>
+                  <XCircle className="size-3.5" />
+                  <span>Confirmar Cancelación</span>
+                </>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

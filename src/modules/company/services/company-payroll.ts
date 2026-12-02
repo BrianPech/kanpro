@@ -32,6 +32,9 @@ import type {
   UpdateEmployeeInfonavitInput,
   ClosePayrollPeriodInput,
   StampPayrollPeriodInput,
+  StampPayrollItemInput,
+  CancelPayrollItemCfdiInput,
+  CreateSpecialPayrollRunInput,
 } from "../schemas/payroll.schema";
 import { SandboxPacProvider, type IPacProvider } from "./pac-stamping-service";
 import {
@@ -181,7 +184,7 @@ export class CompanyPayrollService {
           dispersed_at,
           timbrada_at,
           fiscal_parameters_version,
-          company_payroll_items (*)
+          company_payroll_items!company_payroll_items_payroll_id_fkey (*)
         `)
         .eq("company_id", companyId)
         .eq("start_date", startDate)
@@ -885,6 +888,288 @@ export class CompanyPayrollService {
       .eq("company_id", companyId);
 
     return { stampedCount, payrollId: input.payrollId };
+  }
+
+  /**
+   * Re-timbra o certifica un recibo individual de nómina ante el PAC (CFDI 4.0)
+   */
+  async stampSinglePayrollItem(
+    companyId: string,
+    input: StampPayrollItemInput
+  ): Promise<{ itemId: string; uuid: string; stampDate: string }> {
+    if (!companyId) {
+      throw new Error("ID de empresa requerido.");
+    }
+
+    const { data: item, error: itemErr } = await this.supabase
+      .from("company_payroll_items")
+      .select("*")
+      .eq("id", input.itemId)
+      .eq("company_id", companyId)
+      .single();
+
+    if (itemErr || !item) {
+      throw new Error("Recibo de nómina no encontrado o no autorizado.");
+    }
+
+    const [companyRes, payrollRes, empRes] = await Promise.all([
+      this.supabase
+        .from("company_profiles")
+        .select("id, company_name, legal_name, rfc, fiscal_address")
+        .eq("id", companyId)
+        .single(),
+      this.supabase
+        .from("company_payrolls")
+        .select("id, start_date, end_date, payout_date, period_name, period_type, status")
+        .eq("id", item.payroll_id)
+        .eq("company_id", companyId)
+        .single(),
+      this.supabase
+        .from("company_employees")
+        .select("id, rfc, curp, nss, hire_date, payment_frequency, bank_name, clabe_account")
+        .eq("id", item.employee_id)
+        .eq("company_id", companyId)
+        .maybeSingle(),
+    ]);
+
+    if (companyRes.error || !companyRes.data || payrollRes.error || !payrollRes.data) {
+      throw new Error("No se encontraron los datos fiscales del periodo para re-timbrar.");
+    }
+
+    const company = companyRes.data;
+    const payroll = payrollRes.data;
+    const empMeta = empRes.data;
+    const nowIso = new Date().toISOString();
+
+    const stampResult = await this.pacProvider.stampPayrollReceipt({
+      folio: item.id.substring(0, 8).toUpperCase(),
+      serie: "NOM",
+      fechaEmision: nowIso.replace(/\.\d{3}Z$/, ""),
+      fechaPago: payroll.payout_date,
+      fechaInicioPeriodo: payroll.start_date,
+      fechaFinPeriodo: payroll.end_date,
+      emisor: {
+        rfc: company.rfc?.trim() || "KAN180101XYZ",
+        nombre: company.legal_name || company.company_name || "EMPRESA PATRONAL",
+        regimenFiscal: "601",
+        lugarExpedicion: (company.fiscal_address?.match(/\b\d{5}\b/) || ["77500"])[0],
+      },
+      receptor: {
+        rfc: empMeta?.rfc?.trim() || "XAXX010101000",
+        curp: empMeta?.curp || undefined,
+        nss: empMeta?.nss || undefined,
+        nombre: item.employee_name,
+        codigoPostal: "77500",
+        regimenFiscal: "605",
+        numEmpleado: item.employee_id.substring(0, 6),
+        departamento: item.department || "Operaciones",
+        puesto: item.job_title || "General",
+        fechaInicioRelaboral: empMeta?.hire_date || payroll.start_date,
+        periodicidadPago: payroll.period_type || empMeta?.payment_frequency || "quincenal",
+        banco: item.bank_name || undefined,
+        clabe: item.clabe || empMeta?.clabe_account || undefined,
+      },
+      conceptos: {
+        diasTrabajados: Number(item.days_worked) || 15,
+        sueldoBasePeriodo: Number(item.base_salary_period),
+        horasExtras: Number(item.overtime_hours),
+        importeHorasExtras: Number(item.overtime_pay),
+        bonoPuntualidad: Number(item.punctuality_bonus),
+        bonoAsistencia: Number(item.attendance_bonus),
+        bonoDesempeno: Number(item.performance_bonus),
+        descuentoFaltas: Number(item.absence_deductions),
+        descuentoRetardos: Number(item.delay_deductions),
+        retencionImss: Number(item.imss_deduction),
+        retencionIsr: Number(item.isr_estimated),
+        retencionInfonavit: Number(item.infonavit_deduction) || 0,
+        totalPercepciones: Number(item.total_perceptions),
+        totalDeducciones: Number(item.total_deductions),
+        netoAPagar: Number(item.net_pay),
+      },
+    });
+
+    const { error: updateErr } = await this.supabase
+      .from("company_payroll_items")
+      .update({
+        cfdi_uuid: stampResult.uuid,
+        cfdi_status: "timbrado",
+        cfdi_xml: stampResult.xml,
+        cfdi_stamp_date: stampResult.stampDate,
+        cfdi_sat_seal: stampResult.satSeal,
+        cfdi_pac_rfc: stampResult.pacRfc,
+        cfdi_qr_code: stampResult.qrCode,
+        updated_at: nowIso,
+      })
+      .eq("id", item.id)
+      .eq("company_id", companyId);
+
+    if (updateErr) {
+      throw new Error(updateErr.message);
+    }
+
+    return {
+      itemId: item.id,
+      uuid: stampResult.uuid,
+      stampDate: stampResult.stampDate,
+    };
+  }
+
+  /**
+   * Cancela un CFDI 4.0 individual ante el PAC con motivo oficial SAT (01/02/03/04)
+   */
+  async cancelPayrollItemCfdi(
+    companyId: string,
+    input: CancelPayrollItemCfdiInput
+  ): Promise<{ itemId: string; uuid: string; cancelledAt: string; acuseFolio: string }> {
+    if (!companyId) {
+      throw new Error("ID de empresa requerido.");
+    }
+
+    const [itemRes, companyRes] = await Promise.all([
+      this.supabase
+        .from("company_payroll_items")
+        .select("id, cfdi_uuid, cfdi_status")
+        .eq("id", input.itemId)
+        .eq("company_id", companyId)
+        .single(),
+      this.supabase
+        .from("company_profiles")
+        .select("rfc")
+        .eq("id", companyId)
+        .maybeSingle(),
+    ]);
+
+    if (itemRes.error || !itemRes.data) {
+      throw new Error("Recibo de nómina no encontrado o no autorizado.");
+    }
+
+    const item = itemRes.data;
+    if (!item.cfdi_uuid || item.cfdi_status !== "timbrado") {
+      throw new Error("Solo se pueden cancelar recibos con estatus Timbrado SAT.");
+    }
+
+    const cancelFn = this.pacProvider.cancelPayrollReceipt?.bind(this.pacProvider);
+    if (!cancelFn) {
+      throw new Error("El proveedor PAC configurado no soporta cancelación de CFDI.");
+    }
+
+    const cancelResult = await cancelFn({
+      uuid: item.cfdi_uuid,
+      emisorRfc: companyRes.data?.rfc?.trim() || "KAN180101XYZ",
+      reason: input.reason,
+      replacementUuid: input.replacementUuid?.trim() || undefined,
+    });
+
+    const { error: updateErr } = await this.supabase
+      .from("company_payroll_items")
+      .update({
+        cfdi_status: "cancelado",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", item.id)
+      .eq("company_id", companyId);
+
+    if (updateErr) {
+      throw new Error(updateErr.message);
+    }
+
+    return {
+      itemId: item.id,
+      uuid: cancelResult.uuid,
+      cancelledAt: cancelResult.cancelledAt,
+      acuseFolio: cancelResult.acuseFolio,
+    };
+  }
+
+  /**
+   * Crea y persiste una corrida especial de nómina (Aguinaldo, PTU o Prima Vacacional)
+   */
+  async createSpecialPayrollRun(
+    companyId: string,
+    input: CreateSpecialPayrollRunInput
+  ): Promise<{ payrollId: string; periodName: string; totalGross: number; employeesCount: number }> {
+    if (!companyId) {
+      throw new Error("ID de empresa requerido.");
+    }
+
+    const year = input.periodEndDate.slice(0, 4);
+    const runTitles: Record<CreateSpecialPayrollRunInput["runType"], string> = {
+      aguinaldo: `Aguinaldo ${year} (${input.aguinaldoDays ?? 15}d)`,
+      ptu: `Reparto de PTU ${year}`,
+      prima_vacacional: `Prima Vacacional ${year}`,
+    };
+    const periodName = `Corrida Especial — ${runTitles[input.runType]}`;
+    const totalGross = roundCurrency(input.items.reduce((acc, it) => acc + it.grossAmount, 0));
+    const nowIso = new Date().toISOString();
+
+    const { data: createdPayroll, error: payrollErr } = await this.supabase
+      .from("company_payrolls")
+      .insert({
+        company_id: companyId,
+        period_name: periodName,
+        period_type: "mensual",
+        start_date: input.periodEndDate,
+        end_date: input.periodEndDate,
+        payout_date: input.periodEndDate,
+        status: "borrador",
+        total_gross: totalGross,
+        total_overtime: 0,
+        total_bonuses: totalGross,
+        total_deductions: 0,
+        total_net: totalGross,
+        employees_count: input.items.length,
+        updated_at: nowIso,
+      })
+      .select("id")
+      .single();
+
+    if (payrollErr || !createdPayroll) {
+      throw new Error(payrollErr?.message || "No se pudo crear la corrida especial.");
+    }
+
+    const itemsPayload: PayrollItemInsert[] = input.items.map((it) => ({
+      payroll_id: createdPayroll.id,
+      company_id: companyId,
+      employee_id: it.employeeId,
+      employee_name: it.employeeName,
+      job_title: it.jobTitle,
+      department: it.department,
+      base_salary_period: 0,
+      days_worked: 0,
+      overtime_hours: 0,
+      overtime_pay: 0,
+      punctuality_bonus: 0,
+      attendance_bonus: 0,
+      performance_bonus: roundCurrency(it.grossAmount),
+      unjustified_absences: 0,
+      absence_deductions: 0,
+      late_arrivals: 0,
+      delay_deductions: 0,
+      imss_deduction: 0,
+      isr_estimated: 0,
+      infonavit_deduction: 0,
+      total_perceptions: roundCurrency(it.grossAmount),
+      total_deductions: 0,
+      net_pay: roundCurrency(it.grossAmount),
+      bank_name: it.bankName || null,
+      clabe: it.clabe || null,
+      updated_at: nowIso,
+    }));
+
+    const { error: itemsErr } = await this.supabase
+      .from("company_payroll_items")
+      .insert(itemsPayload);
+
+    if (itemsErr) {
+      throw new Error(itemsErr.message);
+    }
+
+    return {
+      payrollId: createdPayroll.id,
+      periodName,
+      totalGross,
+      employeesCount: input.items.length,
+    };
   }
 
   private buildEmptyPayrollResult(periodInfo: FortnightPeriodInfo): CompanyPayrollDataResult {

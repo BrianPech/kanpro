@@ -36,17 +36,21 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { PayrollEmployeeItem } from "../../types/payroll";
+import { toast } from "sonner";
+import type { CompanyPayrollFiscalInfo, PayrollEmployeeItem } from "../../types/payroll";
 import {
   calculateSettlementEstimate,
   formatMXN,
   type SettlementEstimateInput,
 } from "../../utils/payroll-calculator";
+import { openPrintableSettlementLetter } from "../../utils/payroll-receipt-exporter";
 
 interface PayrollSettlementTabProps {
   employees: PayrollEmployeeItem[];
   salarioMinimoGeneral: number;
   defaultDate: string;
+  companyName?: string;
+  companyFiscal?: CompanyPayrollFiscalInfo;
 }
 
 const REASON_LABELS: Record<SettlementEstimateInput["reason"], string> = {
@@ -59,6 +63,8 @@ export function PayrollSettlementTab({
   employees,
   salarioMinimoGeneral,
   defaultDate,
+  companyName = "Mi Empresa",
+  companyFiscal,
 }: PayrollSettlementTabProps) {
   const [selectedEmpId, setSelectedEmpId] = useState<string>(employees[0]?.employeeId ?? "");
   const [employeePickerOpen, setEmployeePickerOpen] = useState(false);
@@ -373,9 +379,30 @@ export function PayrollSettlementTab({
                 {formatMXN(estimate?.totalGross ?? 0)} MXN
               </span>
             </div>
-            <Button size="sm" variant="outline" disabled className="gap-1.5">
+            <Button
+              size="sm"
+              variant="default"
+              disabled={!selectedEmployee || !estimate}
+              onClick={() => {
+                if (!selectedEmployee || !estimate) return;
+                try {
+                  openPrintableSettlementLetter({
+                    employee: selectedEmployee,
+                    companyFiscal: companyFiscal ?? { legalName: companyName },
+                    reason,
+                    terminationDate,
+                    estimate,
+                  });
+                } catch (err: unknown) {
+                  toast.error("No se pudo generar la carta finiquito", {
+                    description: err instanceof Error ? err.message : "Intenta nuevamente.",
+                  });
+                }
+              }}
+              className="min-h-11 sm:min-h-9 gap-1.5"
+            >
               <FileText className="size-3.5" />
-              <span>Carta Finiquito PDF (Próximamente)</span>
+              <span>Carta Finiquito PDF</span>
             </Button>
           </div>
           <p className="text-[11px] text-muted-foreground">

@@ -82,6 +82,7 @@ interface PayrollPrenominaTabProps {
   onSelectAdjust: (employee: PayrollEmployeeItem) => void;
   onSelectSlip: (employee: PayrollEmployeeItem) => void;
   onRetryStamp?: () => void;
+  onRetryStampItem?: (itemId: string) => Promise<boolean>;
   onBatchAdjustBonuses?: (updates: BatchBonusUpdateItem[]) => Promise<boolean>;
 }
 
@@ -220,6 +221,7 @@ export function PayrollPrenominaTab({
   onSelectAdjust,
   onSelectSlip,
   onRetryStamp,
+  onRetryStampItem,
   onBatchAdjustBonuses,
 }: PayrollPrenominaTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -866,7 +868,7 @@ export function PayrollPrenominaTab({
               <TableHeader className="sticky top-0 z-20 bg-muted/80 backdrop-blur-sm">
                 <TableRow className="border-border/60 hover:bg-transparent">
                   <TableHead className="w-16 font-mono text-xs">No.</TableHead>
-                  <TableHead className="md:sticky md:left-0 md:z-30 bg-muted/95 backdrop-blur-sm min-w-[230px] max-w-[260px] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                  <TableHead className="md:sticky md:left-0 md:z-30 bg-muted min-w-[230px] max-w-[260px] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                     Colaborador
                   </TableHead>
                   <TableHead className="text-right">Días</TableHead>
@@ -919,12 +921,12 @@ export function PayrollPrenominaTab({
                         {emp.employeeCode || "—"}
                       </TableCell>
 
-                      {/* Columna fija de Colaborador con truncado seguro y pills colapsadas */}
+                      {/* Columna fija de Colaborador con fondo opaco para evitar trasluz al hacer scroll */}
                       <TableCell
-                        className={`md:sticky md:left-0 md:z-10 max-w-[260px] whitespace-normal md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] transition-colors ${
+                        className={`md:sticky md:left-0 md:z-10 max-w-[260px] whitespace-normal md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] transition-colors bg-card ${
                           isActiveRow
-                            ? "bg-primary/[0.06] group-hover:bg-primary/[0.08]"
-                            : "bg-card group-hover:bg-muted/30"
+                            ? "border-l-2 border-l-primary"
+                            : "group-hover:bg-muted"
                         } ${cellPadding}`}
                       >
                         <div className="flex items-start gap-2.5">
@@ -1102,11 +1104,17 @@ export function PayrollPrenominaTab({
                                     </p>
                                   </div>
                                 </div>
-                                {onRetryStamp && (
+                                {(onRetryStampItem || onRetryStamp) && (
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    onClick={onRetryStamp}
+                                    onClick={() => {
+                                      if (onRetryStampItem && !emp.id.startsWith("pay-")) {
+                                        void onRetryStampItem(emp.id);
+                                      } else {
+                                        onRetryStamp?.();
+                                      }
+                                    }}
                                     className="w-full min-h-9 gap-1.5 text-xs"
                                   >
                                     <RefreshCw className="size-3.5" />
@@ -1116,11 +1124,40 @@ export function PayrollPrenominaTab({
                               </PopoverContent>
                             </Popover>
                           ) : cfdiStatus === "cancelado" ? (
-                            <CompanyStatusBadge
-                              status="warning"
-                              icon={XCircle}
-                              label="Cancelado"
-                            />
+                            <Popover>
+                              <PopoverTrigger
+                                render={
+                                  <button
+                                    type="button"
+                                    className="inline-flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-3xl"
+                                    aria-label={`Ver opciones de CFDI cancelado de ${emp.employeeName}`}
+                                  >
+                                    <CompanyStatusBadge
+                                      status="warning"
+                                      icon={XCircle}
+                                      label="Cancelado"
+                                    />
+                                  </button>
+                                }
+                              />
+                              <PopoverContent align="start" className="w-64 p-3.5 space-y-2.5">
+                                <p className="text-xs text-muted-foreground leading-relaxed">
+                                  Este recibo fue cancelado ante el SAT. Puedes emitir un nuevo
+                                  timbre fiscal individual para este colaborador.
+                                </p>
+                                {onRetryStampItem && !emp.id.startsWith("pay-") && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => void onRetryStampItem(emp.id)}
+                                    className="w-full min-h-9 gap-1.5 text-xs"
+                                  >
+                                    <RefreshCw className="size-3.5" />
+                                    <span>Re-timbrar recibo</span>
+                                  </Button>
+                                )}
+                              </PopoverContent>
+                            </Popover>
                           ) : (
                             <CompanyStatusBadge
                               status="neutral"

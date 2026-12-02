@@ -162,7 +162,56 @@ export const stampPayrollPeriodSchema = z.object({
 });
 
 export const stampPayrollItemSchema = z.object({
-  itemId: z.string().uuid("El identificador del recibo debe ser un UUID válido"),
+  itemId: z.string().min(1, "El identificador del recibo es obligatorio"),
+});
+
+export const satCancellationReasonEnum = z.enum(["01", "02", "03", "04"]);
+
+export const cancelPayrollItemCfdiSchema = z
+  .object({
+    itemId: z.string().min(1, "El identificador del recibo es obligatorio"),
+    reason: satCancellationReasonEnum,
+    replacementUuid: z
+      .string()
+      .trim()
+      .uuid("El Folio Fiscal sustituto debe ser un UUID válido")
+      .optional()
+      .or(z.literal("")),
+  })
+  .superRefine((data, ctx) => {
+    if (data.reason === "01" && !data.replacementUuid?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["replacementUuid"],
+        message: "El motivo 01 requiere el UUID del CFDI sustituto.",
+      });
+    }
+  });
+
+export const specialRunTypeEnum = z.enum(["aguinaldo", "ptu", "prima_vacacional"]);
+
+export const createSpecialPayrollRunSchema = z.object({
+  runType: specialRunTypeEnum,
+  periodEndDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha inválido (YYYY-MM-DD)"),
+  aguinaldoDays: z.number().min(15).max(90).optional(),
+  ptuPool: z.number().nonnegative().optional(),
+  items: z
+    .array(
+      z.object({
+        employeeId: z.string().min(1),
+        employeeName: z.string().min(1),
+        jobTitle: z.string(),
+        department: z.string(),
+        grossAmount: z.number().nonnegative(),
+        exemptAmount: z.number().nonnegative(),
+        taxableAmount: z.number().nonnegative(),
+        bankName: z.string().optional().nullable(),
+        clabe: z.string().optional().nullable(),
+      })
+    )
+    .min(1, "Debe haber al menos un colaborador para crear la corrida especial"),
 });
 
 export type AdjustBonusesInput = z.infer<typeof adjustBonusesSchema>;
@@ -173,3 +222,5 @@ export type UpdateEmployeeInfonavitInput = z.infer<typeof updateEmployeeInfonavi
 export type ClosePayrollPeriodInput = z.infer<typeof closePayrollPeriodSchema>;
 export type StampPayrollPeriodInput = z.infer<typeof stampPayrollPeriodSchema>;
 export type StampPayrollItemInput = z.infer<typeof stampPayrollItemSchema>;
+export type CancelPayrollItemCfdiInput = z.infer<typeof cancelPayrollItemCfdiSchema>;
+export type CreateSpecialPayrollRunInput = z.infer<typeof createSpecialPayrollRunSchema>;

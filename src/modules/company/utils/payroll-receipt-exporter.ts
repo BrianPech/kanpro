@@ -398,3 +398,160 @@ export function openPrintablePayrollReceipts(
     printWindow.print();
   }, 200);
 }
+
+export interface PrintableSettlementLetterParams {
+  employee: PayrollEmployeeItem;
+  companyFiscal: CompanyPayrollFiscalInfo;
+  reason: "renuncia" | "mutuo_acuerdo" | "despido_injustificado";
+  terminationDate: string;
+  estimate: {
+    dailySalary: number;
+    yearsOfService: number;
+    daysWorkedInYear: number;
+    pendingSalaryPay: number;
+    proportionalAguinaldo: number;
+    vacationPay: number;
+    vacationPremiumPay: number;
+    constitutionalIndemnity: number;
+    twentyDaysPerYear: number;
+    seniorityPremium: number;
+    totalGross: number;
+  };
+}
+
+const SETTLEMENT_TITLE: Record<PrintableSettlementLetterParams["reason"], string> = {
+  renuncia: "CARTA DE FINIQUITO POR RENUNCIA VOLUNTARIA",
+  mutuo_acuerdo: "CONVENIO DE FINIQUITO POR MUTUO ACUERDO",
+  despido_injustificado: "CÁLCULO DE LIQUIDACIÓN E INDEMNIZACIÓN (LFT)",
+};
+
+export function buildSettlementLetterHtml(params: PrintableSettlementLetterParams): string {
+  const { employee, companyFiscal, reason, terminationDate, estimate } = params;
+  const isLiquidacion = reason === "despido_injustificado";
+  const rows: Array<{ label: string; basis: string; amount: number }> = [
+    { label: "Salarios devengados pendientes", basis: "Art. 82 LFT", amount: estimate.pendingSalaryPay },
+    { label: "Aguinaldo proporcional", basis: "Art. 87 LFT", amount: estimate.proportionalAguinaldo },
+    { label: "Vacaciones proporcionales / pendientes", basis: "Art. 76 y 79 LFT", amount: estimate.vacationPay },
+    { label: "Prima vacacional (25%)", basis: "Art. 80 LFT", amount: estimate.vacationPremiumPay },
+  ];
+
+  if (isLiquidacion || estimate.seniorityPremium > 0) {
+    rows.push(
+      { label: "Indemnización constitucional (3 meses)", basis: "Art. 48 LFT", amount: estimate.constitutionalIndemnity },
+      { label: "20 días de salario por año de servicio", basis: "Art. 50 LFT", amount: estimate.twentyDaysPerYear },
+      { label: "Prima de antigüedad (12 días/año, tope 2 SMG)", basis: "Art. 162 LFT", amount: estimate.seniorityPremium }
+    );
+  }
+
+  const rowsHtml = rows
+    .map(
+      (r) => `
+      <tr>
+        <td>${escapeHtml(r.label)}</td>
+        <td class="muted">${escapeHtml(r.basis)}</td>
+        <td class="amount">$${formatMoney(r.amount)}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(SETTLEMENT_TITLE[reason])} — ${escapeHtml(employee.employeeName)}</title>
+  <style>
+    @page { size: letter; margin: 16mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; font-size: 12px; line-height: 1.5; margin: 0; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 18px; }
+    .company { font-size: 16px; font-weight: 700; margin: 0 0 4px; }
+    .meta { color: #4b5563; font-size: 11px; }
+    .title { text-align: center; font-size: 14px; font-weight: 700; letter-spacing: 0.04em; margin: 0 0 16px; color: #0f766e; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 18px; font-size: 11px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: left; }
+    th { background: #f3f4f6; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
+    td.amount, th.amount { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+    td.muted { color: #6b7280; font-size: 11px; }
+    .total-row td { border-top: 2px solid #0f766e; border-bottom: none; font-size: 14px; font-weight: 700; color: #0f766e; padding-top: 10px; }
+    .legal { font-size: 11px; color: #374151; text-align: justify; margin: 14px 0 36px; }
+    .signatures { display: grid; grid-template-columns: repeat(2, 1fr); gap: 40px; margin-top: 48px; text-align: center; font-size: 11px; }
+    .sig-line { border-top: 1px solid #374151; padding-top: 6px; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1 class="company">${escapeHtml(companyFiscal.legalName)}</h1>
+      <div class="meta">RFC: ${escapeHtml(companyFiscal.rfc) || "Pendiente"} · Reg. Patronal IMSS: ${escapeHtml(companyFiscal.imssPatronalRegistry) || "Pendiente"}</div>
+      ${companyFiscal.fiscalAddress ? `<div class="meta">${escapeHtml(companyFiscal.fiscalAddress)}</div>` : ""}
+    </div>
+    <div class="meta" style="text-align:right;">
+      <div><strong>Fecha de baja:</strong> ${formatReceiptDate(terminationDate)}</div>
+      <div><strong>Antigüedad:</strong> ${estimate.yearsOfService} año(s)</div>
+    </div>
+  </header>
+
+  <h2 class="title">${escapeHtml(SETTLEMENT_TITLE[reason])}</h2>
+
+  <div class="grid">
+    <div><strong>Colaborador:</strong> ${escapeHtml(employee.employeeName)}</div>
+    <div><strong>Puesto / Área:</strong> ${escapeHtml(employee.jobTitle)} · ${escapeHtml(employee.department)}</div>
+    <div><strong>CURP:</strong> ${escapeHtml(employee.curp) || "—"}</div>
+    <div><strong>NSS (IMSS):</strong> ${escapeHtml(employee.nss) || "—"}</div>
+    <div><strong>Fecha de Ingreso:</strong> ${formatReceiptDate(employee.hireDate)}</div>
+    <div><strong>Salario Diario:</strong> $${formatMoney(estimate.dailySalary)} MXN</div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Concepto</th>
+        <th>Fundamento LFT</th>
+        <th class="amount">Importe Bruto</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+      <tr class="total-row">
+        <td colspan="2">TOTAL BRUTO ESTIMADO (PREVIO A RETENCIÓN ISR ART. 95 LISR)</td>
+        <td class="amount">$${formatMoney(estimate.totalGross)} MXN</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="legal">
+    Recibí de <strong>${escapeHtml(companyFiscal.legalName)}</strong> el desglose correspondiente a la terminación de la relación laboral con fecha ${formatReceiptDate(terminationDate)}, manifestando que las prestaciones devengadas conforme a la Ley Federal del Trabajo han sido cuantificadas a mi entera satisfacción, sin perjuicio de las retenciones fiscales aplicables conforme al Art. 95 de la Ley del Impuesto sobre la Renta.
+  </p>
+
+  <div class="signatures">
+    <div class="sig-line">
+      <strong>${escapeHtml(employee.employeeName)}</strong><br />
+      Firma de Conformidad del Colaborador
+    </div>
+    <div class="sig-line">
+      <strong>${escapeHtml(companyFiscal.legalName)}</strong><br />
+      Representante Legal / Recursos Humanos
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+export function openPrintableSettlementLetter(params: PrintableSettlementLetterParams): void {
+  if (typeof window === "undefined") return;
+  const html = buildSettlementLetterHtml(params);
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    printViaHiddenIframe(html);
+    return;
+  }
+
+  printWindow.document.open();
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => {
+    printWindow.print();
+  }, 200);
+}

@@ -88,7 +88,9 @@ import { PayrollExportsTab } from "./payroll/payroll-exports-tab";
 import { PayrollReportsComplianceTab } from "./payroll/payroll-reports-compliance-tab";
 import {
   adjustEmployeeBonusesAction,
+  cancelPayrollItemCfdiAction,
   disperseCompanyPayrollAction,
+  stampPayrollItemAction,
   stampPayrollPeriodAction,
   updateEmployeeInfonavitAction,
 } from "../actions/payroll";
@@ -567,6 +569,54 @@ export function PayrollView({
     }
   };
 
+  const handleRetryStampItem = async (itemId: string): Promise<boolean> => {
+    try {
+      const res = await stampPayrollItemAction({ itemId });
+      if (!res.success || !res.data) {
+        toast.error("No se pudo re-timbrar el recibo", { description: res.error });
+        return false;
+      }
+      toast.success("Recibo re-timbrado ante el SAT (CFDI 4.0)", {
+        description: `Nuevo folio fiscal: ${res.data.uuid.slice(0, 12)}...`,
+      });
+      router.refresh();
+      return true;
+    } catch (err: unknown) {
+      toast.error("Error al re-timbrar recibo", {
+        description: err instanceof Error ? err.message : "Intenta nuevamente.",
+      });
+      return false;
+    }
+  };
+
+  const handleCancelItemCfdi = async (
+    itemId: string,
+    reason: "01" | "02" | "03" | "04",
+    replacementUuid?: string
+  ): Promise<boolean> => {
+    try {
+      const res = await cancelPayrollItemCfdiAction({
+        itemId,
+        reason,
+        replacementUuid,
+      });
+      if (!res.success || !res.data) {
+        toast.error("No se pudo cancelar el CFDI", { description: res.error });
+        return false;
+      }
+      toast.success("CFDI cancelado ante el SAT", {
+        description: `Acuse ${res.data.acuseFolio} · Motivo ${reason}.`,
+      });
+      router.refresh();
+      return true;
+    } catch (err: unknown) {
+      toast.error("Error al cancelar CFDI", {
+        description: err instanceof Error ? err.message : "Intenta nuevamente.",
+      });
+      return false;
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300 font-sans">
       {/* Header translúcido estilo Apple HIG: Clarity, Deference & Depth */}
@@ -603,59 +653,61 @@ export function PayrollView({
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1.5 hidden sm:inline">
                   Periodo
                 </span>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  aria-label="Periodo anterior"
-                  disabled={!previousPeriodOption}
-                  onClick={() => previousPeriodOption && handleSelectPeriod(previousPeriodOption.id)}
-                  className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
-                >
-                  <ChevronLeft className="size-4" />
-                </Button>
-
-                <Select value={activePeriodOptionId} onValueChange={handleSelectPeriod}>
-                  <SelectTrigger
-                    aria-label="Seleccionar periodo de nómina"
-                    className="w-full sm:w-[250px] min-h-11 sm:min-h-8 sm:h-8 rounded-lg border-border/60 bg-background text-xs shadow-none"
+                <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    aria-label="Periodo anterior"
+                    disabled={!previousPeriodOption}
+                    onClick={() => previousPeriodOption && handleSelectPeriod(previousPeriodOption.id)}
+                    className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
                   >
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-                      <Calendar className="size-3.5 text-muted-foreground shrink-0" />
-                      <span className="truncate">
-                        <SelectValue>
-                          {activePeriodOption
-                            ? `${activePeriodOption.periodName} · ${getPeriodStatusLabel(activePeriodOption.status)}`
-                            : periodName}
-                        </SelectValue>
-                      </span>
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    {periodOptions.map((opt) => (
-                      <SelectItem key={opt.id} value={opt.id}>
-                        <div className="flex items-center justify-between gap-3 w-full">
-                          <span className="truncate">{opt.periodName}</span>
-                          <span className="text-[11px] text-muted-foreground shrink-0">
-                            {getPeriodStatusLabel(opt.status)}
-                          </span>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                    <ChevronLeft className="size-4" />
+                  </Button>
 
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  aria-label="Periodo siguiente"
-                  disabled={!nextPeriodOption}
-                  onClick={() => nextPeriodOption && handleSelectPeriod(nextPeriodOption.id)}
-                  className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
+                  <Select value={activePeriodOptionId} onValueChange={handleSelectPeriod}>
+                    <SelectTrigger
+                      aria-label="Seleccionar periodo de nómina"
+                      className="flex-1 min-w-0 overflow-hidden sm:flex-none sm:w-[250px] min-h-11 sm:min-h-8 sm:h-8 rounded-lg border-border/60 bg-background text-xs shadow-none"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                        <Calendar className="size-3.5 text-muted-foreground shrink-0" />
+                        <span className="truncate">
+                          <SelectValue>
+                            {activePeriodOption
+                              ? `${activePeriodOption.periodName} · ${getPeriodStatusLabel(activePeriodOption.status)}`
+                              : periodName}
+                          </SelectValue>
+                        </span>
+                      </div>
+                    </SelectTrigger>
+                    <SelectContent align="start">
+                      {periodOptions.map((opt) => (
+                        <SelectItem key={opt.id} value={opt.id}>
+                          <div className="flex items-center justify-between gap-3 w-full">
+                            <span className="truncate">{opt.periodName}</span>
+                            <span className="text-[11px] text-muted-foreground shrink-0">
+                              {getPeriodStatusLabel(opt.status)}
+                            </span>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    aria-label="Periodo siguiente"
+                    disabled={!nextPeriodOption}
+                    onClick={() => nextPeriodOption && handleSelectPeriod(nextPeriodOption.id)}
+                    className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
+                  >
+                    <ChevronRight className="size-4" />
+                  </Button>
+                </div>
 
                 <Select value={selectedPeriodicity} onValueChange={handleSelectPeriodicity}>
                   <SelectTrigger
@@ -699,59 +751,61 @@ export function PayrollView({
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1 hidden sm:inline">
                     Empleado
                   </span>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    aria-label="Empleado anterior"
-                    disabled={!prevActiveEmployee}
-                    onClick={() =>
-                      prevActiveEmployee && setActiveEmployeeId(prevActiveEmployee.employeeId)
-                    }
-                    className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
-                  >
-                    <ChevronLeft className="size-4" />
-                  </Button>
-
-                  <Select
-                    value={activeEmployee.employeeId}
-                    onValueChange={(val) => val && setActiveEmployeeId(val)}
-                  >
-                    <SelectTrigger
-                      aria-label="Seleccionar empleado activo"
-                      className="w-full sm:w-[220px] min-h-11 sm:min-h-8 sm:h-8 rounded-lg border-border/60 bg-background text-xs shadow-none"
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      aria-label="Empleado anterior"
+                      disabled={!prevActiveEmployee}
+                      onClick={() =>
+                        prevActiveEmployee && setActiveEmployeeId(prevActiveEmployee.employeeId)
+                      }
+                      className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
                     >
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-                        <Users className="size-3.5 text-muted-foreground shrink-0" />
-                        <span className="truncate">
-                          <SelectValue>
-                            {`${activeEmployee.employeeCode ? `${activeEmployee.employeeCode} · ` : ""}${activeEmployee.employeeName}`}
-                          </SelectValue>
-                        </span>
-                      </div>
-                    </SelectTrigger>
-                    <SelectContent align="end">
-                      {employees.map((emp) => (
-                        <SelectItem key={emp.employeeId} value={emp.employeeId}>
-                          {`${emp.employeeCode ? `${emp.employeeCode} · ` : ""}${emp.employeeName}`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                      <ChevronLeft className="size-4" />
+                    </Button>
 
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    aria-label="Empleado siguiente"
-                    disabled={!nextActiveEmployee}
-                    onClick={() =>
-                      nextActiveEmployee && setActiveEmployeeId(nextActiveEmployee.employeeId)
-                    }
-                    className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
-                  >
-                    <ChevronRight className="size-4" />
-                  </Button>
+                    <Select
+                      value={activeEmployee.employeeId}
+                      onValueChange={(val) => val && setActiveEmployeeId(val)}
+                    >
+                      <SelectTrigger
+                        aria-label="Seleccionar empleado activo"
+                        className="flex-1 min-w-0 overflow-hidden sm:flex-none sm:w-[220px] min-h-11 sm:min-h-8 sm:h-8 rounded-lg border-border/60 bg-background text-xs shadow-none"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                          <Users className="size-3.5 text-muted-foreground shrink-0" />
+                          <span className="truncate">
+                            <SelectValue>
+                              {`${activeEmployee.employeeCode ? `${activeEmployee.employeeCode} · ` : ""}${activeEmployee.employeeName}`}
+                            </SelectValue>
+                          </span>
+                        </div>
+                      </SelectTrigger>
+                      <SelectContent align="end">
+                        {employees.map((emp) => (
+                          <SelectItem key={emp.employeeId} value={emp.employeeId}>
+                            {`${emp.employeeCode ? `${emp.employeeCode} · ` : ""}${emp.employeeName}`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      aria-label="Empleado siguiente"
+                      disabled={!nextActiveEmployee}
+                      onClick={() =>
+                        nextActiveEmployee && setActiveEmployeeId(nextActiveEmployee.employeeId)
+                      }
+                      className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:size-8 rounded-lg border-border/60 bg-background shadow-none shrink-0"
+                    >
+                      <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
 
                   <Button
                     type="button"
@@ -992,6 +1046,7 @@ export function PayrollView({
             onSelectAdjust={setSelectedAdjustEmployee}
             onSelectSlip={setSelectedSlipEmployee}
             onRetryStamp={requestStampPayroll}
+            onRetryStampItem={handleRetryStampItem}
             onBatchAdjustBonuses={handleBatchAdjustBonuses}
           />
         </TabsContent>
@@ -1017,6 +1072,8 @@ export function PayrollView({
             employees={employees}
             salarioMinimoGeneral={salarioMinimoGeneral}
             defaultDate={endDate}
+            companyName={companyName}
+            companyFiscal={companyFiscal}
           />
         </TabsContent>
 
@@ -1151,13 +1208,20 @@ export function PayrollView({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Modal 1: Recibo Individual con navegación Anterior/Siguiente */}
+      {/* Modal 1: Recibo Individual con navegación Anterior/Siguiente y Cancelación CFDI */}
       <PayrollSlipModal
         isOpen={!!selectedSlipEmployee}
         onOpenChange={(open) => !open && setSelectedSlipEmployee(null)}
-        employee={selectedSlipEmployee}
+        employee={
+          selectedSlipEmployee
+            ? (employees.find((e) => e.employeeId === selectedSlipEmployee.employeeId) ??
+              selectedSlipEmployee)
+            : null
+        }
         employees={employees}
         onSelectEmployee={setSelectedSlipEmployee}
+        onCancelCfdi={handleCancelItemCfdi}
+        onRetryStampItem={handleRetryStampItem}
         periodName={periodName}
         companyName={companyName}
         companyFiscal={companyFiscal}

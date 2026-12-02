@@ -1,12 +1,26 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Calendar, DollarSign, Sparkles, Users } from "@/components/ui/icons";
+import { useRouter } from "next/navigation";
+import { Calendar, Loader2, Sparkles, Users } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "sonner";
+import { createSpecialPayrollRunAction } from "../../actions/payroll";
 import {
   Table,
   TableBody,
@@ -43,9 +57,12 @@ export function PayrollSpecialRunsTab({
   umaDiaria,
   periodEndDate,
 }: PayrollSpecialRunsTabProps) {
+  const router = useRouter();
   const [runType, setRunType] = useState<SpecialRunType>("aguinaldo");
   const [aguinaldoDays, setAguinaldoDays] = useState<number>(LFT_MIN_AGUINALDO_DAYS);
   const [ptuPool, setPtuPool] = useState<number>(100000);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
 
   const rows = useMemo(() => {
     const safeAguinaldoDays = Math.max(LFT_MIN_AGUINALDO_DAYS, aguinaldoDays);
@@ -234,12 +251,137 @@ export function PayrollSpecialRunsTab({
               {formatMXN(totals.taxable)}
             </span>
           </div>
-          <Button size="sm" variant="outline" disabled className="gap-1.5">
-            <Sparkles className="size-3.5" />
-            <span>Crear Corrida (Próximamente)</span>
+          <Button
+            size="sm"
+            variant="default"
+            disabled={employees.length === 0 || isCreating}
+            onClick={() => setConfirmOpen(true)}
+            className="min-h-11 sm:min-h-9 gap-1.5"
+          >
+            {isCreating ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                <span>Creando...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="size-3.5" />
+                <span>Crear Corrida Especial</span>
+              </>
+            )}
           </Button>
         </div>
       </Card>
+
+      <AlertDialog
+        open={confirmOpen}
+        onOpenChange={(open) => !isCreating && setConfirmOpen(open)}
+      >
+        <AlertDialogContent className="sm:max-w-md rounded-2xl p-6 border border-border/60">
+          <AlertDialogHeader className="text-left space-y-1.5">
+            <AlertDialogTitle className="text-lg font-semibold tracking-tight">
+              Crear corrida especial en borrador
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs sm:text-sm text-muted-foreground">
+              Se generará un periodo extraordinario listo para revisar, dispersar y timbrar ante el
+              SAT.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="rounded-xl border border-border/60 bg-muted/30 p-3.5 space-y-2 text-xs tabular-nums">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Tipo de proceso</span>
+              <span className="font-semibold text-foreground">
+                {runOptions.find((o) => o.key === runType)?.title}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Colaboradores</span>
+              <span className="font-medium text-foreground">{rows.length}</span>
+            </div>
+            <Separator className="bg-border/60" />
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Exento Art. 93</span>
+              <span className="font-medium text-primary">{formatMXN(totals.exempt)}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Base Gravable</span>
+              <span className="font-medium text-foreground">{formatMXN(totals.taxable)}</span>
+            </div>
+            <Separator className="bg-border/60" />
+            <div className="flex items-center justify-between text-sm pt-0.5">
+              <span className="font-semibold text-foreground">Total Bruto</span>
+              <span className="font-bold text-primary">{formatMXN(totals.gross)} MXN</span>
+            </div>
+          </div>
+
+          <AlertDialogFooter className="gap-2 pt-1">
+            <AlertDialogCancel disabled={isCreating} className="min-h-11 sm:min-h-9">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isCreating}
+              onClick={async (e) => {
+                e.preventDefault();
+                setIsCreating(true);
+                try {
+                  const res = await createSpecialPayrollRunAction({
+                    runType,
+                    periodEndDate,
+                    aguinaldoDays: runType === "aguinaldo" ? aguinaldoDays : undefined,
+                    ptuPool: runType === "ptu" ? ptuPool : undefined,
+                    items: rows.map((r) => ({
+                      employeeId: r.emp.employeeId,
+                      employeeName: r.emp.employeeName,
+                      jobTitle: r.emp.jobTitle,
+                      department: r.emp.department,
+                      grossAmount: r.gross,
+                      exemptAmount: r.exempt,
+                      taxableAmount: r.taxable,
+                      bankName: r.emp.bankAccount?.bankName || null,
+                      clabe: r.emp.bankAccount?.clabe || null,
+                    })),
+                  });
+
+                  if (!res.success || !res.data) {
+                    toast.error("No se pudo crear la corrida especial", {
+                      description: res.error,
+                    });
+                    return;
+                  }
+
+                  setConfirmOpen(false);
+                  toast.success("Corrida especial creada", {
+                    description: `${res.data.periodName} por ${formatMXN(res.data.totalGross)} MXN.`,
+                  });
+                  router.push(
+                    `/dashboard/company/payroll?periodId=${encodeURIComponent(res.data.payrollId)}`
+                  );
+                } catch (err: unknown) {
+                  toast.error("Error al crear corrida especial", {
+                    description: err instanceof Error ? err.message : "Intenta nuevamente.",
+                  });
+                } finally {
+                  setIsCreating(false);
+                }
+              }}
+              className="min-h-11 sm:min-h-9 gap-1.5"
+            >
+              {isCreating ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Creando...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="size-4" />
+                  <span>Confirmar y Crear</span>
+                </>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Tabla de simulación */}
       <Card className="overflow-hidden">

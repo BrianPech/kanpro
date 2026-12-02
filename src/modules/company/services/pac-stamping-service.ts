@@ -26,6 +26,29 @@ export interface PacStampResult {
   qrCode: string; // URL oficial SAT para verificación fiscal
 }
 
+export type SatCancellationReason = "01" | "02" | "03" | "04";
+
+export const SAT_CANCELLATION_REASONS: Record<SatCancellationReason, string> = {
+  "01": "01 — Comprobante emitido con errores con relación",
+  "02": "02 — Comprobante emitido con errores sin relación",
+  "03": "03 — No se llevó a cabo la operación",
+  "04": "04 — Operación nominativa relacionada en factura global",
+};
+
+export interface PacCancelParams {
+  uuid: string;
+  emisorRfc: string;
+  reason: SatCancellationReason;
+  replacementUuid?: string;
+}
+
+export interface PacCancelResult {
+  uuid: string;
+  cancelledAt: string;
+  reason: SatCancellationReason;
+  acuseFolio: string;
+}
+
 /**
  * Estrategia desacoplada para proveedores de timbrado PAC (Sandbox, Facturapi, Finkok, SW, etc.)
  */
@@ -35,6 +58,7 @@ export interface IPacProvider {
     params: GenerateCfdiPayrollParams,
     options?: PacStampOptions
   ): Promise<PacStampResult>;
+  cancelPayrollReceipt?(params: PacCancelParams): Promise<PacCancelResult>;
 }
 
 async function computeSha256Base64(data: string): Promise<string> {
@@ -92,6 +116,20 @@ export class SandboxPacProvider implements IPacProvider {
       pacRfc,
       satCertNumber,
       qrCode,
+    };
+  }
+
+  async cancelPayrollReceipt(params: PacCancelParams): Promise<PacCancelResult> {
+    if (params.reason === "01" && !params.replacementUuid?.trim()) {
+      throw new Error("El motivo 01 del SAT requiere el Folio Fiscal (UUID) sustituto.");
+    }
+    const cancelledAt = new Date().toISOString().replace(/\.\d{3}Z$/, "");
+    const acuseFolio = `ACUSE-${randomUUID().slice(0, 8).toUpperCase()}`;
+    return {
+      uuid: params.uuid,
+      cancelledAt,
+      reason: params.reason,
+      acuseFolio,
     };
   }
 }
