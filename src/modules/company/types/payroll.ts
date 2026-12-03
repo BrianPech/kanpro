@@ -92,12 +92,15 @@ export interface PayrollEmployeeItem {
   // Timbrado Fiscal CFDI 4.0 (SAT)
   cfdi?: {
     uuid: string;
-    status: "pendiente" | "timbrado" | "error" | "cancelado";
+    status: "pendiente" | "procesando" | "timbrado" | "error" | "cancelado";
     xml?: string;
     stampDate?: string;
     satSeal?: string;
     pacRfc?: string;
     qrCode?: string;
+    facturapiInvoiceId?: string;
+    cancellationStatus?: string;
+    errorCode?: string;
     errorMessage?: string;
   };
 }

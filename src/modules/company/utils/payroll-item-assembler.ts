@@ -263,15 +263,29 @@ function buildBankDetails(employee: Pick<PayrollEmployeeSource, "bank_name" | "c
 }
 
 function buildSavedCfdi(savedItem?: PayrollItemRow): PayrollEmployeeItem["cfdi"] {
-  if (!savedItem?.cfdi_uuid) return undefined;
+  if (!savedItem) return undefined;
+  const status =
+    (savedItem.cfdi_status as "pendiente" | "procesando" | "timbrado" | "error" | "cancelado") ||
+    "pendiente";
+  const hasRelevantState =
+    Boolean(savedItem.cfdi_uuid) ||
+    Boolean(savedItem.facturapi_invoice_id) ||
+    status === "error" ||
+    status === "procesando" ||
+    status === "cancelado";
+  if (!hasRelevantState) return undefined;
   return {
-    uuid: savedItem.cfdi_uuid,
-    status: (savedItem.cfdi_status as "pendiente" | "timbrado" | "error" | "cancelado") || "timbrado",
+    uuid: savedItem.cfdi_uuid || "",
+    status,
     xml: savedItem.cfdi_xml || undefined,
     stampDate: savedItem.cfdi_stamp_date || undefined,
     satSeal: savedItem.cfdi_sat_seal || undefined,
     pacRfc: savedItem.cfdi_pac_rfc || undefined,
     qrCode: savedItem.cfdi_qr_code || undefined,
+    facturapiInvoiceId: savedItem.facturapi_invoice_id || undefined,
+    cancellationStatus: savedItem.cfdi_cancellation_status || undefined,
+    errorCode: savedItem.cfdi_error_code || undefined,
+    errorMessage: savedItem.cfdi_error_message || undefined,
   };
 }
 

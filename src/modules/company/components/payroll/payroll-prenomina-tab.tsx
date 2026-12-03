@@ -1074,6 +1074,12 @@ export function PayrollPrenominaTab({
                               icon={CheckCircle2}
                               label="Timbrado SAT"
                             />
+                          ) : cfdiStatus === "procesando" ? (
+                            <CompanyStatusBadge
+                              status="info"
+                              icon={RefreshCw}
+                              label="En proceso PAC"
+                            />
                           ) : cfdiStatus === "error" ? (
                             <Popover>
                               <PopoverTrigger

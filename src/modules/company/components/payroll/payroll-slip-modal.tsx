@@ -378,6 +378,30 @@ export function PayrollSlipModal({
             </div>
           </div>
 
+          {/* Estado de error o procesamiento PAC */}
+          {employee.cfdi?.status === "error" && (
+            <div className="p-3.5 rounded-xl bg-destructive/5 border border-destructive/30 space-y-1">
+              <p className="font-semibold text-destructive text-xs">
+                Error de timbrado PAC{employee.cfdi.errorCode ? ` (${employee.cfdi.errorCode})` : ""}
+              </p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {employee.cfdi.errorMessage ||
+                  "El PAC rechazó el timbre fiscal. Verifica RFC, CURP, código postal fiscal y clave de estado del colaborador."}
+              </p>
+            </div>
+          )}
+
+          {employee.cfdi?.status === "procesando" && (
+            <div className="p-3.5 rounded-xl bg-muted/50 border border-border space-y-1">
+              <p className="font-semibold text-foreground text-xs">
+                Timbrado en proceso en Facturapi (HTTP 202)
+              </p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                El comprobante fue aceptado por Facturapi y está en recuperación/timbrado ante el SAT. No lo vuelvas a emitir hasta recibir el estado final.
+              </p>
+            </div>
+          )}
+
           {/* Timbre Fiscal SAT 4.0 */}
           {isStamped && employee.cfdi && (
             <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 space-y-2">

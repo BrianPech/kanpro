@@ -117,6 +117,7 @@ interface PayrollViewProps {
   availableYears?: string[];
   selectedYear?: string;
   selectedPeriodicity?: string;
+  pacLabel?: string;
 }
 
 export interface BatchBonusUpdateItem {
@@ -167,6 +168,7 @@ export function PayrollView({
   availableYears = [],
   selectedYear = "all",
   selectedPeriodicity = "all",
+  pacLabel = "PAC Sandbox",
 }: PayrollViewProps) {
   const router = useRouter();
   const fallbackPeriod = useMemo(() => getFortnightPeriodInfo(), []);
@@ -556,9 +558,29 @@ export function PayrollView({
       }
 
       setConfirmAction(null);
-      toast.success("Proceso de timbrado SAT 4.0 completado", {
-        description: `Se certificaron ${res.data.stampedCount} de ${employees.length} recibos de nómina.`,
-      });
+      const { stampedCount, pendingCount, failedCount, errors } = res.data;
+      const firstError = errors[0]
+        ? `${errors[0].employeeName}: ${errors[0].message}`
+        : undefined;
+
+      if (failedCount > 0 && stampedCount === 0 && pendingCount === 0) {
+        toast.error(`No se pudo timbrar ningún recibo (${failedCount} con error)`, {
+          description: firstError,
+        });
+      } else if (failedCount > 0) {
+        toast.warning(
+          `Timbrado parcial: ${stampedCount} timbrados, ${pendingCount} en proceso, ${failedCount} con error`,
+          { description: firstError }
+        );
+      } else if (pendingCount > 0) {
+        toast.info(`Timbrado enviado a Facturapi (${pendingCount} en proceso)`, {
+          description: `${stampedCount} timbrados de inmediato y ${pendingCount} pendientes de confirmación SAT.`,
+        });
+      } else {
+        toast.success("Proceso de timbrado SAT 4.0 completado", {
+          description: `Se certificaron ${stampedCount} de ${employees.length} recibos de nómina.`,
+        });
+      }
       router.refresh();
     } catch (err: unknown) {
       const message =
@@ -576,9 +598,15 @@ export function PayrollView({
         toast.error("No se pudo re-timbrar el recibo", { description: res.error });
         return false;
       }
-      toast.success("Recibo re-timbrado ante el SAT (CFDI 4.0)", {
-        description: `Nuevo folio fiscal: ${res.data.uuid.slice(0, 12)}...`,
-      });
+      if (!res.data.uuid) {
+        toast.info("Recibo enviado a Facturapi (en proceso)", {
+          description: "Facturapi está completando el timbrado ante el SAT.",
+        });
+      } else {
+        toast.success("Recibo re-timbrado ante el SAT (CFDI 4.0)", {
+          description: `Nuevo folio fiscal: ${res.data.uuid.slice(0, 12)}...`,
+        });
+      }
       router.refresh();
       return true;
     } catch (err: unknown) {
@@ -641,7 +669,7 @@ export function PayrollView({
                 </Badge>
               )}
               <Badge variant="secondary" className="text-[11px] font-medium">
-                PAC Sandbox
+                {pacLabel}
               </Badge>
             </div>
           </div>

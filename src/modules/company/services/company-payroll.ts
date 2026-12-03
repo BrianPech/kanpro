@@ -391,19 +391,32 @@ export class CompanyPayrollService {
             ? { bankName: emp.bank_name?.trim() || "Banco Registrado", clabe: clabeClean }
             : undefined,
           hasValidBankDetails: hasValidBank,
-          cfdi: savedItem.cfdi_uuid
-            ? {
-                uuid: savedItem.cfdi_uuid,
-                status:
-                  (savedItem.cfdi_status as "pendiente" | "timbrado" | "error" | "cancelado") ||
-                  "timbrado",
-                xml: savedItem.cfdi_xml || undefined,
-                stampDate: savedItem.cfdi_stamp_date || undefined,
-                satSeal: savedItem.cfdi_sat_seal || undefined,
-                pacRfc: savedItem.cfdi_pac_rfc || undefined,
-                qrCode: savedItem.cfdi_qr_code || undefined,
-              }
-            : undefined,
+          cfdi:
+            savedItem.cfdi_uuid ||
+            savedItem.facturapi_invoice_id ||
+            savedItem.cfdi_status === "error" ||
+            savedItem.cfdi_status === "procesando" ||
+            savedItem.cfdi_status === "cancelado"
+              ? {
+                  uuid: savedItem.cfdi_uuid || "",
+                  status:
+                    (savedItem.cfdi_status as
+                      | "pendiente"
+                      | "procesando"
+                      | "timbrado"
+                      | "error"
+                      | "cancelado") || "timbrado",
+                  xml: savedItem.cfdi_xml || undefined,
+                  stampDate: savedItem.cfdi_stamp_date || undefined,
+                  satSeal: savedItem.cfdi_sat_seal || undefined,
+                  pacRfc: savedItem.cfdi_pac_rfc || undefined,
+                  qrCode: savedItem.cfdi_qr_code || undefined,
+                  facturapiInvoiceId: savedItem.facturapi_invoice_id || undefined,
+                  cancellationStatus: savedItem.cfdi_cancellation_status || undefined,
+                  errorCode: savedItem.cfdi_error_code || undefined,
+                  errorMessage: savedItem.cfdi_error_message || undefined,
+                }
+              : undefined,
         };
       }
 

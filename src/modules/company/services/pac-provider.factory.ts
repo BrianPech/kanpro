@@ -15,3 +15,9 @@ export function resolvePacProvider(): IPacProvider {
   }
   return new SandboxPacProvider();
 }
+
+export function getActivePacLabel(): string {
+  const apiKey = (process.env.FACTURAPI_API_KEY ?? process.env.FACTURAPI_KEY)?.trim();
+  if (!apiKey) return "PAC Sandbox";
+  return apiKey.startsWith("sk_live_") ? "Facturapi Live" : "Facturapi Sandbox";
+}
