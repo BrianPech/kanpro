@@ -13,17 +13,24 @@ import {
 export interface PacStampOptions {
   pacRfc?: string;
   satCertNumber?: string;
+  idempotencyKey?: string;
+  async?: boolean;
+  externalId?: string;
 }
 
 export interface PacStampResult {
-  uuid: string; // Folio Fiscal SAT RFC 4122 v4
-  xml: string; // XML CFDI 4.0 sellado y timbrado
+  uuid: string; // Folio Fiscal SAT RFC 4122 v4 (vacío si status === "pending")
+  xml: string; // XML CFDI 4.0 sellado y timbrado (vacío si status === "pending")
   stampDate: string; // Fecha y hora oficial del timbrado
   satSeal: string; // Sello digital del SAT
   cfdSeal: string; // Sello digital del contribuyente
   pacRfc: string; // RFC del Proveedor Autorizado de Certificación
   satCertNumber: string; // Número de certificado del SAT
   qrCode: string; // URL oficial SAT para verificación fiscal
+  facturapiInvoiceId?: string;
+  status?: "valid" | "pending" | "failed";
+  series?: string;
+  folioNumber?: number;
 }
 
 export type SatCancellationReason = "01" | "02" | "03" | "04";
@@ -40,6 +47,7 @@ export interface PacCancelParams {
   emisorRfc: string;
   reason: SatCancellationReason;
   replacementUuid?: string;
+  facturapiInvoiceId?: string;
 }
 
 export interface PacCancelResult {
@@ -47,6 +55,8 @@ export interface PacCancelResult {
   cancelledAt: string;
   reason: SatCancellationReason;
   acuseFolio: string;
+  facturapiInvoiceId?: string;
+  cancellationStatus?: "pending" | "verifying" | "accepted" | "rejected" | "expired" | "none";
 }
 
 /**
@@ -54,6 +64,7 @@ export interface PacCancelResult {
  */
 export interface IPacProvider {
   readonly mode: "sandbox" | "production";
+  readonly requiresFiscalValidation?: boolean;
   stampPayrollReceipt(
     params: GenerateCfdiPayrollParams,
     options?: PacStampOptions

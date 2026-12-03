@@ -566,6 +566,7 @@ describe("Fase 17: Módulo de Nómina - Patrón Schema -> Handler -> Service y M
                       company_id: payload.company_id,
                       period_name: payload.period_name,
                       period_type: payload.period_type || "quincenal",
+                      payroll_kind: payload.payroll_kind || "O",
                       start_date: payload.start_date,
                       end_date: payload.end_date,
                       payout_date: payload.payout_date,

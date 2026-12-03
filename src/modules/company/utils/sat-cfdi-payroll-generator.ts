@@ -9,12 +9,15 @@ export interface CfdiPayrollEmitter {
   nombre: string;
   regimenFiscal: string; // ej. "601" (General de Ley Personas Morales)
   lugarExpedicion: string; // Código postal matriz (ej. "77500")
+  registroPatronal?: string;
+  curp?: string; // Requerido por SAT solo cuando el patrón es persona física
 }
 
 export interface CfdiPayrollReceiver {
   rfc: string;
   curp?: string;
   nombre: string;
+  email?: string;
   codigoPostal: string; // CP fiscal del empleado
   regimenFiscal: string; // "605" (Sueldos y Salarios)
   numEmpleado: string;
@@ -23,8 +26,22 @@ export interface CfdiPayrollReceiver {
   nss?: string;
   fechaInicioRelaboral?: string;
   periodicidadPago?: "semanal" | "catorcenal" | "quincenal" | "mensual" | string;
+  claveEntFed?: string; // Clave SAT 3 letras (ej. "ROO", "CMX")
+  tipoContrato?: string; // Clave SAT 2 dígitos (ej. "01")
+  tipoRegimen?: string; // Clave SAT 2 dígitos (ej. "02")
+  tipoJornada?: string; // Clave SAT 2 dígitos (ej. "01")
+  riesgoPuesto?: string; // Clave SAT IMSS ("1"-"5")
+  salarioDiarioIntegrado?: number;
+  sindicalizado?: boolean;
+  satBankCode?: string; // Clave SAT 3 dígitos
   banco?: string;
   clabe?: string;
+}
+
+export interface CfdiPayrollIncapacity {
+  diasIncapacidad: number;
+  tipoIncapacidad: "01" | "02" | "03" | "04" | string;
+  importeMonetario?: number;
 }
 
 export interface CfdiPayrollConcepts {
@@ -52,7 +69,9 @@ export interface CfdiPayrollConcepts {
 
 export interface GenerateCfdiPayrollParams {
   folio: string;
+  folioNumber?: number;
   serie?: string;
+  tipoNomina?: "O" | "E";
   fechaEmision: string; // Formato ISO AAAA-MM-DDThh:mm:ss
   fechaPago: string;
   fechaInicioPeriodo: string;
@@ -60,6 +79,7 @@ export interface GenerateCfdiPayrollParams {
   emisor: CfdiPayrollEmitter;
   receptor: CfdiPayrollReceiver;
   conceptos: CfdiPayrollConcepts;
+  incapacidades?: CfdiPayrollIncapacity[];
 }
 
 const SAT_PERIODICITY_CODE: Record<string, string> = {

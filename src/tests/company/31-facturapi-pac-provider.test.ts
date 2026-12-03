@@ -1,0 +1,303 @@
+import { describe, expect, it, vi } from "vitest";
+import { Readable } from "node:stream";
+import Facturapi, { FacturapiError, type Invoice } from "facturapi";
+import type { GenerateCfdiPayrollParams } from "@/modules/company/utils/sat-cfdi-payroll-generator";
+
+vi.mock("server-only", () => ({}));
+
+import {
+  FacturapiPacError,
+  FacturapiPacProvider,
+} from "@/modules/company/services/facturapi-pac-provider";
+
+function buildValidParams(
+  overrides: Partial<GenerateCfdiPayrollParams> = {}
+): GenerateCfdiPayrollParams {
+  return {
+    folio: "1042",
+    serie: "NOM",
+    tipoNomina: "O",
+    fechaEmision: "2026-12-01T12:00:00",
+    fechaPago: "2026-12-01",
+    fechaInicioPeriodo: "2026-11-16",
+    fechaFinPeriodo: "2026-11-30",
+    emisor: {
+      rfc: "KAN180101ABC",
+      nombre: "KANPRO SA DE CV",
+      regimenFiscal: "601",
+      lugarExpedicion: "77500",
+      registroPatronal: "A7025105103",
+    },
+    receptor: {
+      rfc: "LOGA900714A23",
+      curp: "LOGA900714HQRX0101",
+      nombre: "SAUL LOPEZ GARCIA",
+      email: "saul@empresa.mx",
+      codigoPostal: "77500",
+      regimenFiscal: "605",
+      numEmpleado: "EMP-021",
+      departamento: "OPERACIONES",
+      puesto: "ANALISTA",
+      nss: "72826484110",
+      fechaInicioRelaboral: "2024-01-15",
+      periodicidadPago: "quincenal",
+      claveEntFed: "ROO",
+      tipoContrato: "01",
+      tipoRegimen: "02",
+      tipoJornada: "01",
+      riesgoPuesto: "2",
+      salarioDiarioIntegrado: 645.2,
+      satBankCode: "012",
+      clabe: "012180001234567890",
+    },
+    conceptos: {
+      diasTrabajados: 15,
+      sueldoBasePeriodo: 9000,
+      horasExtras: 4,
+      importeHorasExtras: 600,
+      importeExentoHorasExtras: 300,
+      bonoPuntualidad: 500,
+      bonoAsistencia: 0,
+      bonoDesempeno: 0,
+      subsidioAlEmpleo: 120.5,
+      descuentoFaltas: 0,
+      descuentoRetardos: 0,
+      retencionImss: 229.85,
+      retencionIsr: 815.4,
+      retencionInfonavit: 450,
+      totalPercepciones: 10100,
+      totalDeducciones: 1495.25,
+      netoAPagar: 8604.75,
+    },
+    incapacidades: [{ diasIncapacidad: 2, tipoIncapacidad: "02", importeMonetario: 400 }],
+    ...overrides,
+  };
+}
+
+function createMockClient() {
+  return {
+    invoices: {
+      create: vi.fn(),
+      downloadXml: vi.fn(),
+      list: vi.fn(),
+      cancel: vi.fn(),
+    },
+  } as unknown as Pick<Facturapi, "invoices"> & {
+    invoices: {
+      create: ReturnType<typeof vi.fn>;
+      downloadXml: ReturnType<typeof vi.fn>;
+      list: ReturnType<typeof vi.fn>;
+      cancel: ReturnType<typeof vi.fn>;
+    };
+  };
+}
+
+describe("FacturapiPacProvider", () => {
+  it("timbra un CFDI de nómina válido, descarga XML y omite banco cuando hay CLABE de 18 dígitos", async () => {
+    const client = createMockClient();
+    const stampedInvoice = {
+      id: "inv_facturapi_123",
+      status: "valid",
+      uuid: "11111111-2222-4333-8444-555555555555",
+      series: "NOM",
+      folio_number: 1042,
+      verification_url: "https://verificacfdi.facturaelectronica.sat.gob.mx/test",
+      stamp: {
+        version: "1.1",
+        date: "2026-12-01T12:00:05",
+        sat_signature: "SAT_SIG",
+        signature: "CFD_SIG",
+        rfc_provider_cert: "SPR190613I52",
+        sat_cert_number: "30001000000500003416",
+        complement_string: "||1.1||",
+      },
+    } as unknown as Invoice;
+
+    client.invoices.create.mockResolvedValueOnce(stampedInvoice);
+    client.invoices.downloadXml.mockResolvedValueOnce(
+      Readable.from(["<cfdi:Comprobante Version=\"4.0\"/>"])
+    );
+
+    const provider = new FacturapiPacProvider({
+      client,
+      mode: "sandbox",
+      sleep: async () => {},
+    });
+
+    const result = await provider.stampPayrollReceipt(buildValidParams(), {
+      idempotencyKey: "payroll-item-001",
+    });
+
+    expect(result).toEqual({
+      uuid: "11111111-2222-4333-8444-555555555555",
+      xml: '<cfdi:Comprobante Version="4.0"/>',
+      stampDate: "2026-12-01T12:00:05",
+      satSeal: "SAT_SIG",
+      cfdSeal: "CFD_SIG",
+      pacRfc: "SPR190613I52",
+      satCertNumber: "30001000000500003416",
+      qrCode: "https://verificacfdi.facturaelectronica.sat.gob.mx/test",
+      facturapiInvoiceId: "inv_facturapi_123",
+      status: "valid",
+      series: "NOM",
+      folioNumber: 1042,
+    });
+
+    const [payload] = client.invoices.create.mock.calls[0];
+    expect(payload.type).toBe("N");
+    expect(payload.folio_number).toBe(1042);
+    expect(payload.idempotency_key).toBe("payroll-item-001");
+    expect(payload.complements[0].data.receptor.cuenta_bancaria).toBe("012180001234567890");
+    expect(payload.complements[0].data.receptor.banco).toBeUndefined();
+    expect(payload.complements[0].data.otros_pagos).toHaveLength(1);
+    expect(payload.complements[0].data.incapacidades).toHaveLength(1);
+  });
+
+  it("maneja respuesta 202 / pending sin fallar ni descargar XML", async () => {
+    const client = createMockClient();
+    client.invoices.create.mockResolvedValueOnce({
+      id: "inv_pending_202",
+      status: "pending",
+      uuid: null,
+      stamp: null,
+      series: "NOM",
+      folio_number: 1042,
+    } as unknown as Invoice);
+
+    const provider = new FacturapiPacProvider({ client, mode: "production" });
+    const result = await provider.stampPayrollReceipt(buildValidParams(), { async: true });
+
+    expect(result.status).toBe("pending");
+    expect(result.facturapiInvoiceId).toBe("inv_pending_202");
+    expect(result.uuid).toBe("");
+    expect(client.invoices.downloadXml).not.toHaveBeenCalled();
+  });
+
+  it("reintenta automáticamente ante HTTP 429 respetando Retry-After", async () => {
+    const client = createMockClient();
+    const sleepCalls: number[] = [];
+
+    client.invoices.create
+      .mockRejectedValueOnce(
+        new FacturapiError({
+          message: "Rate limit exceeded",
+          status: 429,
+          code: "rate_limit_exceeded",
+          headers: { "retry-after": "2" },
+        })
+      )
+      .mockResolvedValueOnce({
+        id: "inv_retry_ok",
+        status: "pending",
+        uuid: null,
+        stamp: null,
+      } as unknown as Invoice);
+
+    const provider = new FacturapiPacProvider({
+      client,
+      mode: "sandbox",
+      sleep: async (ms) => {
+        sleepCalls.push(ms);
+      },
+    });
+
+    const result = await provider.stampPayrollReceipt(buildValidParams());
+    expect(result.facturapiInvoiceId).toBe("inv_retry_ok");
+    expect(client.invoices.create).toHaveBeenCalledTimes(2);
+    expect(sleepCalls).toHaveLength(1);
+    expect(sleepCalls[0]).toBeGreaterThanOrEqual(2000);
+  });
+
+  it("envuelve FacturapiError en FacturapiPacError preservando code y logId", async () => {
+    const client = createMockClient();
+    client.invoices.create.mockRejectedValueOnce(
+      new FacturapiError({
+        message: "La clave de idempotencia ya está siendo usada.",
+        status: 409,
+        code: "idempotency_key_in_use",
+        logId: "log_abc_123",
+      })
+    );
+
+    const provider = new FacturapiPacProvider({ client, mode: "sandbox" });
+
+    await expect(provider.stampPayrollReceipt(buildValidParams())).rejects.toMatchObject({
+      name: "FacturapiPacError",
+      status: 409,
+      code: "idempotency_key_in_use",
+      logId: "log_abc_123",
+    });
+
+    try {
+      await provider.stampPayrollReceipt(buildValidParams());
+    } catch (err) {
+      expect(err).toBeInstanceOf(Error);
+    }
+  });
+
+  it("bloquea pre-validación si falta CURP, clave_ent_fed o RFC es genérico", async () => {
+    const client = createMockClient();
+    const provider = new FacturapiPacProvider({ client, mode: "sandbox" });
+
+    const base = buildValidParams();
+    await expect(
+      provider.stampPayrollReceipt({
+        ...base,
+        receptor: { ...base.receptor, rfc: "XAXX010101000" },
+      })
+    ).rejects.toThrow(/RFC fiscal/);
+
+    await expect(
+      provider.stampPayrollReceipt({
+        ...base,
+        receptor: { ...base.receptor, claveEntFed: undefined },
+      })
+    ).rejects.toThrow(/clave_ent_fed/);
+
+    expect(client.invoices.create).not.toHaveBeenCalled();
+  });
+
+  it("cancela por facturapiInvoiceId o buscando por UUID y valida motivo 01", async () => {
+    const client = createMockClient();
+    client.invoices.list.mockResolvedValueOnce({
+      data: [{ id: "inv_found_by_uuid" }],
+    });
+    client.invoices.cancel.mockResolvedValueOnce({
+      id: "inv_found_by_uuid",
+      uuid: "11111111-2222-4333-8444-555555555555",
+      cancellation_status: "pending",
+    });
+
+    const provider = new FacturapiPacProvider({ client, mode: "production" });
+
+    await expect(
+      provider.cancelPayrollReceipt({
+        uuid: "11111111-2222-4333-8444-555555555555",
+        emisorRfc: "KAN180101ABC",
+        reason: "01",
+      })
+    ).rejects.toThrow(/motivo 01/i);
+
+    const res = await provider.cancelPayrollReceipt({
+      uuid: "11111111-2222-4333-8444-555555555555",
+      emisorRfc: "KAN180101ABC",
+      reason: "02",
+    });
+
+    expect(client.invoices.list).toHaveBeenCalledWith({
+      uuid: "11111111-2222-4333-8444-555555555555",
+      limit: 1,
+    });
+    expect(client.invoices.cancel).toHaveBeenCalledWith("inv_found_by_uuid", { motive: "02" });
+    expect(res.cancellationStatus).toBe("pending");
+    expect(res.facturapiInvoiceId).toBe("inv_found_by_uuid");
+  });
+
+  it("expone FacturapiPacError como instancia comprobable", () => {
+    const err = new FacturapiPacError(
+      new FacturapiError({ message: "Bad request", status: 400, code: "invalid_request" })
+    );
+    expect(err).toBeInstanceOf(FacturapiPacError);
+    expect(err.code).toBe("invalid_request");
+  });
+});

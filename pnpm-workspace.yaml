@@ -1,8 +1,5 @@
 allowBuilds:
   msw: true
   sharp: true
-  tesseract.js: set this to true or false
+  tesseract.js: true
   unrs-resolver: true
-ignoredBuiltDependencies:
-  - sharp
-  - unrs-resolver

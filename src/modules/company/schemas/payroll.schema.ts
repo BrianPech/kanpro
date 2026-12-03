@@ -214,6 +214,32 @@ export const createSpecialPayrollRunSchema = z.object({
     .min(1, "Debe haber al menos un colaborador para crear la corrida especial"),
 });
 
+export const employeeFiscalMinimalSchema = z.object({
+  rfc: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/, "El RFC del colaborador debe tener 13 caracteres válidos.")
+    .refine((val) => val !== "XAXX010101000" && val !== "XEXX010101000", {
+      message: "El RFC genérico no es válido para timbrado de nómina.",
+    }),
+  curp: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .length(18, "La CURP del colaborador es obligatoria (18 caracteres)."),
+  fiscal_zip: z
+    .string()
+    .trim()
+    .regex(/^\d{5}$/, "El código postal fiscal del colaborador es obligatorio (5 dígitos)."),
+  sat_state_code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/, "La clave SAT de entidad federativa es obligatoria (3 letras, ej. ROO, CMX)."),
+});
+
+export type EmployeeFiscalMinimalInput = z.infer<typeof employeeFiscalMinimalSchema>;
 export type AdjustBonusesInput = z.infer<typeof adjustBonusesSchema>;
 export type DispersePayrollPeriodInput = z.infer<typeof dispersePayrollPeriodSchema>;
 export type DispersePayrollInput = z.infer<typeof dispersePayrollSchema>;

@@ -268,7 +268,9 @@ describe("Fase 4 (P3) - Timbrado Fiscal SAT CFDI 4.0 y Matriz 9-Box 360", () => 
                 {
                   id: "emp-123456",
                   rfc: "CHIL900101AA1",
-                  curp: "CHIL900101MYN01",
+                  curp: "CHIL900101MYN01001",
+                  fiscal_zip: "77500",
+                  sat_state_code: "ROO",
                   nss: "98765432101",
                   hire_date: "2023-05-10",
                   payment_frequency: "semanal",

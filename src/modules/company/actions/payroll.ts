@@ -27,7 +27,9 @@ import {
 import {
   CompanyPayrollService,
   type PayrollRow,
+  type StampPayrollPeriodResult,
 } from "../services/company-payroll";
+import { resolvePacProvider } from "../services/pac-provider.factory";
 
 interface ActionResponse<T> {
   success: boolean;
@@ -227,7 +229,7 @@ export async function updateEmployeeInfonavitAction(
  */
 export async function stampPayrollPeriodAction(
   rawInput: StampPayrollPeriodInput
-): Promise<ActionResponse<{ stampedCount: number; payrollId: string }>> {
+): Promise<ActionResponse<StampPayrollPeriodResult>> {
   const parsed = stampPayrollPeriodSchema.safeParse(rawInput);
   if (!parsed.success) {
     const errorMsg = parsed.error.issues[0]?.message || "Datos de timbrado fiscal inválidos.";
@@ -246,7 +248,7 @@ export async function stampPayrollPeriodAction(
   const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
-    const service = new CompanyPayrollService(supabase);
+    const service = new CompanyPayrollService(supabase, undefined, undefined, resolvePacProvider());
     const result = await service.stampPayrollPeriod(companyScopeId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
@@ -328,7 +330,7 @@ export async function stampPayrollItemAction(
   const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
-    const service = new CompanyPayrollService(supabase);
+    const service = new CompanyPayrollService(supabase, undefined, undefined, resolvePacProvider());
     const data = await service.stampSinglePayrollItem(companyId, parsed.data);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data };
@@ -365,7 +367,7 @@ export async function cancelPayrollItemCfdiAction(
   const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
-    const service = new CompanyPayrollService(supabase);
+    const service = new CompanyPayrollService(supabase, undefined, undefined, resolvePacProvider());
     const data = await service.cancelPayrollItemCfdi(companyId, parsed.data);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data };

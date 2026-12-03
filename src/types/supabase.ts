@@ -427,14 +427,14 @@ isOneToOne: false
                   ]
                 },"company_employees": {
                   Row: {
-                    "avatar_url": string | null,"bank_name": string | null,"base_salary_monthly": number | null,"clabe_account": string | null,"company_id": string,"created_at": string,"curp": string | null,"department": string | null,"department_id": string | null,"email": string | null,"emergency_contact": Json | null,"employee_code": string | null,"employee_id": string | null,"full_name": string,"hire_date": string | null,"id": string,"infonavit_credit_number": string | null,"infonavit_discount_type": string | null,"infonavit_discount_value": number | null,"job_title": string,"notes": string | null,"nss": string | null,"payment_frequency": string | null,"phone": string | null,"rfc": string | null,"status": Database["public"]['Enums']["employee_status"],"termination_date": string | null,"termination_reason": string | null,"updated_at": string,"work_schedule": string | null
+                    "avatar_url": string | null,"bank_name": string | null,"base_salary_monthly": number | null,"clabe_account": string | null,"company_id": string,"created_at": string,"curp": string | null,"department": string | null,"department_id": string | null,"email": string | null,"emergency_contact": Json | null,"employee_code": string | null,"employee_id": string | null,"fiscal_zip": string | null,"full_name": string,"hire_date": string | null,"id": string,"infonavit_credit_number": string | null,"infonavit_discount_type": string | null,"infonavit_discount_value": number | null,"is_unionized": boolean,"job_title": string,"notes": string | null,"nss": string | null,"payment_frequency": string | null,"phone": string | null,"rfc": string | null,"sat_bank_code": string | null,"sat_contract_type": string | null,"sat_regime_type": string | null,"sat_risk_class": string | null,"sat_state_code": string | null,"sat_workday_type": string | null,"sbc_daily": number | null,"status": Database["public"]['Enums']["employee_status"],"termination_date": string | null,"termination_reason": string | null,"updated_at": string,"work_schedule": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bank_name"?: string | null,"base_salary_monthly"?: number | null,"clabe_account"?: string | null,"company_id": string,"created_at"?: string,"curp"?: string | null,"department"?: string | null,"department_id"?: string | null,"email"?: string | null,"emergency_contact"?: Json | null,"employee_code"?: string | null,"employee_id"?: string | null,"full_name"?: string,"hire_date"?: string | null,"id"?: string,"infonavit_credit_number"?: string | null,"infonavit_discount_type"?: string | null,"infonavit_discount_value"?: number | null,"job_title": string,"notes"?: string | null,"nss"?: string | null,"payment_frequency"?: string | null,"phone"?: string | null,"rfc"?: string | null,"status"?: Database["public"]['Enums']["employee_status"],"termination_date"?: string | null,"termination_reason"?: string | null,"updated_at"?: string,"work_schedule"?: string | null
+                    "avatar_url"?: string | null,"bank_name"?: string | null,"base_salary_monthly"?: number | null,"clabe_account"?: string | null,"company_id": string,"created_at"?: string,"curp"?: string | null,"department"?: string | null,"department_id"?: string | null,"email"?: string | null,"emergency_contact"?: Json | null,"employee_code"?: string | null,"employee_id"?: string | null,"fiscal_zip"?: string | null,"full_name"?: string,"hire_date"?: string | null,"id"?: string,"infonavit_credit_number"?: string | null,"infonavit_discount_type"?: string | null,"infonavit_discount_value"?: number | null,"is_unionized"?: boolean,"job_title": string,"notes"?: string | null,"nss"?: string | null,"payment_frequency"?: string | null,"phone"?: string | null,"rfc"?: string | null,"sat_bank_code"?: string | null,"sat_contract_type"?: string | null,"sat_regime_type"?: string | null,"sat_risk_class"?: string | null,"sat_state_code"?: string | null,"sat_workday_type"?: string | null,"sbc_daily"?: number | null,"status"?: Database["public"]['Enums']["employee_status"],"termination_date"?: string | null,"termination_reason"?: string | null,"updated_at"?: string,"work_schedule"?: string | null
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bank_name"?: string | null,"base_salary_monthly"?: number | null,"clabe_account"?: string | null,"company_id"?: string,"created_at"?: string,"curp"?: string | null,"department"?: string | null,"department_id"?: string | null,"email"?: string | null,"emergency_contact"?: Json | null,"employee_code"?: string | null,"employee_id"?: string | null,"full_name"?: string,"hire_date"?: string | null,"id"?: string,"infonavit_credit_number"?: string | null,"infonavit_discount_type"?: string | null,"infonavit_discount_value"?: number | null,"job_title"?: string,"notes"?: string | null,"nss"?: string | null,"payment_frequency"?: string | null,"phone"?: string | null,"rfc"?: string | null,"status"?: Database["public"]['Enums']["employee_status"],"termination_date"?: string | null,"termination_reason"?: string | null,"updated_at"?: string,"work_schedule"?: string | null
+                    "avatar_url"?: string | null,"bank_name"?: string | null,"base_salary_monthly"?: number | null,"clabe_account"?: string | null,"company_id"?: string,"created_at"?: string,"curp"?: string | null,"department"?: string | null,"department_id"?: string | null,"email"?: string | null,"emergency_contact"?: Json | null,"employee_code"?: string | null,"employee_id"?: string | null,"fiscal_zip"?: string | null,"full_name"?: string,"hire_date"?: string | null,"id"?: string,"infonavit_credit_number"?: string | null,"infonavit_discount_type"?: string | null,"infonavit_discount_value"?: number | null,"is_unionized"?: boolean,"job_title"?: string,"notes"?: string | null,"nss"?: string | null,"payment_frequency"?: string | null,"phone"?: string | null,"rfc"?: string | null,"sat_bank_code"?: string | null,"sat_contract_type"?: string | null,"sat_regime_type"?: string | null,"sat_risk_class"?: string | null,"sat_state_code"?: string | null,"sat_workday_type"?: string | null,"sbc_daily"?: number | null,"status"?: Database["public"]['Enums']["employee_status"],"termination_date"?: string | null,"termination_reason"?: string | null,"updated_at"?: string,"work_schedule"?: string | null
                   }
                   Relationships: [
                     {
@@ -661,6 +661,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"company_pac_configs": {
+                  Row: {
+                    "company_id": string,"created_at": string,"csd_status": string,"csd_valid_until": string | null,"default_payroll_series": string,"environment": string,"facturapi_organization_id": string | null,"is_active": boolean,"manifiesto_signed_at": string | null,"next_payroll_folio": number,"provider": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"csd_status"?: string,"csd_valid_until"?: string | null,"default_payroll_series"?: string,"environment"?: string,"facturapi_organization_id"?: string | null,"is_active"?: boolean,"manifiesto_signed_at"?: string | null,"next_payroll_folio"?: number,"provider"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"csd_status"?: string,"csd_valid_until"?: string | null,"default_payroll_series"?: string,"environment"?: string,"facturapi_organization_id"?: string | null,"is_active"?: boolean,"manifiesto_signed_at"?: string | null,"next_payroll_folio"?: number,"provider"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "company_pac_configs_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: true
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "company_pac_configs_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: true
+      referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"company_payroll_cfdi_payloads": {
                   Row: {
                     "cfdi_pac_rfc": string | null,"cfdi_qr_code": string | null,"cfdi_sat_seal": string | null,"cfdi_uuid": string | null,"cfdi_xml": string | null,"company_id": string,"created_at": string,"payroll_item_id": string
@@ -695,14 +721,14 @@ isOneToOne: true
                   ]
                 },"company_payroll_items": {
                   Row: {
-                    "absence_deductions": number,"attendance_bonus": number,"bank_name": string | null,"base_salary_period": number,"cfdi_pac_rfc": string | null,"cfdi_qr_code": string | null,"cfdi_sat_seal": string | null,"cfdi_stamp_date": string | null,"cfdi_status": string,"cfdi_uuid": string | null,"cfdi_xml": string | null,"clabe": string | null,"company_id": string,"created_at": string,"days_worked": number,"delay_deductions": number,"department": string | null,"employee_id": string,"employee_name": string,"id": string,"imss_deduction": number,"infonavit_deduction": number,"isr_estimated": number,"job_title": string | null,"late_arrivals": number,"net_pay": number,"notes": string | null,"overtime_hours": number,"overtime_pay": number,"payroll_id": string,"performance_bonus": number,"punctuality_bonus": number,"total_deductions": number,"total_perceptions": number,"unjustified_absences": number,"updated_at": string
+                    "absence_deductions": number,"attendance_bonus": number,"bank_name": string | null,"base_salary_period": number,"cfdi_cancellation_motive": string | null,"cfdi_cancellation_status": string | null,"cfdi_cancelled_at": string | null,"cfdi_error_code": string | null,"cfdi_error_message": string | null,"cfdi_folio_number": number | null,"cfdi_idempotency_key": string | null,"cfdi_log_id": string | null,"cfdi_pac_rfc": string | null,"cfdi_qr_code": string | null,"cfdi_replacement_uuid": string | null,"cfdi_sat_seal": string | null,"cfdi_series": string | null,"cfdi_stamp_date": string | null,"cfdi_status": string,"cfdi_uuid": string | null,"cfdi_xml": string | null,"clabe": string | null,"company_id": string,"created_at": string,"days_worked": number,"delay_deductions": number,"department": string | null,"employee_id": string,"employee_name": string,"facturapi_invoice_id": string | null,"id": string,"imss_deduction": number,"infonavit_deduction": number,"isr_estimated": number,"job_title": string | null,"late_arrivals": number,"net_pay": number,"notes": string | null,"overtime_hours": number,"overtime_pay": number,"payroll_id": string,"performance_bonus": number,"punctuality_bonus": number,"total_deductions": number,"total_perceptions": number,"unjustified_absences": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "absence_deductions"?: number,"attendance_bonus"?: number,"bank_name"?: string | null,"base_salary_period"?: number,"cfdi_pac_rfc"?: string | null,"cfdi_qr_code"?: string | null,"cfdi_sat_seal"?: string | null,"cfdi_stamp_date"?: string | null,"cfdi_status"?: string,"cfdi_uuid"?: string | null,"cfdi_xml"?: string | null,"clabe"?: string | null,"company_id": string,"created_at"?: string,"days_worked"?: number,"delay_deductions"?: number,"department"?: string | null,"employee_id": string,"employee_name": string,"id"?: string,"imss_deduction"?: number,"infonavit_deduction"?: number,"isr_estimated"?: number,"job_title"?: string | null,"late_arrivals"?: number,"net_pay"?: number,"notes"?: string | null,"overtime_hours"?: number,"overtime_pay"?: number,"payroll_id": string,"performance_bonus"?: number,"punctuality_bonus"?: number,"total_deductions"?: number,"total_perceptions"?: number,"unjustified_absences"?: number,"updated_at"?: string
+                    "absence_deductions"?: number,"attendance_bonus"?: number,"bank_name"?: string | null,"base_salary_period"?: number,"cfdi_cancellation_motive"?: string | null,"cfdi_cancellation_status"?: string | null,"cfdi_cancelled_at"?: string | null,"cfdi_error_code"?: string | null,"cfdi_error_message"?: string | null,"cfdi_folio_number"?: number | null,"cfdi_idempotency_key"?: string | null,"cfdi_log_id"?: string | null,"cfdi_pac_rfc"?: string | null,"cfdi_qr_code"?: string | null,"cfdi_replacement_uuid"?: string | null,"cfdi_sat_seal"?: string | null,"cfdi_series"?: string | null,"cfdi_stamp_date"?: string | null,"cfdi_status"?: string,"cfdi_uuid"?: string | null,"cfdi_xml"?: string | null,"clabe"?: string | null,"company_id": string,"created_at"?: string,"days_worked"?: number,"delay_deductions"?: number,"department"?: string | null,"employee_id": string,"employee_name": string,"facturapi_invoice_id"?: string | null,"id"?: string,"imss_deduction"?: number,"infonavit_deduction"?: number,"isr_estimated"?: number,"job_title"?: string | null,"late_arrivals"?: number,"net_pay"?: number,"notes"?: string | null,"overtime_hours"?: number,"overtime_pay"?: number,"payroll_id": string,"performance_bonus"?: number,"punctuality_bonus"?: number,"total_deductions"?: number,"total_perceptions"?: number,"unjustified_absences"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "absence_deductions"?: number,"attendance_bonus"?: number,"bank_name"?: string | null,"base_salary_period"?: number,"cfdi_pac_rfc"?: string | null,"cfdi_qr_code"?: string | null,"cfdi_sat_seal"?: string | null,"cfdi_stamp_date"?: string | null,"cfdi_status"?: string,"cfdi_uuid"?: string | null,"cfdi_xml"?: string | null,"clabe"?: string | null,"company_id"?: string,"created_at"?: string,"days_worked"?: number,"delay_deductions"?: number,"department"?: string | null,"employee_id"?: string,"employee_name"?: string,"id"?: string,"imss_deduction"?: number,"infonavit_deduction"?: number,"isr_estimated"?: number,"job_title"?: string | null,"late_arrivals"?: number,"net_pay"?: number,"notes"?: string | null,"overtime_hours"?: number,"overtime_pay"?: number,"payroll_id"?: string,"performance_bonus"?: number,"punctuality_bonus"?: number,"total_deductions"?: number,"total_perceptions"?: number,"unjustified_absences"?: number,"updated_at"?: string
+                    "absence_deductions"?: number,"attendance_bonus"?: number,"bank_name"?: string | null,"base_salary_period"?: number,"cfdi_cancellation_motive"?: string | null,"cfdi_cancellation_status"?: string | null,"cfdi_cancelled_at"?: string | null,"cfdi_error_code"?: string | null,"cfdi_error_message"?: string | null,"cfdi_folio_number"?: number | null,"cfdi_idempotency_key"?: string | null,"cfdi_log_id"?: string | null,"cfdi_pac_rfc"?: string | null,"cfdi_qr_code"?: string | null,"cfdi_replacement_uuid"?: string | null,"cfdi_sat_seal"?: string | null,"cfdi_series"?: string | null,"cfdi_stamp_date"?: string | null,"cfdi_status"?: string,"cfdi_uuid"?: string | null,"cfdi_xml"?: string | null,"clabe"?: string | null,"company_id"?: string,"created_at"?: string,"days_worked"?: number,"delay_deductions"?: number,"department"?: string | null,"employee_id"?: string,"employee_name"?: string,"facturapi_invoice_id"?: string | null,"id"?: string,"imss_deduction"?: number,"infonavit_deduction"?: number,"isr_estimated"?: number,"job_title"?: string | null,"late_arrivals"?: number,"net_pay"?: number,"notes"?: string | null,"overtime_hours"?: number,"overtime_pay"?: number,"payroll_id"?: string,"performance_bonus"?: number,"punctuality_bonus"?: number,"total_deductions"?: number,"total_perceptions"?: number,"unjustified_absences"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -745,14 +771,14 @@ isOneToOne: false
                   ]
                 },"company_payrolls": {
                   Row: {
-                    "company_id": string,"created_at": string,"dispersed_at": string | null,"employees_count": number,"end_date": string,"fiscal_parameters_version": Json | null,"id": string,"notes": string | null,"payout_date": string,"period_name": string,"period_type": string,"start_date": string,"status": string,"timbrada_at": string | null,"total_bonuses": number,"total_deductions": number,"total_gross": number,"total_net": number,"total_overtime": number,"updated_at": string
+                    "company_id": string,"created_at": string,"dispersed_at": string | null,"employees_count": number,"end_date": string,"fiscal_parameters_version": Json | null,"id": string,"notes": string | null,"payout_date": string,"payroll_kind": string,"period_name": string,"period_type": string,"start_date": string,"status": string,"timbrada_at": string | null,"total_bonuses": number,"total_deductions": number,"total_gross": number,"total_net": number,"total_overtime": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"created_at"?: string,"dispersed_at"?: string | null,"employees_count"?: number,"end_date": string,"fiscal_parameters_version"?: Json | null,"id"?: string,"notes"?: string | null,"payout_date": string,"period_name": string,"period_type"?: string,"start_date": string,"status"?: string,"timbrada_at"?: string | null,"total_bonuses"?: number,"total_deductions"?: number,"total_gross"?: number,"total_net"?: number,"total_overtime"?: number,"updated_at"?: string
+                    "company_id": string,"created_at"?: string,"dispersed_at"?: string | null,"employees_count"?: number,"end_date": string,"fiscal_parameters_version"?: Json | null,"id"?: string,"notes"?: string | null,"payout_date": string,"payroll_kind"?: string,"period_name": string,"period_type"?: string,"start_date": string,"status"?: string,"timbrada_at"?: string | null,"total_bonuses"?: number,"total_deductions"?: number,"total_gross"?: number,"total_net"?: number,"total_overtime"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "company_id"?: string,"created_at"?: string,"dispersed_at"?: string | null,"employees_count"?: number,"end_date"?: string,"fiscal_parameters_version"?: Json | null,"id"?: string,"notes"?: string | null,"payout_date"?: string,"period_name"?: string,"period_type"?: string,"start_date"?: string,"status"?: string,"timbrada_at"?: string | null,"total_bonuses"?: number,"total_deductions"?: number,"total_gross"?: number,"total_net"?: number,"total_overtime"?: number,"updated_at"?: string
+                    "company_id"?: string,"created_at"?: string,"dispersed_at"?: string | null,"employees_count"?: number,"end_date"?: string,"fiscal_parameters_version"?: Json | null,"id"?: string,"notes"?: string | null,"payout_date"?: string,"payroll_kind"?: string,"period_name"?: string,"period_type"?: string,"start_date"?: string,"status"?: string,"timbrada_at"?: string | null,"total_bonuses"?: number,"total_deductions"?: number,"total_gross"?: number,"total_net"?: number,"total_overtime"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -771,14 +797,14 @@ isOneToOne: false
                   ]
                 },"company_profiles": {
                   Row: {
-                    "address_details": string | null,"banner_url": string | null,"branch_addresses": Json | null,"company_name": string,"company_size": string | null,"contact_channel": string | null,"contact_phone": string | null,"corporate_email": string | null,"created_at": string,"credits_available": number,"description": string | null,"entity_type": Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance": number,"featured_vacancies_used": number,"fiscal_address": string,"id": string,"imss_patronal_registry": string | null,"industry": string,"leave_approval_config": Json | null,"legal_name": string | null,"legal_rep_name": string | null,"logo_url": string | null,"operation_hours": string | null,"owner_id": string | null,"payroll_impact_config": Json | null,"rating": number | null,"repse_registry": string | null,"rfc": string,"social_links": Json | null,"subscription_period_end": string | null,"subscription_plan": string,"subscription_status": string,"updated_at": string,"verification_status": Database["public"]['Enums']["verification_status"] | null,"website_url": string | null
+                    "address_details": string | null,"banner_url": string | null,"branch_addresses": Json | null,"company_name": string,"company_size": string | null,"contact_channel": string | null,"contact_phone": string | null,"corporate_email": string | null,"created_at": string,"credits_available": number,"description": string | null,"employer_curp": string | null,"entity_type": Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance": number,"featured_vacancies_used": number,"fiscal_address": string,"fiscal_regime_code": string | null,"fiscal_zip": string | null,"id": string,"imss_patronal_registry": string | null,"industry": string,"leave_approval_config": Json | null,"legal_name": string | null,"legal_rep_name": string | null,"logo_url": string | null,"operation_hours": string | null,"owner_id": string | null,"payroll_impact_config": Json | null,"rating": number | null,"repse_registry": string | null,"rfc": string,"social_links": Json | null,"subscription_period_end": string | null,"subscription_plan": string,"subscription_status": string,"updated_at": string,"verification_status": Database["public"]['Enums']["verification_status"] | null,"website_url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_details"?: string | null,"banner_url"?: string | null,"branch_addresses"?: Json | null,"company_name": string,"company_size"?: string | null,"contact_channel"?: string | null,"contact_phone"?: string | null,"corporate_email"?: string | null,"created_at"?: string,"credits_available"?: number,"description"?: string | null,"entity_type"?: Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance"?: number,"featured_vacancies_used"?: number,"fiscal_address": string,"id"?: string,"imss_patronal_registry"?: string | null,"industry": string,"leave_approval_config"?: Json | null,"legal_name"?: string | null,"legal_rep_name"?: string | null,"logo_url"?: string | null,"operation_hours"?: string | null,"owner_id"?: string | null,"payroll_impact_config"?: Json | null,"rating"?: number | null,"repse_registry"?: string | null,"rfc": string,"social_links"?: Json | null,"subscription_period_end"?: string | null,"subscription_plan"?: string,"subscription_status"?: string,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"website_url"?: string | null
+                    "address_details"?: string | null,"banner_url"?: string | null,"branch_addresses"?: Json | null,"company_name": string,"company_size"?: string | null,"contact_channel"?: string | null,"contact_phone"?: string | null,"corporate_email"?: string | null,"created_at"?: string,"credits_available"?: number,"description"?: string | null,"employer_curp"?: string | null,"entity_type"?: Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance"?: number,"featured_vacancies_used"?: number,"fiscal_address": string,"fiscal_regime_code"?: string | null,"fiscal_zip"?: string | null,"id"?: string,"imss_patronal_registry"?: string | null,"industry": string,"leave_approval_config"?: Json | null,"legal_name"?: string | null,"legal_rep_name"?: string | null,"logo_url"?: string | null,"operation_hours"?: string | null,"owner_id"?: string | null,"payroll_impact_config"?: Json | null,"rating"?: number | null,"repse_registry"?: string | null,"rfc": string,"social_links"?: Json | null,"subscription_period_end"?: string | null,"subscription_plan"?: string,"subscription_status"?: string,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"website_url"?: string | null
                   }
                   Update: {
-                    "address_details"?: string | null,"banner_url"?: string | null,"branch_addresses"?: Json | null,"company_name"?: string,"company_size"?: string | null,"contact_channel"?: string | null,"contact_phone"?: string | null,"corporate_email"?: string | null,"created_at"?: string,"credits_available"?: number,"description"?: string | null,"entity_type"?: Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance"?: number,"featured_vacancies_used"?: number,"fiscal_address"?: string,"id"?: string,"imss_patronal_registry"?: string | null,"industry"?: string,"leave_approval_config"?: Json | null,"legal_name"?: string | null,"legal_rep_name"?: string | null,"logo_url"?: string | null,"operation_hours"?: string | null,"owner_id"?: string | null,"payroll_impact_config"?: Json | null,"rating"?: number | null,"repse_registry"?: string | null,"rfc"?: string,"social_links"?: Json | null,"subscription_period_end"?: string | null,"subscription_plan"?: string,"subscription_status"?: string,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"website_url"?: string | null
+                    "address_details"?: string | null,"banner_url"?: string | null,"branch_addresses"?: Json | null,"company_name"?: string,"company_size"?: string | null,"contact_channel"?: string | null,"contact_phone"?: string | null,"corporate_email"?: string | null,"created_at"?: string,"credits_available"?: number,"description"?: string | null,"employer_curp"?: string | null,"entity_type"?: Database["public"]['Enums']["company_entity_type"],"featured_vacancies_allowance"?: number,"featured_vacancies_used"?: number,"fiscal_address"?: string,"fiscal_regime_code"?: string | null,"fiscal_zip"?: string | null,"id"?: string,"imss_patronal_registry"?: string | null,"industry"?: string,"leave_approval_config"?: Json | null,"legal_name"?: string | null,"legal_rep_name"?: string | null,"logo_url"?: string | null,"operation_hours"?: string | null,"owner_id"?: string | null,"payroll_impact_config"?: Json | null,"rating"?: number | null,"repse_registry"?: string | null,"rfc"?: string,"social_links"?: Json | null,"subscription_period_end"?: string | null,"subscription_plan"?: string,"subscription_status"?: string,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"website_url"?: string | null
                   }
                   Relationships: [
                     {
@@ -1022,6 +1048,102 @@ isOneToOne: false
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payroll_item_cfdi_events": {
+                  Row: {
+                    "company_id": string,"created_at": string,"error_code": string | null,"error_message": string | null,"event_type": string,"facturapi_event_id": string | null,"facturapi_invoice_id": string | null,"facturapi_log_id": string | null,"http_status": number | null,"id": string,"payroll_item_id": string,"provider": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"error_code"?: string | null,"error_message"?: string | null,"event_type": string,"facturapi_event_id"?: string | null,"facturapi_invoice_id"?: string | null,"facturapi_log_id"?: string | null,"http_status"?: number | null,"id"?: string,"payroll_item_id": string,"provider"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"error_code"?: string | null,"error_message"?: string | null,"event_type"?: string,"facturapi_event_id"?: string | null,"facturapi_invoice_id"?: string | null,"facturapi_log_id"?: string | null,"http_status"?: number | null,"id"?: string,"payroll_item_id"?: string,"provider"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "fk_payroll_item_cfdi_events_item_tenant"
+      columns: ["payroll_item_id","company_id"]
+isOneToOne: false
+      referencedRelation: "company_payroll_items"
+      referencedColumns: ["id","company_id"]
+    },{
+      foreignKeyName: "payroll_item_cfdi_events_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payroll_item_cfdi_events_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payroll_item_concepts": {
+                  Row: {
+                    "amount": number,"category": string,"company_id": string,"created_at": string,"description": string,"exempt_amount": number,"id": string,"internal_key": string,"overtime_days": number | null,"overtime_hours": number | null,"overtime_type_code": string | null,"payroll_item_id": string,"sat_type_code": string,"subsidy_caused": number | null,"taxable_amount": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount"?: number,"category": string,"company_id": string,"created_at"?: string,"description": string,"exempt_amount"?: number,"id"?: string,"internal_key": string,"overtime_days"?: number | null,"overtime_hours"?: number | null,"overtime_type_code"?: string | null,"payroll_item_id": string,"sat_type_code": string,"subsidy_caused"?: number | null,"taxable_amount"?: number
+                  }
+                  Update: {
+                    "amount"?: number,"category"?: string,"company_id"?: string,"created_at"?: string,"description"?: string,"exempt_amount"?: number,"id"?: string,"internal_key"?: string,"overtime_days"?: number | null,"overtime_hours"?: number | null,"overtime_type_code"?: string | null,"payroll_item_id"?: string,"sat_type_code"?: string,"subsidy_caused"?: number | null,"taxable_amount"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "fk_payroll_item_concepts_item_tenant"
+      columns: ["payroll_item_id","company_id"]
+isOneToOne: false
+      referencedRelation: "company_payroll_items"
+      referencedColumns: ["id","company_id"]
+    },{
+      foreignKeyName: "payroll_item_concepts_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payroll_item_concepts_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payroll_item_incapacities": {
+                  Row: {
+                    "company_id": string,"created_at": string,"days": number,"id": string,"monetary_amount": number,"payroll_item_id": string,"sat_incapacity_type_code": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"days": number,"id"?: string,"monetary_amount"?: number,"payroll_item_id": string,"sat_incapacity_type_code": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"days"?: number,"id"?: string,"monetary_amount"?: number,"payroll_item_id"?: string,"sat_incapacity_type_code"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "fk_payroll_item_incapacities_item_tenant"
+      columns: ["payroll_item_id","company_id"]
+isOneToOne: false
+      referencedRelation: "company_payroll_items"
+      referencedColumns: ["id","company_id"]
+    },{
+      foreignKeyName: "payroll_item_incapacities_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payroll_item_incapacities_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -1326,7 +1448,9 @@ isOneToOne: false
 { Args: { "p_actor_profile_id": string,"p_data"?: Json,"p_operation": string,"p_target_profile_id": string }; Returns: undefined
                            },
 "disperse_company_payroll_atomic":
-{ Args: { "p_company_id": string,"p_end_date": string,"p_fiscal_parameters_version"?: Json | null,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string
+{ Args: { "p_company_id": string,"p_end_date": string,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string
+                           } |
+{ Args: { "p_company_id": string,"p_end_date": string,"p_fiscal_parameters_version"?: Json,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string
                            },
 "downgrade_company_to_basic":
 { Args: { "p_company_id": string }; Returns: undefined

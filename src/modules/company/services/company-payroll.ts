@@ -64,6 +64,67 @@ export interface CompanyPayrollDataResult {
   companyFiscal?: CompanyPayrollFiscalInfo;
 }
 
+export interface StampPayrollPeriodError {
+  itemId: string;
+  employeeName: string;
+  code: string;
+  message: string;
+}
+
+export interface StampPayrollPeriodResult {
+  stampedCount: number;
+  pendingCount: number;
+  failedCount: number;
+  skippedCount: number;
+  payrollId: string;
+  errors: StampPayrollPeriodError[];
+}
+
+const GENERIC_PAYROLL_RFCS = new Set(["XAXX010101000", "XEXX010101000"]);
+
+export function validateEmployeeFiscalReadiness(employee?: {
+  rfc?: string | null;
+  curp?: string | null;
+  fiscal_zip?: string | null;
+  sat_state_code?: string | null;
+} | null): string[] {
+  const issues: string[] = [];
+  const rfc = employee?.rfc?.trim().toUpperCase() ?? "";
+  if (!rfc || GENERIC_PAYROLL_RFCS.has(rfc) || !/^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/.test(rfc)) {
+    issues.push("RFC fiscal del colaborador faltante o inválido.");
+  }
+  const curp = employee?.curp?.trim().toUpperCase() ?? "";
+  if (curp.length !== 18) {
+    issues.push("CURP del colaborador obligatoria (18 caracteres).");
+  }
+  const zip = employee?.fiscal_zip?.trim() ?? "";
+  if (!/^\d{5}$/.test(zip)) {
+    issues.push("Código postal fiscal del colaborador inválido (5 dígitos).");
+  }
+  const stateCode = employee?.sat_state_code?.trim().toUpperCase() ?? "";
+  if (!/^[A-Z]{3}$/.test(stateCode)) {
+    issues.push("Clave SAT de entidad federativa (clave_ent_fed) faltante.");
+  }
+  return issues;
+}
+
+function extractPacErrorMeta(err: unknown): {
+  code: string;
+  message: string;
+  logId: string | null;
+} {
+  const fallbackMessage = err instanceof Error ? err.message : "Error desconocido al timbrar recibo.";
+  if (typeof err === "object" && err !== null) {
+    const record = err as { code?: unknown; logId?: unknown };
+    return {
+      code: typeof record.code === "string" && record.code ? record.code : "PAC_STAMP_ERROR",
+      message: fallbackMessage,
+      logId: typeof record.logId === "string" ? record.logId : null,
+    };
+  }
+  return { code: "PAC_STAMP_ERROR", message: fallbackMessage, logId: null };
+}
+
 export class CompanyPayrollService {
   private readonly incidentsRepository: IncidentsRepository;
   private readonly fiscalParametersRepository: FiscalParametersRepository;
@@ -831,12 +892,13 @@ export class CompanyPayrollService {
   }
 
   /**
-   * Timbra fiscalmente todos los recibos de una nómina quincenal mediante PAC (SAT CFDI 4.0)
+   * Timbra fiscalmente todos los recibos de una nómina mediante PAC (SAT CFDI 4.0)
+   * con pre-validación fiscal y tolerancia a fallos por recibo.
    */
   async stampPayrollPeriod(
     companyId: string,
     input: StampPayrollPeriodInput
-  ): Promise<{ stampedCount: number; payrollId: string }> {
+  ): Promise<StampPayrollPeriodResult> {
     if (!companyId) {
       throw new Error("ID de empresa requerido.");
     }
@@ -845,12 +907,14 @@ export class CompanyPayrollService {
     const [companyRes, payrollRes, itemsRes] = await Promise.all([
       this.supabase
         .from("company_profiles")
-        .select("id, company_name, legal_name, rfc, fiscal_address")
+        .select(
+          "id, company_name, legal_name, rfc, fiscal_address, fiscal_regime_code, fiscal_zip, employer_curp, imss_patronal_registry"
+        )
         .eq("id", companyId)
         .single(),
       this.supabase
         .from("company_payrolls")
-        .select("id, start_date, end_date, payout_date, period_name, period_type, status")
+        .select("id, start_date, end_date, payout_date, period_name, period_type, payroll_kind, status")
         .eq("id", input.payrollId)
         .eq("company_id", companyId)
         .single(),
@@ -876,101 +940,217 @@ export class CompanyPayrollService {
       throw new Error("No hay recibos de colaboradores para timbrar en este periodo.");
     }
 
-    // 2. Extraer metadatos fiscales de colaboradores (RFC, CURP, NSS, antigüedad y periodicidad)
+    // 2. Extraer metadatos fiscales de colaboradores
     const empIds = items.map((it) => it.employee_id);
     const { data: employeesData } = await this.supabase
       .from("company_employees")
-      .select("id, rfc, curp, nss, hire_date, payment_frequency, bank_name, clabe_account")
+      .select(
+        "id, rfc, curp, nss, email, hire_date, payment_frequency, bank_name, clabe_account, fiscal_zip, sat_state_code, sat_contract_type, sat_regime_type, sat_workday_type, sat_risk_class, sat_bank_code, is_unionized, sbc_daily"
+      )
       .in("id", empIds);
 
     const empMetaMap = new Map((employeesData || []).map((e) => [e.id, e]));
 
     let stampedCount = 0;
+    let pendingCount = 0;
+    let failedCount = 0;
+    let skippedCount = 0;
+    const errors: StampPayrollPeriodError[] = [];
     const nowIso = new Date().toISOString();
+    const emisorZip =
+      company.fiscal_zip?.trim() || (company.fiscal_address?.match(/\b\d{5}\b/) || ["77500"])[0];
 
-    // 3. Timbrar cada recibo individual mediante PAC
+    // 3. Timbrar cada recibo individual con tolerancia a fallos
     for (const item of items) {
+      if (item.cfdi_status === "timbrado" || item.cfdi_status === "procesando") {
+        skippedCount++;
+        continue;
+      }
+
       const empMeta = empMetaMap.get(item.employee_id);
+      const idempotencyKey = `payroll:${input.payrollId}:item:${item.id}`.slice(0, 100);
+
+      if (this.pacProvider.mode === "production" || this.pacProvider.requiresFiscalValidation) {
+        const fiscalIssues = validateEmployeeFiscalReadiness(empMeta);
+        if (fiscalIssues.length > 0) {
+          const message = fiscalIssues.join(" ");
+          await this.supabase
+            .from("company_payroll_items")
+            .update({
+              cfdi_status: "error",
+              cfdi_error_code: "FISCAL_DATA_INCOMPLETE",
+              cfdi_error_message: message,
+              updated_at: nowIso,
+            })
+            .eq("id", item.id)
+            .eq("company_id", companyId);
+
+          errors.push({
+            itemId: item.id,
+            employeeName: item.employee_name,
+            code: "FISCAL_DATA_INCOMPLETE",
+            message,
+          });
+          failedCount++;
+          continue;
+        }
+      }
+
       const rfcReceptor = empMeta?.rfc?.trim() || "XAXX010101000";
 
-      const stampResult = await this.pacProvider.stampPayrollReceipt({
-        folio: item.id.substring(0, 8).toUpperCase(),
-        serie: "NOM",
-        fechaEmision: nowIso.replace(/\.\d{3}Z$/, ""),
-        fechaPago: payroll.payout_date,
-        fechaInicioPeriodo: payroll.start_date,
-        fechaFinPeriodo: payroll.end_date,
-        emisor: {
-          rfc: company.rfc?.trim() || "KAN180101XYZ",
-          nombre: company.legal_name || company.company_name || "EMPRESA PATRONAL",
-          regimenFiscal: "601",
-          lugarExpedicion: (company.fiscal_address?.match(/\b\d{5}\b/) || ["77500"])[0],
-        },
-        receptor: {
-          rfc: rfcReceptor,
-          curp: empMeta?.curp || undefined,
-          nss: empMeta?.nss || undefined,
-          nombre: item.employee_name,
-          codigoPostal: "77500",
-          regimenFiscal: "605",
-          numEmpleado: item.employee_id.substring(0, 6),
-          departamento: item.department || "Operaciones",
-          puesto: item.job_title || "General",
-          fechaInicioRelaboral: empMeta?.hire_date || payroll.start_date,
-          periodicidadPago: payroll.period_type || empMeta?.payment_frequency || "quincenal",
-          banco: item.bank_name || undefined,
-          clabe: item.clabe || empMeta?.clabe_account || undefined,
-        },
-        conceptos: {
-          diasTrabajados: Number(item.days_worked) || 15,
-          sueldoBasePeriodo: Number(item.base_salary_period),
-          horasExtras: Number(item.overtime_hours),
-          importeHorasExtras: Number(item.overtime_pay),
-          bonoPuntualidad: Number(item.punctuality_bonus),
-          bonoAsistencia: Number(item.attendance_bonus),
-          bonoDesempeno: Number(item.performance_bonus),
-          descuentoFaltas: Number(item.absence_deductions),
-          descuentoRetardos: Number(item.delay_deductions),
-          retencionImss: Number(item.imss_deduction),
-          retencionIsr: Number(item.isr_estimated),
-          retencionInfonavit: Number(item.infonavit_deduction) || 0,
-          totalPercepciones: Number(item.total_perceptions),
-          totalDeducciones: Number(item.total_deductions),
-          netoAPagar: Number(item.net_pay),
-        },
-      });
+      try {
+        const stampResult = await this.pacProvider.stampPayrollReceipt(
+          {
+            folio: item.id.substring(0, 8).toUpperCase(),
+            folioNumber: item.cfdi_folio_number ?? undefined,
+            serie: item.cfdi_series || "NOM",
+            tipoNomina: payroll.payroll_kind === "E" ? "E" : "O",
+            fechaEmision: nowIso.replace(/\.\d{3}Z$/, ""),
+            fechaPago: payroll.payout_date,
+            fechaInicioPeriodo: payroll.start_date,
+            fechaFinPeriodo: payroll.end_date,
+            emisor: {
+              rfc: company.rfc?.trim() || "KAN180101XYZ",
+              nombre: company.legal_name || company.company_name || "EMPRESA PATRONAL",
+              regimenFiscal: company.fiscal_regime_code || "601",
+              lugarExpedicion: emisorZip,
+              registroPatronal: company.imss_patronal_registry || undefined,
+              curp: company.employer_curp || undefined,
+            },
+            receptor: {
+              rfc: rfcReceptor,
+              curp: empMeta?.curp || undefined,
+              nss: empMeta?.nss || undefined,
+              nombre: item.employee_name,
+              email: empMeta?.email || undefined,
+              codigoPostal: empMeta?.fiscal_zip || emisorZip,
+              regimenFiscal: "605",
+              numEmpleado: item.employee_id.substring(0, 6),
+              departamento: item.department || "Operaciones",
+              puesto: item.job_title || "General",
+              fechaInicioRelaboral: empMeta?.hire_date || payroll.start_date,
+              periodicidadPago: payroll.period_type || empMeta?.payment_frequency || "quincenal",
+              claveEntFed: empMeta?.sat_state_code || undefined,
+              tipoContrato: empMeta?.sat_contract_type || undefined,
+              tipoRegimen: empMeta?.sat_regime_type || undefined,
+              tipoJornada: empMeta?.sat_workday_type || undefined,
+              riesgoPuesto: empMeta?.sat_risk_class || undefined,
+              salarioDiarioIntegrado:
+                empMeta?.sbc_daily != null ? Number(empMeta.sbc_daily) : undefined,
+              sindicalizado: empMeta?.is_unionized ?? false,
+              satBankCode: empMeta?.sat_bank_code || undefined,
+              banco: item.bank_name || undefined,
+              clabe: item.clabe || empMeta?.clabe_account || undefined,
+            },
+            conceptos: {
+              diasTrabajados: Number(item.days_worked) || 15,
+              sueldoBasePeriodo: Number(item.base_salary_period),
+              horasExtras: Number(item.overtime_hours),
+              importeHorasExtras: Number(item.overtime_pay),
+              bonoPuntualidad: Number(item.punctuality_bonus),
+              bonoAsistencia: Number(item.attendance_bonus),
+              bonoDesempeno: Number(item.performance_bonus),
+              descuentoFaltas: Number(item.absence_deductions),
+              descuentoRetardos: Number(item.delay_deductions),
+              retencionImss: Number(item.imss_deduction),
+              retencionIsr: Number(item.isr_estimated),
+              retencionInfonavit: Number(item.infonavit_deduction) || 0,
+              totalPercepciones: Number(item.total_perceptions),
+              totalDeducciones: Number(item.total_deductions),
+              netoAPagar: Number(item.net_pay),
+            },
+          },
+          { idempotencyKey, externalId: item.id }
+        );
 
-      // Actualizar recibo con timbre SAT
-      await this.supabase
-        .from("company_payroll_items")
-        .update({
-          cfdi_uuid: stampResult.uuid,
-          cfdi_status: "timbrado",
-          cfdi_xml: stampResult.xml,
-          cfdi_stamp_date: stampResult.stampDate,
-          cfdi_sat_seal: stampResult.satSeal,
-          cfdi_pac_rfc: stampResult.pacRfc,
-          cfdi_qr_code: stampResult.qrCode,
-          updated_at: nowIso,
-        })
-        .eq("id", item.id)
-        .eq("company_id", companyId);
+        if (stampResult.status === "pending") {
+          await this.supabase
+            .from("company_payroll_items")
+            .update({
+              cfdi_status: "procesando",
+              facturapi_invoice_id: stampResult.facturapiInvoiceId ?? null,
+              cfdi_idempotency_key: idempotencyKey,
+              cfdi_series: stampResult.series ?? item.cfdi_series ?? "NOM",
+              cfdi_folio_number: stampResult.folioNumber ?? item.cfdi_folio_number ?? null,
+              cfdi_error_code: null,
+              cfdi_error_message: null,
+              updated_at: nowIso,
+            })
+            .eq("id", item.id)
+            .eq("company_id", companyId);
+          pendingCount++;
+          continue;
+        }
 
-      stampedCount++;
+        await this.supabase
+          .from("company_payroll_items")
+          .update({
+            cfdi_uuid: stampResult.uuid,
+            cfdi_status: "timbrado",
+            cfdi_xml: stampResult.xml,
+            cfdi_stamp_date: stampResult.stampDate,
+            cfdi_sat_seal: stampResult.satSeal,
+            cfdi_pac_rfc: stampResult.pacRfc,
+            cfdi_qr_code: stampResult.qrCode,
+            facturapi_invoice_id: stampResult.facturapiInvoiceId ?? null,
+            cfdi_idempotency_key: idempotencyKey,
+            cfdi_series: stampResult.series ?? item.cfdi_series ?? "NOM",
+            cfdi_folio_number: stampResult.folioNumber ?? item.cfdi_folio_number ?? null,
+            cfdi_error_code: null,
+            cfdi_error_message: null,
+            cfdi_log_id: null,
+            updated_at: nowIso,
+          })
+          .eq("id", item.id)
+          .eq("company_id", companyId);
+
+        stampedCount++;
+      } catch (err) {
+        const meta = extractPacErrorMeta(err);
+        await this.supabase
+          .from("company_payroll_items")
+          .update({
+            cfdi_status: "error",
+            cfdi_idempotency_key: idempotencyKey,
+            cfdi_error_code: meta.code,
+            cfdi_error_message: meta.message,
+            cfdi_log_id: meta.logId,
+            updated_at: nowIso,
+          })
+          .eq("id", item.id)
+          .eq("company_id", companyId);
+
+        errors.push({
+          itemId: item.id,
+          employeeName: item.employee_name,
+          code: meta.code,
+          message: meta.message,
+        });
+        failedCount++;
+      }
     }
 
-    // 4. Actualizar estado de la nómina a 'timbrada'
-    await this.supabase
-      .from("company_payrolls")
-      .update({
-        status: "timbrada",
-        timbrada_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq("id", input.payrollId)
-      .eq("company_id", companyId);
+    // 4. Promover la nómina a 'timbrada' solo si no quedaron recibos fallidos ni pendientes
+    if (failedCount === 0 && pendingCount === 0 && (stampedCount > 0 || skippedCount > 0)) {
+      await this.supabase
+        .from("company_payrolls")
+        .update({
+          status: "timbrada",
+          timbrada_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq("id", input.payrollId)
+        .eq("company_id", companyId);
+    }
 
-    return { stampedCount, payrollId: input.payrollId };
+    return {
+      stampedCount,
+      pendingCount,
+      failedCount,
+      skippedCount,
+      payrollId: input.payrollId,
+      errors,
+    };
   }
 
   /**
@@ -998,18 +1178,22 @@ export class CompanyPayrollService {
     const [companyRes, payrollRes, empRes] = await Promise.all([
       this.supabase
         .from("company_profiles")
-        .select("id, company_name, legal_name, rfc, fiscal_address")
+        .select(
+          "id, company_name, legal_name, rfc, fiscal_address, fiscal_regime_code, fiscal_zip, employer_curp, imss_patronal_registry"
+        )
         .eq("id", companyId)
         .single(),
       this.supabase
         .from("company_payrolls")
-        .select("id, start_date, end_date, payout_date, period_name, period_type, status")
+        .select("id, start_date, end_date, payout_date, period_name, period_type, payroll_kind, status")
         .eq("id", item.payroll_id)
         .eq("company_id", companyId)
         .single(),
       this.supabase
         .from("company_employees")
-        .select("id, rfc, curp, nss, hire_date, payment_frequency, bank_name, clabe_account")
+        .select(
+          "id, rfc, curp, nss, email, hire_date, payment_frequency, bank_name, clabe_account, fiscal_zip, sat_state_code, sat_contract_type, sat_regime_type, sat_workday_type, sat_risk_class, sat_bank_code, is_unionized, sbc_daily"
+        )
         .eq("id", item.employee_id)
         .eq("company_id", companyId)
         .maybeSingle(),
@@ -1023,64 +1207,111 @@ export class CompanyPayrollService {
     const payroll = payrollRes.data;
     const empMeta = empRes.data;
     const nowIso = new Date().toISOString();
+    const idempotencyKey = `payroll:${item.payroll_id}:item:${item.id}`.slice(0, 100);
 
-    const stampResult = await this.pacProvider.stampPayrollReceipt({
-      folio: item.id.substring(0, 8).toUpperCase(),
-      serie: "NOM",
-      fechaEmision: nowIso.replace(/\.\d{3}Z$/, ""),
-      fechaPago: payroll.payout_date,
-      fechaInicioPeriodo: payroll.start_date,
-      fechaFinPeriodo: payroll.end_date,
-      emisor: {
-        rfc: company.rfc?.trim() || "KAN180101XYZ",
-        nombre: company.legal_name || company.company_name || "EMPRESA PATRONAL",
-        regimenFiscal: "601",
-        lugarExpedicion: (company.fiscal_address?.match(/\b\d{5}\b/) || ["77500"])[0],
-      },
-      receptor: {
-        rfc: empMeta?.rfc?.trim() || "XAXX010101000",
-        curp: empMeta?.curp || undefined,
-        nss: empMeta?.nss || undefined,
-        nombre: item.employee_name,
-        codigoPostal: "77500",
-        regimenFiscal: "605",
-        numEmpleado: item.employee_id.substring(0, 6),
-        departamento: item.department || "Operaciones",
-        puesto: item.job_title || "General",
-        fechaInicioRelaboral: empMeta?.hire_date || payroll.start_date,
-        periodicidadPago: payroll.period_type || empMeta?.payment_frequency || "quincenal",
-        banco: item.bank_name || undefined,
-        clabe: item.clabe || empMeta?.clabe_account || undefined,
-      },
-      conceptos: {
-        diasTrabajados: Number(item.days_worked) || 15,
-        sueldoBasePeriodo: Number(item.base_salary_period),
-        horasExtras: Number(item.overtime_hours),
-        importeHorasExtras: Number(item.overtime_pay),
-        bonoPuntualidad: Number(item.punctuality_bonus),
-        bonoAsistencia: Number(item.attendance_bonus),
-        bonoDesempeno: Number(item.performance_bonus),
-        descuentoFaltas: Number(item.absence_deductions),
-        descuentoRetardos: Number(item.delay_deductions),
-        retencionImss: Number(item.imss_deduction),
-        retencionIsr: Number(item.isr_estimated),
-        retencionInfonavit: Number(item.infonavit_deduction) || 0,
-        totalPercepciones: Number(item.total_perceptions),
-        totalDeducciones: Number(item.total_deductions),
-        netoAPagar: Number(item.net_pay),
-      },
-    });
+    if (this.pacProvider.mode === "production" || this.pacProvider.requiresFiscalValidation) {
+      const fiscalIssues = validateEmployeeFiscalReadiness(empMeta);
+      if (fiscalIssues.length > 0) {
+        const message = fiscalIssues.join(" ");
+        await this.supabase
+          .from("company_payroll_items")
+          .update({
+            cfdi_status: "error",
+            cfdi_error_code: "FISCAL_DATA_INCOMPLETE",
+            cfdi_error_message: message,
+            updated_at: nowIso,
+          })
+          .eq("id", item.id)
+          .eq("company_id", companyId);
+        throw new Error(`Datos fiscales obligatorios incompletos para timbrar: ${message}`);
+      }
+    }
 
+    const emisorZip =
+      company.fiscal_zip?.trim() || (company.fiscal_address?.match(/\b\d{5}\b/) || ["77500"])[0];
+
+    const stampResult = await this.pacProvider.stampPayrollReceipt(
+      {
+        folio: item.id.substring(0, 8).toUpperCase(),
+        folioNumber: item.cfdi_folio_number ?? undefined,
+        serie: item.cfdi_series || "NOM",
+        tipoNomina: payroll.payroll_kind === "E" ? "E" : "O",
+        fechaEmision: nowIso.replace(/\.\d{3}Z$/, ""),
+        fechaPago: payroll.payout_date,
+        fechaInicioPeriodo: payroll.start_date,
+        fechaFinPeriodo: payroll.end_date,
+        emisor: {
+          rfc: company.rfc?.trim() || "KAN180101XYZ",
+          nombre: company.legal_name || company.company_name || "EMPRESA PATRONAL",
+          regimenFiscal: company.fiscal_regime_code || "601",
+          lugarExpedicion: emisorZip,
+          registroPatronal: company.imss_patronal_registry || undefined,
+          curp: company.employer_curp || undefined,
+        },
+        receptor: {
+          rfc: empMeta?.rfc?.trim() || "XAXX010101000",
+          curp: empMeta?.curp || undefined,
+          nss: empMeta?.nss || undefined,
+          nombre: item.employee_name,
+          email: empMeta?.email || undefined,
+          codigoPostal: empMeta?.fiscal_zip || emisorZip,
+          regimenFiscal: "605",
+          numEmpleado: item.employee_id.substring(0, 6),
+          departamento: item.department || "Operaciones",
+          puesto: item.job_title || "General",
+          fechaInicioRelaboral: empMeta?.hire_date || payroll.start_date,
+          periodicidadPago: payroll.period_type || empMeta?.payment_frequency || "quincenal",
+          claveEntFed: empMeta?.sat_state_code || undefined,
+          tipoContrato: empMeta?.sat_contract_type || undefined,
+          tipoRegimen: empMeta?.sat_regime_type || undefined,
+          tipoJornada: empMeta?.sat_workday_type || undefined,
+          riesgoPuesto: empMeta?.sat_risk_class || undefined,
+          salarioDiarioIntegrado:
+            empMeta?.sbc_daily != null ? Number(empMeta.sbc_daily) : undefined,
+          sindicalizado: empMeta?.is_unionized ?? false,
+          satBankCode: empMeta?.sat_bank_code || undefined,
+          banco: item.bank_name || undefined,
+          clabe: item.clabe || empMeta?.clabe_account || undefined,
+        },
+        conceptos: {
+          diasTrabajados: Number(item.days_worked) || 15,
+          sueldoBasePeriodo: Number(item.base_salary_period),
+          horasExtras: Number(item.overtime_hours),
+          importeHorasExtras: Number(item.overtime_pay),
+          bonoPuntualidad: Number(item.punctuality_bonus),
+          bonoAsistencia: Number(item.attendance_bonus),
+          bonoDesempeno: Number(item.performance_bonus),
+          descuentoFaltas: Number(item.absence_deductions),
+          descuentoRetardos: Number(item.delay_deductions),
+          retencionImss: Number(item.imss_deduction),
+          retencionIsr: Number(item.isr_estimated),
+          retencionInfonavit: Number(item.infonavit_deduction) || 0,
+          totalPercepciones: Number(item.total_perceptions),
+          totalDeducciones: Number(item.total_deductions),
+          netoAPagar: Number(item.net_pay),
+        },
+      },
+      { idempotencyKey, externalId: item.id }
+    );
+
+    const isPending = stampResult.status === "pending";
     const { error: updateErr } = await this.supabase
       .from("company_payroll_items")
       .update({
-        cfdi_uuid: stampResult.uuid,
-        cfdi_status: "timbrado",
-        cfdi_xml: stampResult.xml,
-        cfdi_stamp_date: stampResult.stampDate,
-        cfdi_sat_seal: stampResult.satSeal,
-        cfdi_pac_rfc: stampResult.pacRfc,
-        cfdi_qr_code: stampResult.qrCode,
+        cfdi_uuid: isPending ? null : stampResult.uuid,
+        cfdi_status: isPending ? "procesando" : "timbrado",
+        cfdi_xml: isPending ? null : stampResult.xml,
+        cfdi_stamp_date: isPending ? null : stampResult.stampDate,
+        cfdi_sat_seal: isPending ? null : stampResult.satSeal,
+        cfdi_pac_rfc: isPending ? null : stampResult.pacRfc,
+        cfdi_qr_code: isPending ? null : stampResult.qrCode,
+        facturapi_invoice_id: stampResult.facturapiInvoiceId ?? null,
+        cfdi_idempotency_key: idempotencyKey,
+        cfdi_series: stampResult.series ?? item.cfdi_series ?? "NOM",
+        cfdi_folio_number: stampResult.folioNumber ?? item.cfdi_folio_number ?? null,
+        cfdi_error_code: null,
+        cfdi_error_message: null,
+        cfdi_log_id: null,
         updated_at: nowIso,
       })
       .eq("id", item.id)
@@ -1111,7 +1342,7 @@ export class CompanyPayrollService {
     const [itemRes, companyRes] = await Promise.all([
       this.supabase
         .from("company_payroll_items")
-        .select("id, cfdi_uuid, cfdi_status")
+        .select("id, cfdi_uuid, cfdi_status, facturapi_invoice_id")
         .eq("id", input.itemId)
         .eq("company_id", companyId)
         .single(),
@@ -1141,12 +1372,24 @@ export class CompanyPayrollService {
       emisorRfc: companyRes.data?.rfc?.trim() || "KAN180101XYZ",
       reason: input.reason,
       replacementUuid: input.replacementUuid?.trim() || undefined,
+      facturapiInvoiceId: item.facturapi_invoice_id ?? undefined,
     });
+
+    const isPendingCancel =
+      cancelResult.cancellationStatus === "pending" ||
+      cancelResult.cancellationStatus === "verifying";
 
     const { error: updateErr } = await this.supabase
       .from("company_payroll_items")
       .update({
-        cfdi_status: "cancelado",
+        cfdi_status: isPendingCancel ? "timbrado" : "cancelado",
+        cfdi_cancellation_status:
+          cancelResult.cancellationStatus && cancelResult.cancellationStatus !== "none"
+            ? cancelResult.cancellationStatus
+            : "accepted",
+        cfdi_cancellation_motive: input.reason,
+        cfdi_replacement_uuid: input.replacementUuid?.trim() || null,
+        cfdi_cancelled_at: isPendingCancel ? null : cancelResult.cancelledAt,
         updated_at: new Date().toISOString(),
       })
       .eq("id", item.id)
