@@ -239,6 +239,31 @@ export const employeeFiscalMinimalSchema = z.object({
     .regex(/^[A-Z]{3}$/, "La clave SAT de entidad federativa es obligatoria (3 letras, ej. ROO, CMX)."),
 });
 
+export const createSettlementPayrollRunSchema = z.object({
+  employeeId: z.string().min(1, "ID de colaborador requerido"),
+  employeeName: z.string().min(1, "Nombre de colaborador requerido"),
+  jobTitle: z.string(),
+  department: z.string(),
+  reason: z.enum(["renuncia", "mutuo_acuerdo", "despido_injustificado"]),
+  terminationDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha inválido (YYYY-MM-DD)"),
+  workedYears: z.number().nonnegative(),
+  lastMonthlySalary: z.number().positive("El último sueldo mensual debe ser mayor a 0"),
+  pendingSalary: z.number().nonnegative(),
+  proportionalAguinaldo: z.number().nonnegative(),
+  pendingVacations: z.number().nonnegative(),
+  vacationPremium: z.number().nonnegative(),
+  constitutionalIndemnity: z.number().nonnegative(),
+  twentyDaysPerYear: z.number().nonnegative(),
+  seniorityPremium: z.number().nonnegative(),
+  totalGross: z.number().positive("El total bruto del finiquito/liquidación debe ser mayor a 0"),
+  umaDiaria: z.number().positive(),
+  bankName: z.string().optional().nullable(),
+  clabe: z.string().optional().nullable(),
+});
+
+export type CreateSettlementPayrollRunInput = z.infer<typeof createSettlementPayrollRunSchema>;
 export type EmployeeFiscalMinimalInput = z.infer<typeof employeeFiscalMinimalSchema>;
 export type AdjustBonusesInput = z.infer<typeof adjustBonusesSchema>;
 export type DispersePayrollPeriodInput = z.infer<typeof dispersePayrollPeriodSchema>;

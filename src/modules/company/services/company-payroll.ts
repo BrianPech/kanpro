@@ -35,6 +35,7 @@ import type {
   StampPayrollItemInput,
   CancelPayrollItemCfdiInput,
   CreateSpecialPayrollRunInput,
+  CreateSettlementPayrollRunInput,
 } from "../schemas/payroll.schema";
 import { SandboxPacProvider, type IPacProvider } from "./pac-stamping-service";
 import {
@@ -47,6 +48,12 @@ import {
   assemblePayrollEmployeeItem,
   type PayrollLeaveRecord,
 } from "../utils/payroll-item-assembler";
+import { buildPayrollItemFiscalBreakdown } from "../utils/payroll-fiscal-breakdown";
+import type {
+  CfdiNormalizedConcept,
+  CfdiPayrollIncapacity,
+  CfdiSeparacionIndemnizacion,
+} from "../utils/sat-cfdi-payroll-generator";
 
 export type PayrollRow = Database["public"]["Tables"]["company_payrolls"]["Row"];
 export type PayrollInsert = Database["public"]["Tables"]["company_payrolls"]["Insert"];
@@ -106,6 +113,34 @@ export function validateEmployeeFiscalReadiness(employee?: {
     issues.push("Clave SAT de entidad federativa (clave_ent_fed) faltante.");
   }
   return issues;
+}
+
+function parseSettlementSeparationFromNotes(
+  notes?: string | null
+): CfdiSeparacionIndemnizacion | undefined {
+  if (!notes || !notes.trim().startsWith("{")) return undefined;
+  try {
+    const parsed = JSON.parse(notes) as { separacionIndemnizacion?: Partial<CfdiSeparacionIndemnizacion> };
+    const sep = parsed?.separacionIndemnizacion;
+    if (
+      !sep ||
+      typeof sep.totalPagado !== "number" ||
+      sep.totalPagado <= 0 ||
+      typeof sep.numAnosServicio !== "number" ||
+      typeof sep.ultimoSueldoMensOrd !== "number"
+    ) {
+      return undefined;
+    }
+    return {
+      totalPagado: sep.totalPagado,
+      numAnosServicio: sep.numAnosServicio,
+      ultimoSueldoMensOrd: sep.ultimoSueldoMensOrd,
+      ingresoAcumulable: Number(sep.ingresoAcumulable) || 0,
+      ingresoNoAcumulable: Number(sep.ingresoNoAcumulable) || 0,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 function extractPacErrorMeta(err: unknown): {
@@ -252,6 +287,12 @@ export class CompanyPayrollService {
           rfc,
           curp,
           nss,
+          fiscal_zip,
+          sat_state_code,
+          sat_contract_type,
+          sat_regime_type,
+          sat_workday_type,
+          sat_risk_class,
           bank_name,
           clabe_account,
           infonavit_credit_number,
@@ -362,8 +403,15 @@ export class CompanyPayrollService {
           employeeId: emp.id,
           employeeCode: emp.employee_code ?? null,
           employeeName: emp.full_name || savedItem.employee_name || "Colaborador",
+          rfc: emp.rfc ?? null,
           curp: emp.curp ?? null,
           nss: emp.nss ?? null,
+          fiscalZip: emp.fiscal_zip ?? null,
+          satStateCode: emp.sat_state_code ?? null,
+          satContractType: emp.sat_contract_type ?? null,
+          satRegimeType: emp.sat_regime_type ?? null,
+          satWorkdayType: emp.sat_workday_type ?? null,
+          satRiskClass: emp.sat_risk_class ?? null,
           jobTitle: emp.job_title || savedItem.job_title || "Puesto General",
           department: emp.department || savedItem.department || "Operaciones",
           avatarUrl: emp.avatar_url,
@@ -619,7 +667,7 @@ export class CompanyPayrollService {
       throw new Error("No hay colaboradores activos para dispersar en este periodo.");
     }
 
-    return this.disperseCompanyPayroll(companyId, {
+    const result = await this.disperseCompanyPayroll(companyId, {
       periodName: input.periodName || summary.periodName,
       periodType: normalizeFiscalPeriodicity(summary.periodType),
       startDate: input.startDate,
@@ -633,6 +681,129 @@ export class CompanyPayrollService {
       fiscalParametersVersion: summary.fiscalParametersVersion,
       employees: summary.employees,
     });
+
+    await this.persistNormalizedPayrollBreakdown(companyId, result.payrollId, summary.employees);
+
+    return result;
+  }
+
+  private async persistNormalizedPayrollBreakdown(
+    companyId: string,
+    payrollId: string,
+    employees: PayrollEmployeeItem[]
+  ): Promise<void> {
+    if (employees.length === 0) return;
+
+    const itemsTable = this.supabase.from("company_payroll_items");
+    if (!itemsTable || typeof itemsTable.select !== "function") return;
+
+    const { data: persistedItems, error: itemsErr } = await itemsTable
+      .select("id, employee_id")
+      .eq("payroll_id", payrollId)
+      .eq("company_id", companyId);
+
+    if (itemsErr || !persistedItems || persistedItems.length === 0) return;
+
+    const itemIdByEmp = new Map(persistedItems.map((row) => [row.employee_id, row.id]));
+    const itemIds = persistedItems.map((row) => row.id);
+
+    const conceptRows: Database["public"]["Tables"]["payroll_item_concepts"]["Insert"][] = [];
+    const incapacityRows: Database["public"]["Tables"]["payroll_item_incapacities"]["Insert"][] = [];
+
+    for (const emp of employees) {
+      const payrollItemId = itemIdByEmp.get(emp.employeeId);
+      if (!payrollItemId) continue;
+
+      const breakdown = buildPayrollItemFiscalBreakdown(emp);
+      for (const c of breakdown.concepts) {
+        conceptRows.push({
+          payroll_item_id: payrollItemId,
+          company_id: companyId,
+          ...c,
+        });
+      }
+      for (const inc of breakdown.incapacities) {
+        incapacityRows.push({
+          payroll_item_id: payrollItemId,
+          company_id: companyId,
+          ...inc,
+        });
+      }
+    }
+
+    const conceptsTable = this.supabase.from("payroll_item_concepts");
+    const incapacitiesTable = this.supabase.from("payroll_item_incapacities");
+
+    if (conceptsTable && typeof conceptsTable.delete === "function") {
+      await conceptsTable.delete().eq("company_id", companyId).in("payroll_item_id", itemIds);
+      if (conceptRows.length > 0 && typeof conceptsTable.insert === "function") {
+        await conceptsTable.insert(conceptRows);
+      }
+    }
+
+    if (incapacitiesTable && typeof incapacitiesTable.delete === "function") {
+      await incapacitiesTable.delete().eq("company_id", companyId).in("payroll_item_id", itemIds);
+      if (incapacityRows.length > 0 && typeof incapacitiesTable.insert === "function") {
+        await incapacitiesTable.insert(incapacityRows);
+      }
+    }
+  }
+
+  private async loadNormalizedBreakdownForItems(
+    companyId: string,
+    itemIds: string[]
+  ): Promise<{
+    conceptsByItem: Map<string, CfdiNormalizedConcept[]>;
+    incapacitiesByItem: Map<string, CfdiPayrollIncapacity[]>;
+  }> {
+    const conceptsByItem = new Map<string, CfdiNormalizedConcept[]>();
+    const incapacitiesByItem = new Map<string, CfdiPayrollIncapacity[]>();
+    if (itemIds.length === 0) return { conceptsByItem, incapacitiesByItem };
+
+    const [conceptsRes, incapacitiesRes] = await Promise.all([
+      this.supabase
+        .from("payroll_item_concepts")
+        .select("*")
+        .eq("company_id", companyId)
+        .in("payroll_item_id", itemIds),
+      this.supabase
+        .from("payroll_item_incapacities")
+        .select("*")
+        .eq("company_id", companyId)
+        .in("payroll_item_id", itemIds),
+    ]);
+
+    for (const row of conceptsRes.data ?? []) {
+      if (!row?.payroll_item_id) continue;
+      const list = conceptsByItem.get(row.payroll_item_id) ?? [];
+      list.push({
+        category: row.category as CfdiNormalizedConcept["category"],
+        satTypeCode: row.sat_type_code,
+        internalKey: row.internal_key,
+        description: row.description,
+        taxableAmount: Number(row.taxable_amount) || 0,
+        exemptAmount: Number(row.exempt_amount) || 0,
+        amount: Number(row.amount) || 0,
+        subsidyCaused: row.subsidy_caused != null ? Number(row.subsidy_caused) : null,
+        overtimeDays: row.overtime_days,
+        overtimeTypeCode: row.overtime_type_code,
+        overtimeHours: row.overtime_hours,
+      });
+      conceptsByItem.set(row.payroll_item_id, list);
+    }
+
+    for (const row of incapacitiesRes.data ?? []) {
+      if (!row?.payroll_item_id) continue;
+      const list = incapacitiesByItem.get(row.payroll_item_id) ?? [];
+      list.push({
+        diasIncapacidad: Number(row.days) || 0,
+        tipoIncapacidad: row.sat_incapacity_type_code,
+        importeMonetario: Number(row.monetary_amount) || 0,
+      });
+      incapacitiesByItem.set(row.payroll_item_id, list);
+    }
+
+    return { conceptsByItem, incapacitiesByItem };
   }
 
   /**
@@ -927,7 +1098,7 @@ export class CompanyPayrollService {
         .single(),
       this.supabase
         .from("company_payrolls")
-        .select("id, start_date, end_date, payout_date, period_name, period_type, payroll_kind, status")
+        .select("id, start_date, end_date, payout_date, period_name, period_type, payroll_kind, status, notes")
         .eq("id", input.payrollId)
         .eq("company_id", companyId)
         .single(),
@@ -953,14 +1124,18 @@ export class CompanyPayrollService {
       throw new Error("No hay recibos de colaboradores para timbrar en este periodo.");
     }
 
-    // 2. Extraer metadatos fiscales de colaboradores
+    // 2. Extraer metadatos fiscales de colaboradores y desglose 1NF de recibos
     const empIds = items.map((it) => it.employee_id);
-    const { data: employeesData } = await this.supabase
-      .from("company_employees")
-      .select(
-        "id, rfc, curp, nss, email, hire_date, payment_frequency, bank_name, clabe_account, fiscal_zip, sat_state_code, sat_contract_type, sat_regime_type, sat_workday_type, sat_risk_class, sat_bank_code, is_unionized, sbc_daily"
-      )
-      .in("id", empIds);
+    const itemIds = items.map((it) => it.id);
+    const [{ data: employeesData }, { conceptsByItem, incapacitiesByItem }] = await Promise.all([
+      this.supabase
+        .from("company_employees")
+        .select(
+          "id, rfc, curp, nss, email, hire_date, payment_frequency, bank_name, clabe_account, fiscal_zip, sat_state_code, sat_contract_type, sat_regime_type, sat_workday_type, sat_risk_class, sat_bank_code, is_unionized, sbc_daily"
+        )
+        .in("id", empIds),
+      this.loadNormalizedBreakdownForItems(companyId, itemIds),
+    ]);
 
     const empMetaMap = new Map((employeesData || []).map((e) => [e.id, e]));
 
@@ -1072,6 +1247,9 @@ export class CompanyPayrollService {
               totalDeducciones: Number(item.total_deductions),
               netoAPagar: Number(item.net_pay),
             },
+            conceptosNormalizados: conceptsByItem.get(item.id),
+            incapacidades: incapacitiesByItem.get(item.id),
+            separacionIndemnizacion: parseSettlementSeparationFromNotes(payroll.notes),
           },
           { idempotencyKey, externalId: item.id }
         );
@@ -1198,7 +1376,7 @@ export class CompanyPayrollService {
         .single(),
       this.supabase
         .from("company_payrolls")
-        .select("id, start_date, end_date, payout_date, period_name, period_type, payroll_kind, status")
+        .select("id, start_date, end_date, payout_date, period_name, period_type, payroll_kind, status, notes")
         .eq("id", item.payroll_id)
         .eq("company_id", companyId)
         .single(),
@@ -1242,6 +1420,10 @@ export class CompanyPayrollService {
 
     const emisorZip =
       company.fiscal_zip?.trim() || (company.fiscal_address?.match(/\b\d{5}\b/) || ["77500"])[0];
+    const { conceptsByItem, incapacitiesByItem } = await this.loadNormalizedBreakdownForItems(
+      companyId,
+      [item.id]
+    );
 
     const stampResult = await this.pacProvider.stampPayrollReceipt(
       {
@@ -1303,6 +1485,9 @@ export class CompanyPayrollService {
           totalDeducciones: Number(item.total_deductions),
           netoAPagar: Number(item.net_pay),
         },
+        conceptosNormalizados: conceptsByItem.get(item.id),
+        incapacidades: incapacitiesByItem.get(item.id),
+        separacionIndemnizacion: parseSettlementSeparationFromNotes(payroll.notes),
       },
       { idempotencyKey, externalId: item.id }
     );
@@ -1447,6 +1632,7 @@ export class CompanyPayrollService {
         company_id: companyId,
         period_name: periodName,
         period_type: "mensual",
+        payroll_kind: "E",
         start_date: input.periodEndDate,
         end_date: input.periodEndDate,
         payout_date: input.periodEndDate,
@@ -1474,7 +1660,7 @@ export class CompanyPayrollService {
       job_title: it.jobTitle,
       department: it.department,
       base_salary_period: 0,
-      days_worked: 0,
+      days_worked: 1,
       overtime_hours: 0,
       overtime_pay: 0,
       punctuality_bonus: 0,
@@ -1495,12 +1681,53 @@ export class CompanyPayrollService {
       updated_at: nowIso,
     }));
 
-    const { error: itemsErr } = await this.supabase
-      .from("company_payroll_items")
-      .insert(itemsPayload);
+    const insertQuery = this.supabase.from("company_payroll_items").insert(itemsPayload);
+    let insertedItems: Array<{ id: string; employee_id: string }> = [];
+    if (typeof insertQuery.select === "function") {
+      const { data: rows, error: itemsErr } = await insertQuery.select("id, employee_id");
+      if (itemsErr) throw new Error(itemsErr.message);
+      insertedItems = rows ?? [];
+    } else {
+      const { error: itemsErr } = await insertQuery;
+      if (itemsErr) throw new Error(itemsErr.message);
+    }
 
-    if (itemsErr) {
-      throw new Error(itemsErr.message);
+    // Persistir desglose 1NF con clave SAT oficial (002 Aguinaldo, 003 PTU, 021 Prima Vacacional)
+    const satMetaByRunType: Record<
+      CreateSpecialPayrollRunInput["runType"],
+      { satCode: string; key: string; description: string }
+    > = {
+      aguinaldo: { satCode: "002", key: "AGUINALDO", description: "Gratificación Anual (Aguinaldo)" },
+      ptu: { satCode: "003", key: "PTU", description: "Participación de los Trabajadores en las Utilidades (PTU)" },
+      prima_vacacional: { satCode: "021", key: "PRIMA_VAC", description: "Prima Vacacional" },
+    };
+    const satMeta = satMetaByRunType[input.runType];
+    const itemIdByEmp = new Map(insertedItems.map((r) => [r.employee_id, r.id]));
+    const conceptRows: Database["public"]["Tables"]["payroll_item_concepts"]["Insert"][] = [];
+
+    for (const it of input.items) {
+      const payrollItemId = itemIdByEmp.get(it.employeeId);
+      if (!payrollItemId || it.grossAmount <= 0) continue;
+      conceptRows.push({
+        payroll_item_id: payrollItemId,
+        company_id: companyId,
+        category: "percepcion",
+        sat_type_code: satMeta.satCode,
+        internal_key: satMeta.key,
+        description: satMeta.description,
+        taxable_amount: roundCurrency(it.taxableAmount),
+        exempt_amount: roundCurrency(it.exemptAmount),
+        amount: roundCurrency(it.grossAmount),
+        subsidy_caused: null,
+        overtime_days: null,
+        overtime_type_code: null,
+        overtime_hours: null,
+      });
+    }
+
+    const conceptsTable = this.supabase.from("payroll_item_concepts");
+    if (conceptRows.length > 0 && conceptsTable && typeof conceptsTable.insert === "function") {
+      await conceptsTable.insert(conceptRows);
     }
 
     return {
@@ -1508,6 +1735,188 @@ export class CompanyPayrollService {
       periodName,
       totalGross,
       employeesCount: input.items.length,
+    };
+  }
+
+  /**
+   * Crea y persiste una corrida extraordinaria de Finiquito o Liquidación (payroll_kind = 'E')
+   * con desglose 1NF SAT (001/002/021/022/025) y nodo SeparacionIndemnizacion (Art. 95 LISR).
+   */
+  async createSettlementPayrollRun(
+    companyId: string,
+    input: CreateSettlementPayrollRunInput
+  ): Promise<{ payrollId: string; periodName: string; totalGross: number }> {
+    if (!companyId) {
+      throw new Error("ID de empresa requerido.");
+    }
+
+    const isLiquidacion = input.reason === "despido_injustificado";
+    const kindLabel = isLiquidacion ? "Liquidación" : "Finiquito";
+    const periodName = `Corrida Especial — ${kindLabel} — ${input.employeeName}`;
+    const totalGross = roundCurrency(input.totalGross);
+    const nowIso = new Date().toISOString();
+
+    const yearsRounded = Math.max(1, Math.ceil(input.workedYears || 1));
+    const indemnitySum = roundCurrency(input.constitutionalIndemnity + input.twentyDaysPerYear);
+    const totalSeparationPaid = roundCurrency(input.seniorityPremium + indemnitySum);
+
+    // Art. 93 fracc. XIII LISR: 90 UMA por cada año de servicio exento sobre indemnizaciones/prima de antigüedad
+    let separationExemptRemaining = roundCurrency(input.umaDiaria * 90 * yearsRounded);
+    const seniorityExempt = roundCurrency(
+      Math.min(input.seniorityPremium, separationExemptRemaining)
+    );
+    const seniorityTaxable = roundCurrency(Math.max(0, input.seniorityPremium - seniorityExempt));
+    separationExemptRemaining = roundCurrency(
+      Math.max(0, separationExemptRemaining - seniorityExempt)
+    );
+    const indemnityExempt = roundCurrency(Math.min(indemnitySum, separationExemptRemaining));
+    const indemnityTaxable = roundCurrency(Math.max(0, indemnitySum - indemnityExempt));
+
+    const totalSeparationTaxable = roundCurrency(seniorityTaxable + indemnityTaxable);
+    const ingresoAcumulable = roundCurrency(
+      Math.min(totalSeparationTaxable, input.lastMonthlySalary)
+    );
+    const ingresoNoAcumulable = roundCurrency(
+      Math.max(0, totalSeparationTaxable - ingresoAcumulable)
+    );
+
+    const separacionMetadata =
+      totalSeparationPaid > 0
+        ? JSON.stringify({
+            separacionIndemnizacion: {
+              totalPagado: totalSeparationPaid,
+              numAnosServicio: yearsRounded,
+              ultimoSueldoMensOrd: roundCurrency(input.lastMonthlySalary),
+              ingresoAcumulable,
+              ingresoNoAcumulable,
+            } satisfies CfdiSeparacionIndemnizacion,
+          })
+        : null;
+
+    const { data: createdPayroll, error: payrollErr } = await this.supabase
+      .from("company_payrolls")
+      .insert({
+        company_id: companyId,
+        period_name: periodName,
+        period_type: "mensual",
+        payroll_kind: "E",
+        start_date: input.terminationDate,
+        end_date: input.terminationDate,
+        payout_date: input.terminationDate,
+        status: "borrador",
+        total_gross: totalGross,
+        total_overtime: 0,
+        total_bonuses: totalGross,
+        total_deductions: 0,
+        total_net: totalGross,
+        employees_count: 1,
+        notes: separacionMetadata,
+        updated_at: nowIso,
+      })
+      .select("id")
+      .single();
+
+    if (payrollErr || !createdPayroll) {
+      throw new Error(payrollErr?.message || "No se pudo crear la corrida de finiquito/liquidación.");
+    }
+
+    const { data: insertedItem, error: itemErr } = await this.supabase
+      .from("company_payroll_items")
+      .insert({
+        payroll_id: createdPayroll.id,
+        company_id: companyId,
+        employee_id: input.employeeId,
+        employee_name: input.employeeName,
+        job_title: input.jobTitle,
+        department: input.department,
+        base_salary_period: roundCurrency(input.pendingSalary),
+        days_worked: 1,
+        overtime_hours: 0,
+        overtime_pay: 0,
+        punctuality_bonus: 0,
+        attendance_bonus: 0,
+        performance_bonus: roundCurrency(Math.max(0, totalGross - input.pendingSalary)),
+        unjustified_absences: 0,
+        absence_deductions: 0,
+        late_arrivals: 0,
+        delay_deductions: 0,
+        imss_deduction: 0,
+        isr_estimated: 0,
+        infonavit_deduction: 0,
+        total_perceptions: totalGross,
+        total_deductions: 0,
+        net_pay: totalGross,
+        bank_name: input.bankName || null,
+        clabe: input.clabe || null,
+        updated_at: nowIso,
+      })
+      .select("id")
+      .single();
+
+    if (itemErr || !insertedItem) {
+      throw new Error(itemErr?.message || "No se pudo registrar el recibo de finiquito.");
+    }
+
+    const conceptRows: Database["public"]["Tables"]["payroll_item_concepts"]["Insert"][] = [];
+    const pushPercepcion = (
+      satCode: string,
+      key: string,
+      description: string,
+      taxable: number,
+      exempt: number
+    ) => {
+      const amount = roundCurrency(taxable + exempt);
+      if (amount <= 0) return;
+      conceptRows.push({
+        payroll_item_id: insertedItem.id,
+        company_id: companyId,
+        category: "percepcion",
+        sat_type_code: satCode,
+        internal_key: key,
+        description,
+        taxable_amount: roundCurrency(taxable),
+        exempt_amount: roundCurrency(exempt),
+        amount,
+        subsidy_caused: null,
+        overtime_days: null,
+        overtime_type_code: null,
+        overtime_hours: null,
+      });
+    };
+
+    pushPercepcion("001", "SUELDO_PEND", "Salarios devengados pendientes", input.pendingSalary, 0);
+    pushPercepcion("001", "VACACIONES_PROP", "Vacaciones proporcionales", input.pendingVacations, 0);
+
+    const aguiExempt = roundCurrency(Math.min(input.proportionalAguinaldo, input.umaDiaria * 30));
+    pushPercepcion(
+      "002",
+      "AGUINALDO_PROP",
+      "Aguinaldo proporcional",
+      Math.max(0, input.proportionalAguinaldo - aguiExempt),
+      aguiExempt
+    );
+
+    const pvExempt = roundCurrency(Math.min(input.vacationPremium, input.umaDiaria * 15));
+    pushPercepcion(
+      "021",
+      "PRIMA_VAC_PROP",
+      "Prima vacacional proporcional",
+      Math.max(0, input.vacationPremium - pvExempt),
+      pvExempt
+    );
+
+    pushPercepcion("022", "PRIMA_ANTIGUEDAD", "Prima por antigüedad (Art. 162 LFT)", seniorityTaxable, seniorityExempt);
+    pushPercepcion("025", "INDEMNIZACION", "Indemnización por separación", indemnityTaxable, indemnityExempt);
+
+    const conceptsTable = this.supabase.from("payroll_item_concepts");
+    if (conceptRows.length > 0 && conceptsTable && typeof conceptsTable.insert === "function") {
+      await conceptsTable.insert(conceptRows);
+    }
+
+    return {
+      payrollId: createdPayroll.id,
+      periodName,
+      totalGross,
     };
   }
 

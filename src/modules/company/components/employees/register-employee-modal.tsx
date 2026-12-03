@@ -44,6 +44,8 @@ import {
   formatPaymentFrequencyLabel,
 } from "@/lib/formatters";
 import { registerDirectEmployeeAction } from "../../actions/employees";
+import { employeeFiscalMinimalSchema } from "../../schemas/payroll.schema";
+import { SAT_STATES } from "../../utils/sat-payroll-catalogs";
 import {
   getCompanyDepartmentsAction,
   createDepartmentAction,
@@ -109,6 +111,11 @@ export function RegisterEmployeeModal({
   const [newAreaName, setNewAreaName] = React.useState("");
   const [isCreatingArea, setIsCreatingArea] = React.useState(false);
   const [hireDate, setHireDate] = React.useState(() => getMexicoDateISO());
+  const [rfc, setRfc] = React.useState("");
+  const [curp, setCurp] = React.useState("");
+  const [fiscalZip, setFiscalZip] = React.useState("");
+  const [satStateCode, setSatStateCode] = React.useState("");
+  const [nss, setNss] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [forcePasswordChange, setForcePasswordChange] = React.useState(true);
@@ -163,6 +170,11 @@ export function RegisterEmployeeModal({
     setShowNewAreaInput(false);
     setNewAreaName("");
     setHireDate(getMexicoDateISO());
+    setRfc("");
+    setCurp("");
+    setFiscalZip("");
+    setSatStateCode("");
+    setNss("");
     setPassword("");
     setConfirmPassword("");
     setForcePasswordChange(true);
@@ -179,12 +191,19 @@ export function RegisterEmployeeModal({
   };
 
   const numericSalary = Number(baseSalary);
+  const isFiscalValid = employeeFiscalMinimalSchema.safeParse({
+    rfc,
+    curp,
+    fiscal_zip: fiscalZip,
+    sat_state_code: satStateCode,
+  }).success;
   const isRegisterFormValid =
     fullName.trim().length >= 3 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
     jobTitle.trim().length >= 2 &&
     Number.isFinite(numericSalary) &&
     numericSalary > 0 &&
+    isFiscalValid &&
     password.length >= 8 &&
     confirmPassword === password;
 
@@ -259,6 +278,29 @@ export function RegisterEmployeeModal({
       return;
     }
 
+    const fiscalCheck = employeeFiscalMinimalSchema.safeParse({
+      rfc,
+      curp,
+      fiscal_zip: fiscalZip,
+      sat_state_code: satStateCode,
+    });
+    if (!fiscalCheck.success) {
+      toast.error("Datos fiscales SAT obligatorios", {
+        description:
+          fiscalCheck.error.issues[0]?.message ||
+          "Completa RFC, CURP, código postal fiscal y entidad federativa SAT.",
+      });
+      return;
+    }
+
+    const cleanNss = nss.trim();
+    if (cleanNss && !/^\d{11}$/.test(cleanNss)) {
+      toast.error("NSS inválido", {
+        description: "El NSS debe tener exactamente 11 dígitos numéricos.",
+      });
+      return;
+    }
+
     if (!password || password.length < 8) {
       toast.error("Contraseña insegura", {
         description: "La contraseña debe tener al menos 8 caracteres.",
@@ -289,6 +331,11 @@ export function RegisterEmployeeModal({
         payment_frequency: paymentFrequency,
         department: cleanDept || undefined,
         hire_date: cleanHireDate,
+        rfc: fiscalCheck.data.rfc,
+        curp: fiscalCheck.data.curp,
+        fiscal_zip: fiscalCheck.data.fiscal_zip,
+        sat_state_code: fiscalCheck.data.sat_state_code,
+        nss: cleanNss || undefined,
       });
 
       if (!res.success) {
@@ -713,6 +760,115 @@ export function RegisterEmployeeModal({
                       <p className="text-[12px] font-normal leading-[18px] text-muted-foreground">
                         Por defecto es la fecha actual; ajústala si el colaborador ya tenía antigüedad previa (LFT).
                       </p>
+                    </div>
+
+                    {/* Datos fiscales SAT obligatorios para CFDI 4.0 */}
+                    <div className="rounded-[10px] border border-border/70 bg-muted/30 p-3 space-y-3">
+                      <div>
+                        <p className="text-[13px] font-semibold text-foreground">
+                          Datos fiscales SAT (obligatorios para nómina CFDI 4.0)
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Deben coincidir con la Constancia de Situación Fiscal del colaborador.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex flex-col gap-[6px]">
+                          <label htmlFor="emp_rfc" className="text-[12px] font-medium text-foreground">
+                            RFC (13 caracteres) *
+                          </label>
+                          <input
+                            id="emp_rfc"
+                            type="text"
+                            maxLength={13}
+                            value={rfc}
+                            onChange={(e) =>
+                              setRfc(e.target.value.toUpperCase().replace(/[^A-ZÑ&0-9]/g, "").slice(0, 13))
+                            }
+                            placeholder="LOGA900714A23"
+                            disabled={isSubmitting}
+                            className="h-[40px] w-full rounded-[8px] border border-input bg-card px-[12px] font-mono text-[13px] uppercase text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                          />
+                        </div>
+
+                        <div className="flex flex-col gap-[6px]">
+                          <label htmlFor="emp_curp" className="text-[12px] font-medium text-foreground">
+                            CURP (18 caracteres) *
+                          </label>
+                          <input
+                            id="emp_curp"
+                            type="text"
+                            maxLength={18}
+                            value={curp}
+                            onChange={(e) =>
+                              setCurp(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 18))
+                            }
+                            placeholder="LOGA900714HQRX0101"
+                            disabled={isSubmitting}
+                            className="h-[40px] w-full rounded-[8px] border border-input bg-card px-[12px] font-mono text-[13px] uppercase text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                          />
+                        </div>
+
+                        <div className="flex flex-col gap-[6px]">
+                          <label htmlFor="emp_fiscal_zip" className="text-[12px] font-medium text-foreground">
+                            Código postal fiscal *
+                          </label>
+                          <input
+                            id="emp_fiscal_zip"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={5}
+                            value={fiscalZip}
+                            onChange={(e) => setFiscalZip(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                            placeholder="77500"
+                            disabled={isSubmitting}
+                            className="h-[40px] w-full rounded-[8px] border border-input bg-card px-[12px] font-mono text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                          />
+                        </div>
+
+                        <div className="flex flex-col gap-[6px]">
+                          <label htmlFor="emp_sat_state" className="text-[12px] font-medium text-foreground">
+                            Entidad federativa SAT *
+                          </label>
+                          <Select
+                            value={satStateCode}
+                            onValueChange={(val) => val && setSatStateCode(val)}
+                            disabled={isSubmitting}
+                          >
+                            <SelectTrigger
+                              id="emp_sat_state"
+                              className="h-[40px] w-full rounded-[8px] border border-input bg-card px-[12px] text-[13px]"
+                            >
+                              <SelectValue placeholder="Selecciona estado" />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-60">
+                              {SAT_STATES.map((st) => (
+                                <SelectItem key={st.code} value={st.code}>
+                                  {st.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="flex flex-col gap-[6px] sm:col-span-2">
+                          <label htmlFor="emp_nss" className="text-[12px] font-medium text-muted-foreground">
+                            NSS (11 dígitos, opcional)
+                          </label>
+                          <input
+                            id="emp_nss"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={11}
+                            value={nss}
+                            onChange={(e) => setNss(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                            placeholder="72826484110"
+                            disabled={isSubmitting}
+                            className="h-[40px] w-full rounded-[8px] border border-input bg-card px-[12px] font-mono text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {/* Contraseña de acceso */}

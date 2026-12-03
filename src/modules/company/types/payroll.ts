@@ -15,8 +15,15 @@ export interface PayrollEmployeeItem {
   employeeId: string;
   employeeCode?: string | null;
   employeeName: string;
+  rfc?: string | null;
   curp?: string | null;
   nss?: string | null;
+  fiscalZip?: string | null;
+  satStateCode?: string | null;
+  satContractType?: string | null;
+  satRegimeType?: string | null;
+  satWorkdayType?: string | null;
+  satRiskClass?: string | null;
   jobTitle: string;
   department: string;
   avatarUrl?: string | null;

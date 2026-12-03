@@ -27,6 +27,10 @@ export interface CompanyVerificationData {
   company_name: string;
   rfc: string;
   fiscal_address: string;
+  fiscal_regime_code?: string | null;
+  fiscal_zip?: string | null;
+  imss_patronal_registry?: string | null;
+  employer_curp?: string | null;
   industry: string;
   legal_rep_name: string;
   corporate_email: string;

@@ -81,6 +81,7 @@ interface PayrollPrenominaTabProps {
   onSelectActiveEmployee?: (employeeId: string) => void;
   onSelectAdjust: (employee: PayrollEmployeeItem) => void;
   onSelectSlip: (employee: PayrollEmployeeItem) => void;
+  onSelectFiscal?: (employee: PayrollEmployeeItem) => void;
   onRetryStamp?: () => void;
   onRetryStampItem?: (itemId: string) => Promise<boolean>;
   onBatchAdjustBonuses?: (updates: BatchBonusUpdateItem[]) => Promise<boolean>;
@@ -220,6 +221,7 @@ export function PayrollPrenominaTab({
   onSelectActiveEmployee,
   onSelectAdjust,
   onSelectSlip,
+  onSelectFiscal,
   onRetryStamp,
   onRetryStampItem,
   onBatchAdjustBonuses,
@@ -1110,6 +1112,16 @@ export function PayrollPrenominaTab({
                                     </p>
                                   </div>
                                 </div>
+                                {onSelectFiscal && (
+                                  <Button
+                                    size="sm"
+                                    variant="default"
+                                    onClick={() => onSelectFiscal(emp)}
+                                    className="w-full min-h-9 gap-1.5 text-xs"
+                                  >
+                                    <span>Completar datos fiscales SAT</span>
+                                  </Button>
+                                )}
                                 {(onRetryStampItem || onRetryStamp) && (
                                   <Button
                                     size="sm"
@@ -1182,6 +1194,18 @@ export function PayrollPrenominaTab({
                               <span>Sin CLABE válida</span>
                             </span>
                           )}
+
+                          {onSelectFiscal &&
+                            (!emp.rfc || !emp.curp || !emp.fiscalZip || !emp.satStateCode) && (
+                              <button
+                                type="button"
+                                onClick={() => onSelectFiscal(emp)}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                              >
+                                <AlertTriangle className="size-3 shrink-0" />
+                                <span>Completar datos fiscales SAT</span>
+                              </button>
+                            )}
                         </div>
                       </TableCell>
 

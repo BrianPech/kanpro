@@ -65,6 +65,65 @@ export const companyEmployeeSchema = z.object({
     .refine((val) => !val || MexicanNSS.isValid(val), {
       message: "El NSS debe contener exactamente 11 dígitos numéricos.",
     }),
+  fiscal_zip: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || /^\d{5}$/.test(val), {
+      message: "El código postal fiscal debe tener exactamente 5 dígitos.",
+    }),
+  sat_state_code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .optional()
+    .nullable()
+    .refine((val) => !val || /^[A-Z]{3}$/.test(val), {
+      message: "La clave SAT de entidad federativa debe tener 3 letras (ej. ROO, CMX).",
+    }),
+  sat_contract_type: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || /^\d{2}$/.test(val), {
+      message: "La clave SAT de tipo de contrato debe tener 2 dígitos.",
+    }),
+  sat_regime_type: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || /^\d{2}$/.test(val), {
+      message: "La clave SAT de tipo de régimen debe tener 2 dígitos.",
+    }),
+  sat_workday_type: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || /^\d{2}$/.test(val), {
+      message: "La clave SAT de tipo de jornada debe tener 2 dígitos.",
+    }),
+  sat_risk_class: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || ["1", "2", "3", "4", "5"].includes(val), {
+      message: "La clase de riesgo IMSS debe ser un valor entre 1 y 5.",
+    }),
+  sat_bank_code: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || /^\d{3}$/.test(val), {
+      message: "La clave SAT de banco debe tener 3 dígitos.",
+    }),
+  is_unionized: z.boolean().optional(),
+  sbc_daily: z.number().nonnegative("El SBC diario no puede ser negativo.").optional().nullable(),
   notes: z.string().optional().nullable(),
 });
 
@@ -168,6 +227,49 @@ export const registerDirectEmployeeSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha de ingreso debe tener formato YYYY-MM-DD.")
       .optional(),
+    rfc: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .optional()
+      .nullable()
+      .refine((val) => !val || MexicanRFC.isValid(val), {
+        message: "El RFC no cumple con el formato oficial del SAT (12 o 13 caracteres).",
+      }),
+    curp: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .optional()
+      .nullable()
+      .refine((val) => !val || MexicanCURP.isValid(val), {
+        message: "La CURP no cumple con el formato oficial de RENAPO (18 caracteres).",
+      }),
+    nss: z
+      .string()
+      .trim()
+      .optional()
+      .nullable()
+      .refine((val) => !val || MexicanNSS.isValid(val), {
+        message: "El NSS debe contener exactamente 11 dígitos numéricos.",
+      }),
+    fiscal_zip: z
+      .string()
+      .trim()
+      .optional()
+      .nullable()
+      .refine((val) => !val || /^\d{5}$/.test(val), {
+        message: "El código postal fiscal debe tener 5 dígitos.",
+      }),
+    sat_state_code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .optional()
+      .nullable()
+      .refine((val) => !val || /^[A-Z]{3}$/.test(val), {
+        message: "La clave SAT de entidad federativa debe tener 3 letras.",
+      }),
   })
   .refine((data) => data.password === data.confirm_password, {
     message: "Las contraseñas no coinciden.",

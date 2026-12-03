@@ -9,6 +9,8 @@ import {
   FacturapiPacError,
   FacturapiPacProvider,
 } from "@/modules/company/services/facturapi-pac-provider";
+import { buildPayrollItemFiscalBreakdown } from "@/modules/company/utils/payroll-fiscal-breakdown";
+import type { PayrollEmployeeItem } from "@/modules/company/types/payroll";
 
 function buildValidParams(
   overrides: Partial<GenerateCfdiPayrollParams> = {}
@@ -299,5 +301,145 @@ describe("FacturapiPacProvider", () => {
     );
     expect(err).toBeInstanceOf(FacturapiPacError);
     expect(err.code).toBe("invalid_request");
+  });
+
+  it("buildPayrollItemFiscalBreakdown desglosa 1NF (horas extra dobles/triples, exentos, subsidio 002 e incapacidades) y FacturapiPacProvider los envía exactos", async () => {
+    const empItem = {
+      id: "item-1nf",
+      employeeId: "emp-1nf",
+      employeeName: "Ana López",
+      jobTitle: "Operadora",
+      department: "Planta",
+      baseSalaryPeriod: 6000,
+      daysWorked: 13,
+      overtimeHours: 12,
+      overtimePay: 1800,
+      punctualityBonus: 200,
+      attendanceBonus: 0,
+      performanceBonus: 0,
+      vacationPremiumPay: 500,
+      unjustifiedAbsences: 0,
+      absenceDeductions: 0,
+      lateArrivals: 0,
+      delayDeductions: 0,
+      imssDeduction: 150,
+      isrEstimated: 400,
+      infonavitDeduction: 300,
+      exemptAmount: 750,
+      employmentSubsidy: 95.5,
+      imssDisabilityDays: 2,
+      imssComplementPay: 320,
+      totalPerceptions: 8820,
+      totalDeductions: 850,
+      netPayEstimated: 7970,
+    } as PayrollEmployeeItem;
+
+    const breakdown = buildPayrollItemFiscalBreakdown(empItem);
+    const overtimeRows = breakdown.concepts.filter((c) => c.sat_type_code === "019");
+    expect(overtimeRows).toHaveLength(2);
+    expect(overtimeRows[0]).toMatchObject({ overtime_type_code: "01", overtime_hours: 9 });
+    expect(overtimeRows[1]).toMatchObject({ overtime_type_code: "02", overtime_hours: 3, exempt_amount: 0 });
+    expect(breakdown.concepts.find((c) => c.sat_type_code === "021")?.exempt_amount).toBe(500);
+    expect(breakdown.concepts.find((c) => c.category === "otro_pago")?.subsidy_caused).toBe(95.5);
+    expect(breakdown.incapacities).toEqual([
+      { sat_incapacity_type_code: "02", days: 2, monetary_amount: 320 },
+    ]);
+
+    const client = createMockClient();
+    client.invoices.create.mockResolvedValueOnce({
+      id: "inv_1nf_ok",
+      status: "pending",
+      uuid: null,
+      stamp: null,
+    } as unknown as Invoice);
+
+    const provider = new FacturapiPacProvider({ client, mode: "sandbox" });
+    await provider.stampPayrollReceipt(
+      buildValidParams({
+        conceptosNormalizados: breakdown.concepts.map((c) => ({
+          category: c.category,
+          satTypeCode: c.sat_type_code,
+          internalKey: c.internal_key,
+          description: c.description,
+          taxableAmount: c.taxable_amount,
+          exemptAmount: c.exempt_amount,
+          amount: c.amount,
+          subsidyCaused: c.subsidy_caused,
+          overtimeDays: c.overtime_days,
+          overtimeTypeCode: c.overtime_type_code,
+          overtimeHours: c.overtime_hours,
+        })),
+        incapacidades: breakdown.incapacities.map((inc) => ({
+          diasIncapacidad: inc.days,
+          tipoIncapacidad: inc.sat_incapacity_type_code,
+          importeMonetario: inc.monetary_amount,
+        })),
+      })
+    );
+
+    const [payload] = client.invoices.create.mock.calls[0];
+    const percepcion019 = payload.complements[0].data.percepciones.percepcion.find(
+      (p: { tipo_percepcion: string }) => p.tipo_percepcion === "019"
+    );
+    expect(percepcion019.horas_extra).toHaveLength(2);
+    expect(percepcion019.horas_extra[0].tipo_horas).toBe("01");
+    expect(percepcion019.horas_extra[1].tipo_horas).toBe("02");
+    expect(payload.complements[0].data.otros_pagos[0].subsidio_causado).toBe(95.5);
+    expect(payload.complements[0].data.incapacidades[0].dias_incapacidad).toBe(2);
+  });
+
+  it("envía tipo_nomina E, periodicidad 99 y separacion_indemnizacion para finiquitos/liquidaciones", async () => {
+    const client = createMockClient();
+    client.invoices.create.mockResolvedValueOnce({
+      id: "inv_liq_1",
+      status: "pending",
+      uuid: null,
+      stamp: null,
+    } as unknown as Invoice);
+
+    const provider = new FacturapiPacProvider({ client, mode: "sandbox" });
+    await provider.stampPayrollReceipt(
+      buildValidParams({
+        tipoNomina: "E",
+        conceptosNormalizados: [
+          {
+            category: "percepcion",
+            satTypeCode: "022",
+            internalKey: "PRIMA_ANTIGUEDAD",
+            description: "Prima por antigüedad",
+            taxableAmount: 0,
+            exemptAmount: 10000,
+            amount: 10000,
+          },
+          {
+            category: "percepcion",
+            satTypeCode: "025",
+            internalKey: "INDEMNIZACION",
+            description: "Indemnización por separación",
+            taxableAmount: 25000,
+            exemptAmount: 20000,
+            amount: 45000,
+          },
+        ],
+        separacionIndemnizacion: {
+          totalPagado: 55000,
+          numAnosServicio: 3,
+          ultimoSueldoMensOrd: 15000,
+          ingresoAcumulable: 15000,
+          ingresoNoAcumulable: 10000,
+        },
+      })
+    );
+
+    const [payload] = client.invoices.create.mock.calls[0];
+    expect(payload.complements[0].data.tipo_nomina).toBe("E");
+    expect(payload.complements[0].data.receptor.periodicidad_pago).toBe("99");
+    expect(payload.complements[0].data.percepciones.separacion_indemnizacion).toEqual({
+      total_pagado: 55000,
+      num_anos_servicio: 3,
+      ultimo_sueldo_mens_ord: 15000,
+      ingreso_acumulable: 15000,
+      ingreso_no_acumulable: 10000,
+    });
   });
 });

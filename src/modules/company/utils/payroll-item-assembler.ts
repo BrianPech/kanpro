@@ -52,8 +52,15 @@ export interface PayrollEmployeeSource {
   id: string;
   employee_code?: string | null;
   full_name: string | null;
+  rfc?: string | null;
   curp?: string | null;
   nss?: string | null;
+  fiscal_zip?: string | null;
+  sat_state_code?: string | null;
+  sat_contract_type?: string | null;
+  sat_regime_type?: string | null;
+  sat_workday_type?: string | null;
+  sat_risk_class?: string | null;
   job_title: string | null;
   department: string | null;
   avatar_url: string | null;
@@ -437,8 +444,15 @@ export function assemblePayrollEmployeeItem(
     employeeId: emp.id,
     employeeCode: emp.employee_code ?? null,
     employeeName: emp.full_name || "Colaborador",
+    rfc: emp.rfc ?? null,
     curp: emp.curp ?? null,
     nss: emp.nss ?? null,
+    fiscalZip: emp.fiscal_zip ?? null,
+    satStateCode: emp.sat_state_code ?? null,
+    satContractType: emp.sat_contract_type ?? null,
+    satRegimeType: emp.sat_regime_type ?? null,
+    satWorkdayType: emp.sat_workday_type ?? null,
+    satRiskClass: emp.sat_risk_class ?? null,
     jobTitle: emp.job_title || "Puesto General",
     department: emp.department || "Operaciones",
     avatarUrl: emp.avatar_url,

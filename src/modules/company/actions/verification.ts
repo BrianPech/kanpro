@@ -65,6 +65,18 @@ export async function saveCompanyVerificationAction(
     if (data.company_name !== undefined) companyPayload.company_name = data.company_name;
     if (data.rfc !== undefined) companyPayload.rfc = data.rfc.toUpperCase().trim();
     if (data.fiscal_address !== undefined) companyPayload.fiscal_address = data.fiscal_address;
+    if (data.fiscal_regime_code !== undefined) {
+      companyPayload.fiscal_regime_code = data.fiscal_regime_code?.trim() || null;
+    }
+    if (data.fiscal_zip !== undefined) {
+      companyPayload.fiscal_zip = data.fiscal_zip?.trim() || null;
+    }
+    if (data.imss_patronal_registry !== undefined) {
+      companyPayload.imss_patronal_registry = data.imss_patronal_registry?.trim() || null;
+    }
+    if (data.employer_curp !== undefined) {
+      companyPayload.employer_curp = data.employer_curp?.toUpperCase().trim() || null;
+    }
     if (data.industry !== undefined) companyPayload.industry = data.industry;
     if (data.legal_rep_name !== undefined) companyPayload.legal_rep_name = data.legal_rep_name;
     if (data.corporate_email !== undefined) companyPayload.corporate_email = data.corporate_email;

@@ -47,7 +47,7 @@ export async function getCompanyVerificationServerData(
   const { data: companyProfile } = await supabase
     .from("company_profiles")
     .select(
-      "company_name, legal_name, rfc, fiscal_address, industry, legal_rep_name, corporate_email, contact_phone, verification_status, entity_type"
+      "company_name, legal_name, rfc, fiscal_address, fiscal_regime_code, fiscal_zip, imss_patronal_registry, employer_curp, industry, legal_rep_name, corporate_email, contact_phone, verification_status, entity_type"
     )
     .eq("id", companyScopeId)
     .maybeSingle();
@@ -123,6 +123,10 @@ export async function getCompanyVerificationServerData(
     company_name: companyProfile?.company_name || baseProfile?.full_name || "",
     rfc: companyProfile?.rfc || "",
     fiscal_address: companyProfile?.fiscal_address || baseProfile?.location || "",
+    fiscal_regime_code: companyProfile?.fiscal_regime_code || "",
+    fiscal_zip: companyProfile?.fiscal_zip || "",
+    imss_patronal_registry: companyProfile?.imss_patronal_registry || "",
+    employer_curp: companyProfile?.employer_curp || "",
     industry: companyProfile?.industry || "",
     legal_rep_name: companyProfile?.legal_rep_name || accountHolderName,
     corporate_email: companyProfile?.corporate_email || baseProfile?.email || "",

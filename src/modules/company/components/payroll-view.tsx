@@ -80,6 +80,7 @@ import {
   AdjustPayrollItemModal,
   type InfonavitAdjustmentPayload,
 } from "./payroll/adjust-payroll-item-modal";
+import { EmployeeFiscalModal } from "./payroll/employee-fiscal-modal";
 import { PayrollPrenominaTab } from "./payroll/payroll-prenomina-tab";
 import { PayrollConceptsTotalsTab } from "./payroll/payroll-concepts-totals-tab";
 import { PayrollSpecialRunsTab } from "./payroll/payroll-special-runs-tab";
@@ -203,6 +204,8 @@ export function PayrollView({
   const [selectedSlipEmployee, setSelectedSlipEmployee] =
     useState<PayrollEmployeeItem | null>(null);
   const [selectedAdjustEmployee, setSelectedAdjustEmployee] =
+    useState<PayrollEmployeeItem | null>(null);
+  const [selectedFiscalEmployee, setSelectedFiscalEmployee] =
     useState<PayrollEmployeeItem | null>(null);
   const [activeEmployeeId, setActiveEmployeeId] = useState<string>(
     payrollSummary?.employees?.[0]?.employeeId || ""
@@ -1073,6 +1076,7 @@ export function PayrollView({
             onSelectActiveEmployee={setActiveEmployeeId}
             onSelectAdjust={setSelectedAdjustEmployee}
             onSelectSlip={setSelectedSlipEmployee}
+            onSelectFiscal={setSelectedFiscalEmployee}
             onRetryStamp={requestStampPayroll}
             onRetryStampItem={handleRetryStampItem}
             onBatchAdjustBonuses={handleBatchAdjustBonuses}
@@ -1099,6 +1103,7 @@ export function PayrollView({
           <PayrollSettlementTab
             employees={employees}
             salarioMinimoGeneral={salarioMinimoGeneral}
+            umaDiaria={umaDiaria}
             defaultDate={endDate}
             companyName={companyName}
             companyFiscal={companyFiscal}
@@ -1265,6 +1270,19 @@ export function PayrollView({
         onOpenChange={(open) => !open && setSelectedAdjustEmployee(null)}
         employee={selectedAdjustEmployee}
         onAdjust={handleAdjustBonus}
+      />
+
+      {/* Modal 3: Datos Fiscales SAT (CFDI 4.0) */}
+      <EmployeeFiscalModal
+        isOpen={!!selectedFiscalEmployee}
+        onOpenChange={(open) => !open && setSelectedFiscalEmployee(null)}
+        employee={
+          selectedFiscalEmployee
+            ? (employees.find((e) => e.employeeId === selectedFiscalEmployee.employeeId) ??
+              selectedFiscalEmployee)
+            : null
+        }
+        onSaved={() => router.refresh()}
       />
     </div>
   );

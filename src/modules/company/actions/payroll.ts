@@ -13,6 +13,7 @@ import {
   stampPayrollItemSchema,
   cancelPayrollItemCfdiSchema,
   createSpecialPayrollRunSchema,
+  createSettlementPayrollRunSchema,
   type AdjustBonusesInput,
   type DispersePayrollInput,
   type DispersePayrollPeriodInput,
@@ -23,6 +24,7 @@ import {
   type StampPayrollItemInput,
   type CancelPayrollItemCfdiInput,
   type CreateSpecialPayrollRunInput,
+  type CreateSettlementPayrollRunInput,
 } from "../schemas/payroll.schema";
 import {
   CompanyPayrollService,
@@ -414,6 +416,46 @@ export async function createSpecialPayrollRunAction(
     return {
       success: false,
       error: error instanceof Error ? error.message : "Error inesperado al crear corrida especial.",
+    };
+  }
+}
+
+/**
+ * Crea y persiste una corrida extraordinaria de Finiquito o Liquidación lista para timbrar CFDI 4.0
+ */
+export async function createSettlementPayrollRunAction(
+  rawInput: CreateSettlementPayrollRunInput
+): Promise<ActionResponse<{ payrollId: string; periodName: string; totalGross: number }>> {
+  const parsed = createSettlementPayrollRunSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Datos de finiquito/liquidación inválidos.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, error: "No autorizado." };
+  }
+
+  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+
+  try {
+    const service = new CompanyPayrollService(supabase);
+    const data = await service.createSettlementPayrollRun(companyId, parsed.data);
+    revalidatePath("/dashboard/company/payroll");
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Error inesperado al crear corrida de finiquito/liquidación.",
     };
   }
 }

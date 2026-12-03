@@ -7,12 +7,16 @@ import Facturapi, {
   type NominaComplementDataInput,
   type NominaDeduccionInput,
   type NominaEmisorInput,
+  type NominaHorasExtraInput,
   type NominaIncapacidadInput,
   type NominaOtroPagoInput,
   type NominaPercepcionInput,
   type NominaReceptorInput,
 } from "facturapi";
-import type { GenerateCfdiPayrollParams } from "../utils/sat-cfdi-payroll-generator";
+import type {
+  CfdiNormalizedConcept,
+  GenerateCfdiPayrollParams,
+} from "../utils/sat-cfdi-payroll-generator";
 import type {
   IPacProvider,
   PacCancelParams,
@@ -245,17 +249,87 @@ function buildDeducciones(params: GenerateCfdiPayrollParams): NominaDeduccionInp
   return list;
 }
 
+function buildFromNormalizedConcepts(rows: CfdiNormalizedConcept[]): {
+  percepciones: NominaPercepcionInput[];
+  deducciones: NominaDeduccionInput[];
+  otrosPagos: NominaOtroPagoInput[];
+} {
+  const percepciones: NominaPercepcionInput[] = [];
+  const deducciones: NominaDeduccionInput[] = [];
+  const otrosPagos: NominaOtroPagoInput[] = [];
+
+  const overtimeRows = rows.filter((r) => r.category === "percepcion" && r.satTypeCode === "019");
+  if (overtimeRows.length > 0) {
+    const totalTaxable = roundMoney(overtimeRows.reduce((acc, r) => acc + r.taxableAmount, 0));
+    const totalExempt = roundMoney(overtimeRows.reduce((acc, r) => acc + r.exemptAmount, 0));
+    const horasExtra: NominaHorasExtraInput[] = overtimeRows.map((r) => ({
+      dias: Math.max(1, Math.trunc(r.overtimeDays ?? 1)),
+      tipo_horas: r.overtimeTypeCode || "01",
+      horas_extra: Math.max(1, Math.trunc(r.overtimeHours ?? 1)),
+      importe_pagado: roundMoney(r.amount || r.taxableAmount + r.exemptAmount),
+    }));
+    percepciones.push({
+      tipo_percepcion: "019",
+      clave: "HORAS_EXTRA",
+      concepto: "Horas Extras",
+      importe_gravado: totalTaxable,
+      importe_exento: totalExempt,
+      horas_extra: horasExtra,
+    });
+  }
+
+  for (const row of rows) {
+    if (row.category === "percepcion") {
+      if (row.satTypeCode === "019") continue;
+      percepciones.push({
+        tipo_percepcion: row.satTypeCode,
+        clave: row.internalKey,
+        concepto: row.description,
+        importe_gravado: roundMoney(row.taxableAmount),
+        importe_exento: roundMoney(row.exemptAmount),
+      } as NominaPercepcionInput);
+    } else if (row.category === "deduccion" && row.amount > 0) {
+      deducciones.push({
+        tipo_deduccion: row.satTypeCode,
+        clave: row.internalKey,
+        concepto: row.description,
+        importe: roundMoney(row.amount),
+      });
+    } else if (row.category === "otro_pago") {
+      otrosPagos.push({
+        tipo_otro_pago: row.satTypeCode,
+        clave: row.internalKey,
+        concepto: row.description,
+        importe: roundMoney(row.amount),
+        ...(row.satTypeCode === "002"
+          ? { subsidio_causado: roundMoney(row.subsidyCaused ?? 0) }
+          : {}),
+      });
+    }
+  }
+
+  return { percepciones, deducciones, otrosPagos };
+}
+
 function buildNominaComplementData(params: GenerateCfdiPayrollParams): NominaComplementDataInput {
   const { emisor, receptor, conceptos } = params;
-  const percepciones = buildPercepciones(params);
+  const hasNormalized = Boolean(
+    params.conceptosNormalizados && params.conceptosNormalizados.length > 0
+  );
+  const normalized = hasNormalized
+    ? buildFromNormalizedConcepts(params.conceptosNormalizados!)
+    : null;
+
+  const percepciones = normalized ? normalized.percepciones : buildPercepciones(params);
   if (percepciones.length === 0) {
     throw new Error("El CFDI de nómina requiere al menos una percepción mayor a 0.");
   }
 
-  const deducciones = buildDeducciones(params);
+  const deducciones = normalized ? normalized.deducciones : buildDeducciones(params);
   const subsidio = Math.max(0, conceptos.subsidioAlEmpleo ?? 0);
-  const otrosPagos: NominaOtroPagoInput[] =
-    subsidio > 0
+  const otrosPagos: NominaOtroPagoInput[] = normalized
+    ? normalized.otrosPagos
+    : subsidio > 0
       ? [
           {
             tipo_otro_pago: "002",
@@ -289,12 +363,14 @@ function buildNominaComplementData(params: GenerateCfdiPayrollParams): NominaCom
   const hasValidClabe = Boolean(clabe && /^\d{18}$/.test(clabe));
   const satBankCode = receptor.satBankCode?.trim();
 
+  const tipoNomina = params.tipoNomina ?? "O";
   const nominaReceptor: NominaReceptorInput = {
     curp: receptor.curp!.trim().toUpperCase(),
     tipo_contrato: receptor.tipoContrato?.trim() || "01",
     tipo_regimen: receptor.tipoRegimen?.trim() || "02",
     num_empleado: receptor.numEmpleado.trim(),
-    periodicidad_pago: resolveSatPeriodicityCode(receptor.periodicidadPago),
+    // Regla SAT Nómina 1.2: en nómina extraordinaria ("E") la periodicidad debe ser "99" (Otra periodicidad).
+    periodicidad_pago: tipoNomina === "E" ? "99" : resolveSatPeriodicityCode(receptor.periodicidadPago),
     clave_ent_fed: receptor.claveEntFed!.trim().toUpperCase(),
     ...(receptor.nss?.trim() ? { num_seguridad_social: receptor.nss.trim() } : {}),
     ...(receptor.fechaInicioRelaboral
@@ -313,15 +389,30 @@ function buildNominaComplementData(params: GenerateCfdiPayrollParams): NominaCom
     ...(!hasValidClabe && satBankCode && /^\d{3}$/.test(satBankCode) ? { banco: satBankCode } : {}),
   };
 
+  const sep = params.separacionIndemnizacion;
+  const separacionIndemnizacion =
+    sep && sep.totalPagado > 0
+      ? {
+          total_pagado: roundMoney(sep.totalPagado),
+          num_anos_servicio: Math.max(1, Math.ceil(sep.numAnosServicio)),
+          ultimo_sueldo_mens_ord: roundMoney(sep.ultimoSueldoMensOrd),
+          ingreso_acumulable: roundMoney(sep.ingresoAcumulable),
+          ingreso_no_acumulable: roundMoney(sep.ingresoNoAcumulable),
+        }
+      : undefined;
+
   return {
-    tipo_nomina: params.tipoNomina ?? "O",
+    tipo_nomina: tipoNomina,
     fecha_pago: params.fechaPago,
     fecha_inicial_pago: params.fechaInicioPeriodo,
     fecha_final_pago: params.fechaFinPeriodo,
     num_dias_pagados: Number(conceptos.diasTrabajados) || 1,
     ...(Object.keys(nominaEmisor).length > 0 ? { emisor: nominaEmisor } : {}),
     receptor: nominaReceptor,
-    percepciones: { percepcion: percepciones },
+    percepciones: {
+      percepcion: percepciones,
+      ...(separacionIndemnizacion ? { separacion_indemnizacion: separacionIndemnizacion } : {}),
+    },
     ...(deducciones.length > 0 ? { deducciones } : {}),
     ...(otrosPagos.length > 0 ? { otros_pagos: otrosPagos } : {}),
     ...(incapacidades.length > 0 ? { incapacidades } : {}),

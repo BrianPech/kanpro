@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Receipt, FileText, Users, ChevronsUpDown } from "@/components/ui/icons";
+import { useRouter } from "next/navigation";
+import { Receipt, FileText, Users, ChevronsUpDown, Loader2, ShieldCheck } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,10 +45,12 @@ import {
   type SettlementEstimateInput,
 } from "../../utils/payroll-calculator";
 import { openPrintableSettlementLetter } from "../../utils/payroll-receipt-exporter";
+import { createSettlementPayrollRunAction } from "../../actions/payroll";
 
 interface PayrollSettlementTabProps {
   employees: PayrollEmployeeItem[];
   salarioMinimoGeneral: number;
+  umaDiaria?: number;
   defaultDate: string;
   companyName?: string;
   companyFiscal?: CompanyPayrollFiscalInfo;
@@ -62,16 +65,19 @@ const REASON_LABELS: Record<SettlementEstimateInput["reason"], string> = {
 export function PayrollSettlementTab({
   employees,
   salarioMinimoGeneral,
+  umaDiaria = 117.31,
   defaultDate,
   companyName = "Mi Empresa",
   companyFiscal,
 }: PayrollSettlementTabProps) {
+  const router = useRouter();
   const [selectedEmpId, setSelectedEmpId] = useState<string>(employees[0]?.employeeId ?? "");
   const [employeePickerOpen, setEmployeePickerOpen] = useState(false);
   const [reason, setReason] = useState<SettlementEstimateInput["reason"]>("renuncia");
   const [terminationDate, setTerminationDate] = useState<string>(defaultDate);
   const [pendingWorkedDays, setPendingWorkedDays] = useState<number>(0);
   const [customVacationDays, setCustomVacationDays] = useState<string>("");
+  const [isCreatingRun, setIsCreatingRun] = useState(false);
 
   const selectedEmployee = useMemo(
     () => employees.find((e) => e.employeeId === selectedEmpId) ?? employees[0] ?? null,
@@ -370,7 +376,7 @@ export function PayrollSettlementTab({
         </div>
 
         <div className="space-y-3 pt-2">
-          <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-between">
+          <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
                 Total Bruto Estimado
@@ -379,31 +385,92 @@ export function PayrollSettlementTab({
                 {formatMXN(estimate?.totalGross ?? 0)} MXN
               </span>
             </div>
-            <Button
-              size="sm"
-              variant="default"
-              disabled={!selectedEmployee || !estimate}
-              onClick={() => {
-                if (!selectedEmployee || !estimate) return;
-                try {
-                  openPrintableSettlementLetter({
-                    employee: selectedEmployee,
-                    companyFiscal: companyFiscal ?? { legalName: companyName },
-                    reason,
-                    terminationDate,
-                    estimate,
-                  });
-                } catch (err: unknown) {
-                  toast.error("No se pudo generar la carta finiquito", {
-                    description: err instanceof Error ? err.message : "Intenta nuevamente.",
-                  });
-                }
-              }}
-              className="min-h-11 sm:min-h-9 gap-1.5"
-            >
-              <FileText className="size-3.5" />
-              <span>Carta Finiquito PDF</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!selectedEmployee || !estimate || isCreatingRun}
+                onClick={() => {
+                  if (!selectedEmployee || !estimate) return;
+                  try {
+                    openPrintableSettlementLetter({
+                      employee: selectedEmployee,
+                      companyFiscal: companyFiscal ?? { legalName: companyName },
+                      reason,
+                      terminationDate,
+                      estimate,
+                    });
+                  } catch (err: unknown) {
+                    toast.error("No se pudo generar la carta finiquito", {
+                      description: err instanceof Error ? err.message : "Intenta nuevamente.",
+                    });
+                  }
+                }}
+                className="min-h-11 sm:min-h-9 gap-1.5"
+              >
+                <FileText className="size-3.5" />
+                <span>Carta Finiquito PDF</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="default"
+                disabled={!selectedEmployee || !estimate || estimate.totalGross <= 0 || isCreatingRun}
+                onClick={async () => {
+                  if (!selectedEmployee || !estimate) return;
+                  setIsCreatingRun(true);
+                  try {
+                    const lastMonthlySalary =
+                      selectedEmployee.monthlySalary ?? selectedEmployee.baseSalaryPeriod * 2;
+                    const res = await createSettlementPayrollRunAction({
+                      employeeId: selectedEmployee.employeeId,
+                      employeeName: selectedEmployee.employeeName,
+                      jobTitle: selectedEmployee.jobTitle,
+                      department: selectedEmployee.department,
+                      reason,
+                      terminationDate,
+                      workedYears: estimate.yearsOfService,
+                      lastMonthlySalary: Math.max(1, lastMonthlySalary),
+                      pendingSalary: estimate.pendingSalaryPay,
+                      proportionalAguinaldo: estimate.proportionalAguinaldo,
+                      pendingVacations: estimate.vacationPay,
+                      vacationPremium: estimate.vacationPremiumPay,
+                      constitutionalIndemnity: estimate.constitutionalIndemnity,
+                      twentyDaysPerYear: estimate.twentyDaysPerYear,
+                      seniorityPremium: estimate.seniorityPremium,
+                      totalGross: estimate.totalGross,
+                      umaDiaria,
+                      bankName: selectedEmployee.bankAccount?.bankName ?? null,
+                      clabe: selectedEmployee.bankAccount?.clabe ?? null,
+                    });
+                    if (!res.success || !res.data) {
+                      toast.error("No se pudo crear la corrida de finiquito", {
+                        description: res.error,
+                      });
+                      return;
+                    }
+                    toast.success("Corrida extraordinaria creada", {
+                      description: `${res.data.periodName} lista para timbrar CFDI 4.0 (Nómina Extraordinaria).`,
+                    });
+                    router.push(`/dashboard/company/payroll?periodId=${res.data.payrollId}`);
+                    router.refresh();
+                  } catch (err: unknown) {
+                    toast.error("Error al crear corrida de finiquito", {
+                      description: err instanceof Error ? err.message : "Intenta nuevamente.",
+                    });
+                  } finally {
+                    setIsCreatingRun(false);
+                  }
+                }}
+                className="min-h-11 sm:min-h-9 gap-1.5"
+              >
+                {isCreatingRun ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <ShieldCheck className="size-3.5" />
+                )}
+                <span>Generar corrida timbrable</span>
+              </Button>
+            </div>
           </div>
           <p className="text-[11px] text-muted-foreground">
             Estimación bruta previa a retención de ISR por separación (Art. 95 LISR). El tope de

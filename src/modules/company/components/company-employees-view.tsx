@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   useReactTable,
   getCoreRowModel,
@@ -43,6 +44,7 @@ import {
   Check,
   Share2,
   Trash2,
+  ShieldCheck,
   MailCheck,
   Layers,
   ArrowLeft,
@@ -119,6 +121,7 @@ import {
 import { getCompanyDepartmentsAction } from "@/modules/company/actions/areas";
 import { EmployeeDossierModal } from "@/modules/company/components/dossier/employee-dossier-modal";
 import { RegisterEmployeeModal } from "@/modules/company/components/employees/register-employee-modal";
+import { EmployeeFiscalModal } from "@/modules/company/components/payroll/employee-fiscal-modal";
 import { EmployeeModuleTour } from "@/modules/company/components/employees/employee-module-tour";
 
 export interface EmployeeInvitationItem {
@@ -157,6 +160,12 @@ export interface Employee {
   rfc?: string | null;
   curp?: string | null;
   nss?: string | null;
+  fiscal_zip?: string | null;
+  sat_state_code?: string | null;
+  sat_contract_type?: string | null;
+  sat_regime_type?: string | null;
+  sat_workday_type?: string | null;
+  sat_risk_class?: string | null;
   work_schedule?: string | null;
   email?: string | null;
 }
@@ -367,6 +376,8 @@ export function CompanyEmployeesView({
     setIsDossierOpen(true);
   };
 
+  const router = useRouter();
+
   // Dialog States
   const [selectedEmp, setSelectedEmp] = React.useState<Employee | null>(null);
 
@@ -396,6 +407,7 @@ export function CompanyEmployeesView({
   // Edit labor conditions dialog (puesto, sueldo, periodicidad, área)
   const [isEditLaborDialogOpen, setIsEditLaborDialogOpen] = React.useState(false);
   const [editLaborEmployee, setEditLaborEmployee] = React.useState<Employee | null>(null);
+  const [fiscalModalEmployee, setFiscalModalEmployee] = React.useState<Employee | null>(null);
   const [editJobTitle, setEditJobTitle] = React.useState("");
   const [editSalary, setEditSalary] = React.useState("");
   const [editFrequency, setEditFrequency] = React.useState<"quincenal" | "semanal" | "mensual">("quincenal");
@@ -1059,6 +1071,14 @@ export function CompanyEmployeesView({
                   >
                     <Briefcase className="size-3.5 text-muted-foreground" />
                     <span>Editar puesto y sueldo</span>
+                  </DropdownMenuItem>
+
+                  <DropdownMenuItem
+                    onClick={() => setFiscalModalEmployee(emp)}
+                    className="cursor-pointer text-xs font-semibold rounded-lg hover:bg-muted py-2 px-2.5 gap-2"
+                  >
+                    <ShieldCheck className="size-3.5 text-muted-foreground" />
+                    <span>Datos fiscales SAT</span>
                   </DropdownMenuItem>
 
                   <DropdownMenuItem
@@ -1787,6 +1807,14 @@ export function CompanyEmployeesView({
                               </DropdownMenuItem>
 
                               <DropdownMenuItem
+                                onClick={() => setFiscalModalEmployee(emp)}
+                                className="cursor-pointer text-xs font-semibold rounded-xl hover:bg-muted py-2.5 px-3 gap-2.5"
+                              >
+                                <ShieldCheck className="size-4 text-muted-foreground" />
+                                <span>Datos fiscales SAT</span>
+                              </DropdownMenuItem>
+
+                              <DropdownMenuItem
                                 onClick={() => handleOpenAreaDialog(emp)}
                                 className="cursor-pointer text-xs font-semibold rounded-xl hover:bg-muted py-2.5 px-3 gap-2.5"
                               >
@@ -1978,6 +2006,30 @@ export function CompanyEmployeesView({
         onReactivate={handleReactivate}
         onOpenAreaDialog={handleOpenAreaDialog}
         onOpenEditLaborDialog={handleOpenEditLaborDialog}
+      />
+
+      {/* Dialog: Datos Fiscales SAT (CFDI 4.0) */}
+      <EmployeeFiscalModal
+        isOpen={Boolean(fiscalModalEmployee)}
+        onOpenChange={(open) => !open && setFiscalModalEmployee(null)}
+        employee={
+          fiscalModalEmployee
+            ? {
+                employeeId: fiscalModalEmployee.id,
+                employeeName: fiscalModalEmployee.full_name,
+                rfc: fiscalModalEmployee.rfc,
+                curp: fiscalModalEmployee.curp,
+                nss: fiscalModalEmployee.nss,
+                fiscalZip: fiscalModalEmployee.fiscal_zip,
+                satStateCode: fiscalModalEmployee.sat_state_code,
+                satContractType: fiscalModalEmployee.sat_contract_type,
+                satRegimeType: fiscalModalEmployee.sat_regime_type,
+                satWorkdayType: fiscalModalEmployee.sat_workday_type,
+                satRiskClass: fiscalModalEmployee.sat_risk_class,
+              }
+            : null
+        }
+        onSaved={() => router.refresh()}
       />
 
       {/* Dialog: Editar Puesto, Sueldo y Área */}

@@ -106,6 +106,15 @@ export class CompanyEmployeeService {
       rfc: val.rfc?.toUpperCase().trim() || null,
       curp: val.curp?.toUpperCase().trim() || null,
       nss: val.nss?.trim() || null,
+      fiscal_zip: val.fiscal_zip?.trim() || null,
+      sat_state_code: val.sat_state_code?.toUpperCase().trim() || null,
+      sat_contract_type: val.sat_contract_type?.trim() || null,
+      sat_regime_type: val.sat_regime_type?.trim() || null,
+      sat_workday_type: val.sat_workday_type?.trim() || null,
+      sat_risk_class: val.sat_risk_class?.trim() || null,
+      sat_bank_code: val.sat_bank_code?.trim() || null,
+      is_unionized: val.is_unionized ?? false,
+      sbc_daily: val.sbc_daily ?? null,
       notes: val.notes?.trim() || null,
       status: "active",
     };
@@ -154,6 +163,27 @@ export class CompanyEmployeeService {
     if (data.rfc !== undefined) updatePayload.rfc = data.rfc?.toUpperCase().trim() || null;
     if (data.curp !== undefined) updatePayload.curp = data.curp?.toUpperCase().trim() || null;
     if (data.nss !== undefined) updatePayload.nss = data.nss?.trim() || null;
+    if (data.fiscal_zip !== undefined) updatePayload.fiscal_zip = data.fiscal_zip?.trim() || null;
+    if (data.sat_state_code !== undefined) {
+      updatePayload.sat_state_code = data.sat_state_code?.toUpperCase().trim() || null;
+    }
+    if (data.sat_contract_type !== undefined) {
+      updatePayload.sat_contract_type = data.sat_contract_type?.trim() || null;
+    }
+    if (data.sat_regime_type !== undefined) {
+      updatePayload.sat_regime_type = data.sat_regime_type?.trim() || null;
+    }
+    if (data.sat_workday_type !== undefined) {
+      updatePayload.sat_workday_type = data.sat_workday_type?.trim() || null;
+    }
+    if (data.sat_risk_class !== undefined) {
+      updatePayload.sat_risk_class = data.sat_risk_class?.trim() || null;
+    }
+    if (data.sat_bank_code !== undefined) {
+      updatePayload.sat_bank_code = data.sat_bank_code?.trim() || null;
+    }
+    if (data.is_unionized !== undefined) updatePayload.is_unionized = data.is_unionized;
+    if (data.sbc_daily !== undefined) updatePayload.sbc_daily = data.sbc_daily ?? null;
     if (data.notes !== undefined) updatePayload.notes = data.notes?.trim() || null;
 
     const { error } = await supabase
@@ -1254,6 +1284,13 @@ export class CompanyEmployeeService {
       payment_frequency: paymentFrequency,
       status: "active",
       hire_date: input.hire_date || getMexicoDateISO(),
+      ...(input.rfc?.trim() ? { rfc: input.rfc.toUpperCase().trim() } : {}),
+      ...(input.curp?.trim() ? { curp: input.curp.toUpperCase().trim() } : {}),
+      ...(input.nss?.trim() ? { nss: input.nss.trim() } : {}),
+      ...(input.fiscal_zip?.trim() ? { fiscal_zip: input.fiscal_zip.trim() } : {}),
+      ...(input.sat_state_code?.trim()
+        ? { sat_state_code: input.sat_state_code.toUpperCase().trim() }
+        : {}),
     };
 
     const { data: insertedEmployee, error: empError } = await adminClient

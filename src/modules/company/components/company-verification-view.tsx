@@ -37,6 +37,7 @@ import {
   companyVerificationService,
 } from "../services/company-verification";
 import { saveCompanyVerificationAction } from "../actions/verification";
+import { SAT_ISSUER_FISCAL_REGIMES } from "../utils/sat-payroll-catalogs";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -97,6 +98,14 @@ export function CompanyVerificationView({
   const [companyName, setCompanyName] = React.useState(initialData.company_name || "");
   const [rfc, setRfc] = React.useState(initialData.rfc || "");
   const [fiscalAddress, setFiscalAddress] = React.useState(initialData.fiscal_address || "");
+  const [fiscalRegimeCode, setFiscalRegimeCode] = React.useState(
+    initialData.fiscal_regime_code || "601"
+  );
+  const [fiscalZip, setFiscalZip] = React.useState(initialData.fiscal_zip || "");
+  const [imssPatronalRegistry, setImssPatronalRegistry] = React.useState(
+    initialData.imss_patronal_registry || ""
+  );
+  const [employerCurp, setEmployerCurp] = React.useState(initialData.employer_curp || "");
   const [industry, setIndustry] = React.useState(initialData.industry || "");
   const [legalRepName, setLegalRepName] = React.useState(initialData.legal_rep_name || "");
   const [corporateEmail, setCorporateEmail] = React.useState(initialData.corporate_email || "");
@@ -131,6 +140,10 @@ export function CompanyVerificationView({
     rfc: rfc,
     industry: industry,
     fiscalAddress: fiscalAddress,
+    fiscalRegimeCode: fiscalRegimeCode,
+    fiscalZip: fiscalZip,
+    imssPatronalRegistry: imssPatronalRegistry,
+    employerCurp: employerCurp,
   });
 
   const [draftContact, setDraftContact] = React.useState({
@@ -147,6 +160,10 @@ export function CompanyVerificationView({
       rfc,
       industry,
       fiscalAddress,
+      fiscalRegimeCode,
+      fiscalZip,
+      imssPatronalRegistry,
+      employerCurp,
     });
     setEditModal("company");
   };
@@ -407,6 +424,13 @@ export function CompanyVerificationView({
         company_name: draftCompany.companyName.trim(),
         rfc: normalizedRfc,
         fiscal_address: draftCompany.fiscalAddress.trim(),
+        fiscal_regime_code: draftCompany.fiscalRegimeCode.trim() || null,
+        fiscal_zip: draftCompany.fiscalZip.trim() || null,
+        imss_patronal_registry: draftCompany.imssPatronalRegistry.trim() || null,
+        employer_curp:
+          draftCompany.fiscalRegime === "persona_fisica"
+            ? draftCompany.employerCurp.toUpperCase().trim() || null
+            : null,
         industry: draftCompany.industry,
         legal_rep_name: legalRepName,
         corporate_email: corporateEmail,
@@ -427,6 +451,10 @@ export function CompanyVerificationView({
       setCompanyName(draftCompany.companyName.trim());
       setIndustry(draftCompany.industry);
       setFiscalAddress(draftCompany.fiscalAddress.trim());
+      setFiscalRegimeCode(draftCompany.fiscalRegimeCode.trim());
+      setFiscalZip(draftCompany.fiscalZip.trim());
+      setImssPatronalRegistry(draftCompany.imssPatronalRegistry.trim());
+      setEmployerCurp(draftCompany.employerCurp.toUpperCase().trim());
       setEditModal(null);
 
       toast.success("Datos de la empresa guardados", {
@@ -1132,6 +1160,95 @@ export function CompanyVerificationView({
                 className="h-[44px] rounded-[8px]"
               />
             </div>
+
+            <div className="flex flex-col gap-[6px]">
+              <Label htmlFor="verif_fiscal_regime_code" className="text-[14px] font-medium">
+                Régimen fiscal SAT (emisor)
+              </Label>
+              <Select
+                value={draftCompany.fiscalRegimeCode}
+                onValueChange={(val) =>
+                  setDraftCompany((prev) => ({ ...prev, fiscalRegimeCode: val || "601" }))
+                }
+              >
+                <SelectTrigger
+                  id="verif_fiscal_regime_code"
+                  className="h-[44px] w-full rounded-[8px] border-input bg-background px-[12px] text-[14px]"
+                >
+                  <SelectValue placeholder="Selecciona régimen SAT" />
+                </SelectTrigger>
+                <SelectContent>
+                  {SAT_ISSUER_FISCAL_REGIMES.map((opt) => (
+                    <SelectItem key={opt.code} value={opt.code}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-[6px]">
+              <Label htmlFor="verif_fiscal_zip" className="text-[14px] font-medium">
+                Código postal fiscal (lugar de expedición)
+              </Label>
+              <Input
+                id="verif_fiscal_zip"
+                inputMode="numeric"
+                maxLength={5}
+                value={draftCompany.fiscalZip}
+                onChange={(e) =>
+                  setDraftCompany((prev) => ({
+                    ...prev,
+                    fiscalZip: e.target.value.replace(/\D/g, "").slice(0, 5),
+                  }))
+                }
+                placeholder="77500"
+                className="h-[44px] rounded-[8px] font-mono"
+              />
+            </div>
+
+            <div className="flex flex-col gap-[6px] sm:col-span-2">
+              <Label htmlFor="verif_imss_patronal" className="text-[14px] font-medium">
+                Registro Patronal IMSS (para CFDI de Nómina)
+              </Label>
+              <Input
+                id="verif_imss_patronal"
+                maxLength={30}
+                value={draftCompany.imssPatronalRegistry}
+                onChange={(e) =>
+                  setDraftCompany((prev) => ({
+                    ...prev,
+                    imssPatronalRegistry: e.target.value.toUpperCase(),
+                  }))
+                }
+                placeholder="Ej. A7025105103"
+                className="h-[44px] rounded-[8px] font-mono uppercase"
+              />
+            </div>
+
+            {draftCompany.fiscalRegime === "persona_fisica" && (
+              <div className="flex flex-col gap-[6px] sm:col-span-2">
+                <Label htmlFor="verif_employer_curp" className="text-[14px] font-medium">
+                  CURP del patrón (obligatoria para Persona Física)
+                </Label>
+                <Input
+                  id="verif_employer_curp"
+                  maxLength={18}
+                  value={draftCompany.employerCurp}
+                  onChange={(e) =>
+                    setDraftCompany((prev) => ({
+                      ...prev,
+                      employerCurp: e.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9]/g, "")
+                        .slice(0, 18),
+                    }))
+                  }
+                  placeholder="18 caracteres"
+                  className="h-[44px] rounded-[8px] font-mono uppercase"
+                />
+              </div>
+            )}
           </div>
 
           <DialogFooter className="flex flex-row justify-end gap-[10px]">

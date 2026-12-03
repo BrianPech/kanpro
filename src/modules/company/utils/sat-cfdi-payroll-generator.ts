@@ -44,6 +44,28 @@ export interface CfdiPayrollIncapacity {
   importeMonetario?: number;
 }
 
+export interface CfdiNormalizedConcept {
+  category: "percepcion" | "deduccion" | "otro_pago";
+  satTypeCode: string;
+  internalKey: string;
+  description: string;
+  taxableAmount: number;
+  exemptAmount: number;
+  amount: number;
+  subsidyCaused?: number | null;
+  overtimeDays?: number | null;
+  overtimeTypeCode?: string | null;
+  overtimeHours?: number | null;
+}
+
+export interface CfdiSeparacionIndemnizacion {
+  totalPagado: number;
+  numAnosServicio: number;
+  ultimoSueldoMensOrd: number;
+  ingresoAcumulable: number;
+  ingresoNoAcumulable: number;
+}
+
 export interface CfdiPayrollConcepts {
   diasTrabajados: number;
   sueldoBasePeriodo: number;
@@ -79,7 +101,9 @@ export interface GenerateCfdiPayrollParams {
   emisor: CfdiPayrollEmitter;
   receptor: CfdiPayrollReceiver;
   conceptos: CfdiPayrollConcepts;
+  conceptosNormalizados?: CfdiNormalizedConcept[];
   incapacidades?: CfdiPayrollIncapacity[];
+  separacionIndemnizacion?: CfdiSeparacionIndemnizacion;
 }
 
 const SAT_PERIODICITY_CODE: Record<string, string> = {
