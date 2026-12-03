@@ -38,6 +38,7 @@ import {
 } from "../services/company-verification";
 import { saveCompanyVerificationAction } from "../actions/verification";
 import { SAT_ISSUER_FISCAL_REGIMES } from "../utils/sat-payroll-catalogs";
+import { CompanyPacOnboardingCard } from "./company-pac-onboarding-card";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -899,6 +900,14 @@ export function CompanyVerificationView({
           </label>
         </div>
       </div>
+
+      {/* Facturapi Multi-RFC: Organización Emisora, CSD y Carta Manifiesto */}
+      <CompanyPacOnboardingCard
+        legalName={legalName}
+        companyName={companyName}
+        fiscalRegimeCode={fiscalRegimeCode}
+        fiscalZip={fiscalZip}
+      />
 
       {/* Bottom Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[12px]">

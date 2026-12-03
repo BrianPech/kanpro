@@ -31,7 +31,7 @@ import {
   type PayrollRow,
   type StampPayrollPeriodResult,
 } from "../services/company-payroll";
-import { resolvePacProvider } from "../services/pac-provider.factory";
+import { resolvePacProviderForCompany } from "../services/pac-provider.factory";
 
 interface ActionResponse<T> {
   success: boolean;
@@ -250,7 +250,8 @@ export async function stampPayrollPeriodAction(
   const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
-    const service = new CompanyPayrollService(supabase, undefined, undefined, resolvePacProvider());
+    const pacProvider = await resolvePacProviderForCompany(companyScopeId);
+    const service = new CompanyPayrollService(supabase, undefined, undefined, pacProvider);
     const result = await service.stampPayrollPeriod(companyScopeId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
@@ -332,7 +333,8 @@ export async function stampPayrollItemAction(
   const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
-    const service = new CompanyPayrollService(supabase, undefined, undefined, resolvePacProvider());
+    const pacProvider = await resolvePacProviderForCompany(companyId);
+    const service = new CompanyPayrollService(supabase, undefined, undefined, pacProvider);
     const data = await service.stampSinglePayrollItem(companyId, parsed.data);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data };
@@ -369,7 +371,8 @@ export async function cancelPayrollItemCfdiAction(
   const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
-    const service = new CompanyPayrollService(supabase, undefined, undefined, resolvePacProvider());
+    const pacProvider = await resolvePacProviderForCompany(companyId);
+    const service = new CompanyPayrollService(supabase, undefined, undefined, pacProvider);
     const data = await service.cancelPayrollItemCfdi(companyId, parsed.data);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data };

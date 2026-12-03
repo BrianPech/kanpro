@@ -687,6 +687,26 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"company_pac_secrets": {
+                  Row: {
+                    "company_id": string,"created_at": string,"encrypted_live_api_key": string | null,"encrypted_test_api_key": string | null,"encrypted_webhook_secret": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"encrypted_live_api_key"?: string | null,"encrypted_test_api_key"?: string | null,"encrypted_webhook_secret"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"encrypted_live_api_key"?: string | null,"encrypted_test_api_key"?: string | null,"encrypted_webhook_secret"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "company_pac_secrets_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: true
+      referencedRelation: "company_pac_configs"
+      referencedColumns: ["company_id"]
+    }
+                  ]
                 },"company_payroll_cfdi_payloads": {
                   Row: {
                     "cfdi_pac_rfc": string | null,"cfdi_qr_code": string | null,"cfdi_sat_seal": string | null,"cfdi_uuid": string | null,"cfdi_xml": string | null,"company_id": string,"created_at": string,"payroll_item_id": string

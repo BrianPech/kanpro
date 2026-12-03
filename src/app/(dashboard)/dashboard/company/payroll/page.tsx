@@ -14,7 +14,7 @@ import { getFortnightPeriodInfo } from "@/modules/company/utils/payroll-calculat
 import { PayrollView } from "@/modules/company/components/payroll-view";
 import type { PayrollPeriodOption, PayrollPeriodSummary } from "@/modules/company/types/payroll";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
-import { getActivePacLabel } from "@/modules/company/services/pac-provider.factory";
+import { getActivePacLabelForCompany } from "@/modules/company/services/pac-provider.factory";
 
 interface CompanyPayrollPageProps {
   searchParams?: Promise<{ periodId?: string; year?: string; periodicity?: string }>;
@@ -155,6 +155,7 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
 
   const selectedPeriodId =
     matchedPeriod?.id || payrollData?.summary.periodId || availablePeriods[0]?.id || "";
+  const pacLabel = await getActivePacLabelForCompany(targetCompanyId);
 
   return (
     <PayrollView
@@ -170,7 +171,7 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
       availableYears={availableYears}
       selectedYear={requestedYear}
       selectedPeriodicity={requestedPeriodicity}
-      pacLabel={getActivePacLabel()}
+      pacLabel={pacLabel}
     />
   );
 }
