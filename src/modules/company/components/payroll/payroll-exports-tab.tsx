@@ -232,6 +232,24 @@ export function PayrollExportsTab({
       format: ".CSV",
       description: "Dispersión interbancaria SPEI por clave CLABE.",
     },
+    {
+      type: "santander",
+      name: "Santander Enlace / H2H",
+      format: ".TXT",
+      description: "Layout de dispersión de nómina Santander México.",
+    },
+    {
+      type: "citibanamex",
+      name: "Citibanamex BancaNet",
+      format: ".TXT",
+      description: "Layout D empresarial para pagos masivos Citibanamex.",
+    },
+    {
+      type: "hsbc",
+      name: "HSBCnet Empresas",
+      format: ".CSV",
+      description: "Dispersión masiva MXN para portal HSBCnet.",
+    },
   ];
 
   return (

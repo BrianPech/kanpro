@@ -33,6 +33,8 @@ import {
 } from "../services/company-payroll";
 import { resolvePacProviderForCompany } from "../services/pac-provider.factory";
 import { FacturapiDeliveryService } from "../services/facturapi-delivery.service";
+import { AnnualIsrAdjustmentService } from "../services/annual-isr-adjustment.service";
+import type { AnnualIsrAdjustmentSummary } from "../utils/annual-isr-adjustment";
 
 interface ActionResponse<T> {
   success: boolean;
@@ -659,6 +661,40 @@ export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
         error instanceof Error
           ? error.message
           : "No se pudo completar el envío masivo de recibos.",
+    };
+  }
+}
+
+/**
+ * Calcula el Ajuste Anual de ISR (Art. 97 y Art. 152 LISR) acumulando todos los recibos
+ * dispersados/timbrados de la empresa en el ejercicio fiscal seleccionado.
+ */
+export async function calculateAnnualIsrAdjustmentAction(rawInput: {
+  fiscalYear: number;
+}): Promise<ActionResponse<AnnualIsrAdjustmentSummary>> {
+  const year = Math.trunc(Number(rawInput.fiscalYear));
+  if (!Number.isFinite(year) || year < 2020 || year > 2100) {
+    return { success: false, error: "Ejercicio fiscal inválido." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "No autorizado." };
+
+  try {
+    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+    const service = new AnnualIsrAdjustmentService(supabase);
+    const summary = await service.computeForYear(companyId, year);
+    return { success: true, data: summary };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo calcular el Ajuste Anual de ISR.",
     };
   }
 }

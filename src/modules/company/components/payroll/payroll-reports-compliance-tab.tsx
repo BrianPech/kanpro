@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Calendar, Download, ShieldCheck, Users } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,11 @@ import { toast } from "sonner";
 import { PayrollEmployeeItem } from "../../types/payroll";
 import type { FiscalParameterBundle } from "../../repositories/fiscal-parameters.repository";
 import { formatMXN, roundCurrency } from "../../utils/payroll-calculator";
+import {
+  generatePayrollAccountingPolicy,
+  type AccountingExportFormat,
+} from "../../utils/payroll-accounting-exporter";
+import { calculateEmployerPayrollCost } from "../../utils/employer-cost-calculator";
 import { CompanyStatusBadge } from "../shared/company-status-badge";
 
 interface PayrollReportsComplianceTabProps {
@@ -39,6 +44,42 @@ export function PayrollReportsComplianceTab({
   periodEndDate,
   fiscalBundle,
 }: PayrollReportsComplianceTabProps) {
+  const [isnRatePercent, setIsnRatePercent] = useState(3.0);
+
+  const employerCost = useMemo(
+    () =>
+      calculateEmployerPayrollCost({
+        employees,
+        umaDiaria: fiscalBundle?.uma_diaria?.value.diaria ?? 113.14,
+        isnRatePercent,
+      }),
+    [employees, fiscalBundle, isnRatePercent]
+  );
+
+  const handleDownloadAccountingPolicy = (format: AccountingExportFormat) => {
+    if (employees.length === 0) {
+      toast.error("No hay datos de nómina para exportar la póliza.");
+      return;
+    }
+    const res = generatePayrollAccountingPolicy({
+      employees,
+      periodName,
+      periodEndDate,
+      format,
+    });
+    const blob = new Blob([res.content], { type: res.mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = res.fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(`Póliza ${format.toUpperCase()} descargada`, {
+      description: `Cargos ${formatMXN(res.totalDebits)} = Abonos ${formatMXN(res.totalCredits)} (cuadrada).`,
+    });
+  };
   const departmentSummary = useMemo(() => {
     const map = new Map<
       string,
@@ -225,6 +266,76 @@ export function PayrollReportsComplianceTab({
         </div>
       </Card>
 
+      {/* Costo Patronal Real (Carga Social: IMSS + RCV + INFONAVIT 5% + ISN) */}
+      <Card className="p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">
+              Costo Patronal Real (Carga Social) — {periodName}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Estimación de costo total empresa: nómina bruta + IMSS patronal + RCV + INFONAVIT 5% + ISN estatal.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <label htmlFor="isn-rate-input" className="text-xs text-muted-foreground">
+              ISN Estatal (%):
+            </label>
+            <input
+              id="isn-rate-input"
+              type="number"
+              step="0.1"
+              min="0"
+              max="10"
+              value={isnRatePercent}
+              onChange={(e) => setIsnRatePercent(Math.max(0, Number(e.target.value) || 0))}
+              className="h-8 w-20 rounded-md border border-input bg-background px-2 text-xs text-right font-mono"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+          <div className="rounded-xl border border-border p-3 bg-muted/20">
+            <p className="text-muted-foreground">Nómina Bruta</p>
+            <p className="text-sm font-semibold text-foreground tabular-nums">
+              {formatMXN(employerCost.totalGross)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border p-3 bg-muted/20">
+            <p className="text-muted-foreground">IMSS Patronal</p>
+            <p className="text-sm font-semibold text-foreground tabular-nums">
+              {formatMXN(employerCost.totalImssEmployer)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border p-3 bg-muted/20">
+            <p className="text-muted-foreground">RCV (Retiro+CyV)</p>
+            <p className="text-sm font-semibold text-foreground tabular-nums">
+              {formatMXN(employerCost.totalRcvEmployer)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border p-3 bg-muted/20">
+            <p className="text-muted-foreground">INFONAVIT (5%)</p>
+            <p className="text-sm font-semibold text-foreground tabular-nums">
+              {formatMXN(employerCost.totalInfonavitEmployer)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border p-3 bg-muted/20">
+            <p className="text-muted-foreground">ISN ({isnRatePercent}%)</p>
+            <p className="text-sm font-semibold text-foreground tabular-nums">
+              {formatMXN(employerCost.totalIsnTax)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-primary/30 p-3 bg-primary/5">
+            <p className="text-primary font-medium">
+              Costo Total (+{employerCost.averageLoadPercentage}%)
+            </p>
+            <p className="text-sm font-bold text-foreground tabular-nums">
+              {formatMXN(employerCost.totalCompanyCost)}
+            </p>
+          </div>
+        </div>
+      </Card>
+
       {/* Costo por departamento y póliza contable */}
       <Card className="overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -236,16 +347,38 @@ export function PayrollReportsComplianceTab({
               Base para contabilidad y conciliación de póliza de nómina.
             </p>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleDownloadAccountingCsv}
-            disabled={departmentSummary.length === 0}
-            className="gap-1.5 self-start sm:self-center"
-          >
-            <Download className="size-3.5" />
-            <span>Póliza Contable (.CSV)</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleDownloadAccountingCsv}
+              disabled={departmentSummary.length === 0}
+              className="gap-1.5"
+            >
+              <Download className="size-3.5" />
+              <span>CSV Depto.</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleDownloadAccountingPolicy("contpaqi")}
+              disabled={employees.length === 0}
+              className="gap-1.5"
+            >
+              <Download className="size-3.5" />
+              <span>CONTPAQi (.TXT)</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleDownloadAccountingPolicy("coi")}
+              disabled={employees.length === 0}
+              className="gap-1.5"
+            >
+              <Download className="size-3.5" />
+              <span>Aspel COI (.CSV)</span>
+            </Button>
+          </div>
         </div>
 
         {departmentSummary.length === 0 ? (

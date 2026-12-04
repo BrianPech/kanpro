@@ -985,6 +985,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"employee_recurring_deductions": {
+                  Row: {
+                    "amount_or_rate": number,"calculation_mode": string,"company_id": string,"created_at": string,"deduction_type": string,"description": string,"employee_id": string,"end_date": string | null,"id": string,"is_active": boolean,"reference_number": string | null,"remaining_balance": number | null,"sat_deduction_code": string,"start_date": string,"total_amount": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_or_rate": number,"calculation_mode": string,"company_id": string,"created_at"?: string,"deduction_type": string,"description": string,"employee_id": string,"end_date"?: string | null,"id"?: string,"is_active"?: boolean,"reference_number"?: string | null,"remaining_balance"?: number | null,"sat_deduction_code"?: string,"start_date"?: string,"total_amount"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "amount_or_rate"?: number,"calculation_mode"?: string,"company_id"?: string,"created_at"?: string,"deduction_type"?: string,"description"?: string,"employee_id"?: string,"end_date"?: string | null,"id"?: string,"is_active"?: boolean,"reference_number"?: string | null,"remaining_balance"?: number | null,"sat_deduction_code"?: string,"start_date"?: string,"total_amount"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "employee_recurring_deductions_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_recurring_deductions_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_recurring_deductions_employee_id_fkey"
+      columns: ["employee_id"]
+isOneToOne: false
+      referencedRelation: "company_employees"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"fiscal_parameters": {
                   Row: {
                     "created_at": string,"fuente": string,"id": string,"parameter": string,"updated_at": string,"value": NonNullable<Json>,"version": string,"vigencia_desde": string,"vigencia_hasta": string | null
@@ -1164,6 +1196,44 @@ isOneToOne: false
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payroll_recurring_deduction_applications": {
+                  Row: {
+                    "applied_amount": number,"balance_after": number | null,"balance_before": number | null,"company_id": string,"created_at": string,"id": string,"payroll_item_id": string,"recurring_deduction_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applied_amount": number,"balance_after"?: number | null,"balance_before"?: number | null,"company_id": string,"created_at"?: string,"id"?: string,"payroll_item_id": string,"recurring_deduction_id": string
+                  }
+                  Update: {
+                    "applied_amount"?: number,"balance_after"?: number | null,"balance_before"?: number | null,"company_id"?: string,"created_at"?: string,"id"?: string,"payroll_item_id"?: string,"recurring_deduction_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payroll_recurring_deduction_applica_recurring_deduction_id_fkey"
+      columns: ["recurring_deduction_id"]
+isOneToOne: false
+      referencedRelation: "employee_recurring_deductions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payroll_recurring_deduction_applications_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payroll_recurring_deduction_applications_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payroll_recurring_deduction_applications_payroll_item_id_fkey"
+      columns: ["payroll_item_id"]
+isOneToOne: false
+      referencedRelation: "company_payroll_items"
       referencedColumns: ["id"]
     }
                   ]
@@ -1458,41 +1528,17 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"employee_recurring_deductions": {
-                  Row: {
-                    "amount_or_rate": number,"calculation_mode": string,"company_id": string,"created_at": string,"deduction_type": string,"description": string,"employee_id": string,"end_date": string | null,"id": string,"is_active": boolean,"reference_number": string | null,"remaining_balance": number | null,"sat_deduction_code": string,"start_date": string,"total_amount": number | null,"updated_at": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "amount_or_rate": number,"calculation_mode": string,"company_id": string,"created_at"?: string,"deduction_type": string,"description": string,"employee_id": string,"end_date"?: string | null,"id"?: string,"is_active"?: boolean,"reference_number"?: string | null,"remaining_balance"?: number | null,"sat_deduction_code"?: string,"start_date"?: string,"total_amount"?: number | null,"updated_at"?: string
-                  }
-                  Update: {
-                    "amount_or_rate"?: number,"calculation_mode"?: string,"company_id"?: string,"created_at"?: string,"deduction_type"?: string,"description"?: string,"employee_id"?: string,"end_date"?: string | null,"id"?: string,"is_active"?: boolean,"reference_number"?: string | null,"remaining_balance"?: number | null,"sat_deduction_code"?: string,"start_date"?: string,"total_amount"?: number | null,"updated_at"?: string
-                  }
-                  Relationships: []
-                },"payroll_recurring_deduction_applications": {
-                  Row: {
-                    "applied_amount": number,"balance_after": number | null,"balance_before": number | null,"company_id": string,"created_at": string,"id": string,"payroll_item_id": string,"recurring_deduction_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "applied_amount": number,"balance_after"?: number | null,"balance_before"?: number | null,"company_id": string,"created_at"?: string,"id"?: string,"payroll_item_id": string,"recurring_deduction_id": string
-                  }
-                  Update: {
-                    "applied_amount"?: number,"balance_after"?: number | null,"balance_before"?: number | null,"company_id"?: string,"created_at"?: string,"id"?: string,"payroll_item_id"?: string,"recurring_deduction_id"?: string
-                  }
-                  Relationships: []
                 }
           }
           Functions: {
-            "apply_payroll_recurring_deductions_atomic":
-{ Args: { "p_applications": Json,"p_company_id": string,"p_payroll_item_id": string }; Returns: number
-                           },
             "adjust_company_credits":
 { Args: { "p_amount": number,"p_company_id": string }; Returns: number
                            },
 "admin_manage_staff":
 { Args: { "p_actor_profile_id": string,"p_data"?: Json,"p_operation": string,"p_target_profile_id": string }; Returns: undefined
+                           },
+"apply_payroll_recurring_deductions_atomic":
+{ Args: { "p_applications": Json,"p_company_id": string,"p_payroll_item_id": string }; Returns: number
                            },
 "disperse_company_payroll_atomic":
 { Args: { "p_company_id": string,"p_end_date": string,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string

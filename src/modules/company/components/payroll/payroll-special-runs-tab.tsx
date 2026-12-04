@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { createSpecialPayrollRunAction } from "../../actions/payroll";
+import { AnnualIsrAdjustmentPanel } from "./annual-isr-adjustment-panel";
 import {
   Table,
   TableBody,
@@ -436,6 +437,10 @@ export function PayrollSpecialRunsTab({
           </div>
         )}
       </Card>
+
+      <AnnualIsrAdjustmentPanel
+        defaultYear={Number(periodEndDate.slice(0, 4)) || new Date().getFullYear()}
+      />
     </div>
   );
 }

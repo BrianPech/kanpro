@@ -1,6 +1,13 @@
 import { PayrollEmployeeItem } from "../types/payroll";
 
-export type BankLayoutType = "bbva" | "banorte" | "stp" | "csv_universal";
+export type BankLayoutType =
+  | "bbva"
+  | "banorte"
+  | "stp"
+  | "santander"
+  | "citibanamex"
+  | "hsbc"
+  | "csv_universal";
 
 export interface GenerateLayoutResult {
   content: string;
@@ -161,6 +168,93 @@ export class UniversalCsvLayoutStrategy implements IBankLayoutStrategy {
 }
 
 /**
+ * Estrategia de Layout para Santander Enlace / H2H (TXT ancho fijo)
+ */
+export class SantanderLayoutStrategy implements IBankLayoutStrategy {
+  generate(employees: PayrollEmployeeItem[], periodName: string): GenerateLayoutResult {
+    const dateStr = new Date().toISOString().split("T")[0].replace(/-/g, "");
+    const lines = employees.map((emp, idx) => {
+      const seq = String(idx + 1).padStart(5, "0");
+      const clabe = (emp.bankAccount?.clabe || "").padEnd(18, "0").slice(0, 18);
+      const importe = String(Math.round(emp.netPayEstimated * 100)).padStart(15, "0");
+      const nombre = (emp.employeeName || "COLABORADOR")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .padEnd(40, " ")
+        .slice(0, 40);
+      const concepto = `NOMINA ${periodName}`
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .padEnd(30, " ")
+        .slice(0, 30);
+      return `2${seq}${clabe}${importe}${nombre}${concepto}${dateStr}`;
+    });
+
+    return {
+      content: lines.join("\r\n"),
+      fileName: `LAYOUT_SANTANDER_NOMINA_${dateStr}.txt`,
+      mimeType: "text/plain;charset=utf-8;",
+    };
+  }
+}
+
+/**
+ * Estrategia de Layout para Citibanamex (BancaNet Empresarial Layout D TXT)
+ */
+export class CitibanamexLayoutStrategy implements IBankLayoutStrategy {
+  generate(employees: PayrollEmployeeItem[], periodName: string): GenerateLayoutResult {
+    const dateStr = new Date().toISOString().split("T")[0].replace(/-/g, "");
+    const totalCents = employees.reduce(
+      (acc, emp) => acc + Math.round(emp.netPayEstimated * 100),
+      0
+    );
+    const header = `1|${dateStr}|${String(employees.length).padStart(6, "0")}|${String(totalCents).padStart(18, "0")}|NOMINA`;
+    const detail = employees.map((emp, idx) => {
+      const clabe = (emp.bankAccount?.clabe || "").padEnd(18, "0").slice(0, 18);
+      const importe = String(Math.round(emp.netPayEstimated * 100)).padStart(18, "0");
+      const nombre = (emp.employeeName || "COLABORADOR")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .slice(0, 55);
+      return `3|${String(idx + 1).padStart(6, "0")}|40|${clabe}|${importe}|${nombre}|NOMINA ${periodName.toUpperCase().slice(0, 30)}`;
+    });
+
+    return {
+      content: [header, ...detail].join("\r\n"),
+      fileName: `LAYOUT_CITIBANAMEX_NOMINA_${dateStr}.txt`,
+      mimeType: "text/plain;charset=utf-8;",
+    };
+  }
+}
+
+/**
+ * Estrategia de Layout para HSBCnet (Dispersión SPEI CSV)
+ */
+export class HsbcLayoutStrategy implements IBankLayoutStrategy {
+  generate(employees: PayrollEmployeeItem[], periodName: string): GenerateLayoutResult {
+    const dateStr = new Date().toISOString().split("T")[0].replace(/-/g, "");
+    const headers = ["Secuencia", "CLABE", "Beneficiario", "Importe", "Divisa", "Referencia"];
+    const rows = employees.map((emp, idx) => [
+      String(idx + 1),
+      `"${emp.bankAccount?.clabe || ""}"`,
+      `"${emp.employeeName.replace(/"/g, '""')}"`,
+      emp.netPayEstimated.toFixed(2),
+      `"MXN"`,
+      `"NOMINA ${periodName.replace(/"/g, "").toUpperCase().slice(0, 35)}"`,
+    ]);
+
+    return {
+      content: [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n"),
+      fileName: `LAYOUT_HSBC_NOMINA_${dateStr}.csv`,
+      mimeType: "text/csv;charset=utf-8;",
+    };
+  }
+}
+
+/**
  * Factory para instanciar la estrategia de layout bancario adecuada
  */
 export class BankLayoutFactory {
@@ -172,6 +266,12 @@ export class BankLayoutFactory {
         return new BanorteLayoutStrategy();
       case "stp":
         return new StpLayoutStrategy();
+      case "santander":
+        return new SantanderLayoutStrategy();
+      case "citibanamex":
+        return new CitibanamexLayoutStrategy();
+      case "hsbc":
+        return new HsbcLayoutStrategy();
       case "csv_universal":
       default:
         return new UniversalCsvLayoutStrategy();

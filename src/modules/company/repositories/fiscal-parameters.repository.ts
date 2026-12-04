@@ -37,6 +37,7 @@ export const FISCAL_PARAMETER_SCHEMAS = {
   isr_brackets_semanal: isrBracketsParameterSchema,
   isr_brackets_quincenal: isrBracketsParameterSchema,
   isr_brackets_mensual: isrBracketsParameterSchema,
+  isr_brackets_anual: isrBracketsParameterSchema,
 } as const;
 
 export type FiscalParameterName = keyof typeof FISCAL_PARAMETER_SCHEMAS;
