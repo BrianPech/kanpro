@@ -74,6 +74,11 @@ const CANDIDATE_NAV_GROUPS: NavGroup[] = [
         icon: File02Icon,
       },
       {
+        title: "Recibos de nómina",
+        url: "/dashboard/candidate/payroll",
+        icon: File01Icon,
+      },
+      {
         title: "Permisos y vacaciones",
         url: "/dashboard/candidate/leaves",
         icon: Calendar03Icon,
@@ -113,6 +118,11 @@ const EMPLOYEE_NAV_GROUPS: NavGroup[] = [
         title: "Contratos",
         url: "/dashboard/candidate/contracts",
         icon: File02Icon,
+      },
+      {
+        title: "Recibos de nómina",
+        url: "/dashboard/candidate/payroll",
+        icon: File01Icon,
       },
       {
         title: "Permisos y vacaciones",

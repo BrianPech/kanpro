@@ -1,5 +1,6 @@
 import type { FiscalParametersVersionSnapshot } from "../repositories/fiscal-parameters.repository";
 import type { InfonavitDiscountType } from "../utils/payroll-calculator";
+import type { AppliedRecurringDeduction } from "../utils/recurring-deductions-calculator";
 
 export interface CompanyPayrollFiscalInfo {
   legalName: string;
@@ -58,6 +59,9 @@ export interface PayrollEmployeeItem {
     discountType: InfonavitDiscountType;
     discountValue: number;
   } | null;
+  recurringDeductionsTotal?: number;
+  recurringDeductions?: AppliedRecurringDeduction[];
+  hasLftArt110Warning?: boolean;
 
   // Desglose fiscal y de integración (Art. 93/96 LISR, Art. 27 LSS)
   exemptAmount?: number;

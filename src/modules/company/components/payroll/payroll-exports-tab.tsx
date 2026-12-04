@@ -1,34 +1,206 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   Building2,
   Download,
   FileSpreadsheet,
   Layers,
+  Loader2,
+  Mail,
   ShieldCheck,
 } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { PayrollEmployeeItem } from "../../types/payroll";
+import { toast } from "sonner";
+import {
+  type CompanyPayrollFiscalInfo,
+  type PayrollEmployeeItem,
+} from "../../types/payroll";
 import type { BankLayoutType } from "../../utils/bank-layout-generator";
 import { CompanyStatusBadge } from "../shared/company-status-badge";
+import { sendPayrollPeriodReceiptsByEmailAction } from "../../actions/payroll";
+import { generateIdseDispmagFile } from "../../utils/idse-dispmag-exporter";
+import { generateSuaExportBundle } from "../../utils/sua-exporter";
 
 interface PayrollExportsTabProps {
+  payrollId?: string;
+  periodName?: string;
+  periodStartDate?: string;
+  periodEndDate?: string;
+  companyFiscal?: CompanyPayrollFiscalInfo;
   employees: PayrollEmployeeItem[];
   onDownloadBankLayout: (layoutType: BankLayoutType) => void;
 }
 
 export function PayrollExportsTab({
+  payrollId,
+  periodName = "Periodo actual",
+  periodStartDate = "",
+  periodEndDate = "",
+  companyFiscal,
   employees,
   onDownloadBankLayout,
 }: PayrollExportsTabProps) {
+  const [isSendingEmails, setIsSendingEmails] = useState(false);
+  const [isDownloadingZip, setIsDownloadingZip] = useState(false);
+
+  const validNssCount = employees.filter(
+    (e) => e.nss && /^\d{11}$/.test(e.nss.replace(/\D/g, ""))
+  ).length;
+  const imssRegistry = companyFiscal?.imssPatronalRegistry?.trim() || "";
+
+  const handleDownloadIdse = () => {
+    if (!imssRegistry) {
+      toast.error("Falta el Registro Patronal IMSS", {
+        description: "Configura tu Registro Patronal en Datos Fiscales de la empresa para exportar IDSE.",
+      });
+      return;
+    }
+    const todayIso = periodEndDate || new Date().toISOString().slice(0, 10);
+    const res = generateIdseDispmagFile({
+      employees,
+      imssPatronalRegistry: imssRegistry,
+      movementDateIso: todayIso,
+      movementType: "07",
+    });
+    if (res.includedCount === 0) {
+      toast.error("No hay colaboradores listos para IDSE", {
+        description: "Verifica que los colaboradores tengan NSS de 11 dígitos y SBC válido.",
+      });
+      return;
+    }
+    const blob = new Blob([res.content], { type: "text/plain;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = res.fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success("Lote IDSE (DISPMAG) descargado", {
+      description: `${res.includedCount} colaborador(es) incluidos${res.skipped.length > 0 ? ` · ${res.skipped.length} omitido(s) por falta de NSS` : ""}.`,
+    });
+  };
+
+  const handleDownloadSua = () => {
+    if (!imssRegistry) {
+      toast.error("Falta el Registro Patronal IMSS", {
+        description: "Configura tu Registro Patronal en Datos Fiscales de la empresa para exportar SUA.",
+      });
+      return;
+    }
+    const startIso = periodStartDate || new Date().toISOString().slice(0, 10);
+    const endIso = periodEndDate || startIso;
+    const res = generateSuaExportBundle({
+      employees,
+      imssPatronalRegistry: imssRegistry,
+      periodStartDate: startIso,
+      periodEndDate: endIso,
+    });
+    if (res.insuredCount === 0) {
+      toast.error("No hay asegurados listos para SUA", {
+        description: "Verifica que los colaboradores cuenten con NSS de 11 dígitos.",
+      });
+      return;
+    }
+    const blob = new Blob([new Uint8Array(res.zipBytes)], { type: "application/zip" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = res.zipFileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success("Paquete SUA (ASEG.TXT + MOVS.TXT) descargado", {
+      description: `${res.insuredCount} asegurado(s) · ${res.movementsCount} incidencia(s)${res.skipped.length > 0 ? ` · ${res.skipped.length} omitido(s)` : ""}.`,
+    });
+  };
+
   const validBankCount = employees.filter(
     (e) => e.bankAccount?.clabe && /^\d{18}$/.test(e.bankAccount.clabe.trim())
   ).length;
   const missingBankCount = employees.length - validBankCount;
+
+  const stampedCount = employees.filter(
+    (e) => e.cfdi?.status === "timbrado"
+  ).length;
+  const hasPersistedPayroll = Boolean(
+    payrollId && /^[0-9a-f-]{36}$/i.test(payrollId)
+  );
+
+  const handleBatchSendEmails = async () => {
+    if (!hasPersistedPayroll || !payrollId) {
+      toast.error("Dispersa y timbra el periodo antes de enviar recibos.");
+      return;
+    }
+    setIsSendingEmails(true);
+    try {
+      const res = await sendPayrollPeriodReceiptsByEmailAction({ payrollId });
+      if (!res.success || !res.data) {
+        toast.error("No se pudieron enviar los recibos", {
+          description: res.error || "Intenta nuevamente.",
+        });
+        return;
+      }
+      const { sentCount, skippedCount, failedCount } = res.data;
+      if (failedCount > 0) {
+        toast.warning("Envío masivo completado con incidencias", {
+          description: `${sentCount} enviados · ${skippedCount} omitidos (sin correo/timbre) · ${failedCount} con error.`,
+        });
+      } else {
+        toast.success("Recibos enviados por correo", {
+          description: `${sentCount} recibo(s) enviados en ${periodName}${skippedCount > 0 ? ` (${skippedCount} omitido(s) sin correo)` : ""}.`,
+        });
+      }
+    } finally {
+      setIsSendingEmails(false);
+    }
+  };
+
+  const handleDownloadZip = async () => {
+    if (!hasPersistedPayroll || !payrollId) {
+      toast.error("Dispersa y timbra el periodo para descargar el ZIP.");
+      return;
+    }
+    setIsDownloadingZip(true);
+    try {
+      const response = await fetch(`/api/company/payroll/${payrollId}/receipts-zip`, {
+        method: "GET",
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        toast.error("No se pudo generar el ZIP de recibos", {
+          description: body?.error || `Error HTTP ${response.status}`,
+        });
+        return;
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const match = disposition.match(/filename="([^"]+)"/);
+      a.download = match?.[1] || `Recibos_CFDI_${periodName.replace(/\s+/g, "_")}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success("ZIP de recibos CFDI descargado", {
+        description: `${stampedCount} recibo(s) empaquetados (PDF + XML).`,
+      });
+    } catch (error) {
+      toast.error("Error al descargar ZIP", {
+        description: error instanceof Error ? error.message : "Intenta nuevamente.",
+      });
+    } finally {
+      setIsDownloadingZip(false);
+    }
+  };
 
   const bankFormats: Array<{
     type: BankLayoutType;
@@ -64,6 +236,57 @@ export function PayrollExportsTab({
 
   return (
     <div className="space-y-4">
+      {/* Bloque 0: Entrega Masiva de Recibos CFDI 4.0 */}
+      <Card className="p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">
+              Entrega Masiva de Recibos CFDI 4.0
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Descarga el paquete ZIP oficial (PDF + XML) del periodo o envía todos los recibos timbrados por correo.
+            </p>
+          </div>
+          <CompanyStatusBadge
+            status={stampedCount > 0 ? "success" : "warning"}
+            label={`${stampedCount} recibo(s) timbrado(s)`}
+          />
+        </div>
+
+        <Separator />
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            variant="default"
+            disabled={!hasPersistedPayroll || stampedCount === 0 || isDownloadingZip}
+            onClick={handleDownloadZip}
+            className="gap-1.5"
+          >
+            {isDownloadingZip ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Download className="size-3.5" />
+            )}
+            <span>Descargar ZIP (PDF + XML)</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!hasPersistedPayroll || stampedCount === 0 || isSendingEmails}
+            onClick={handleBatchSendEmails}
+            className="gap-1.5"
+          >
+            {isSendingEmails ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Mail className="size-3.5" />
+            )}
+            <span>Enviar recibos por correo</span>
+          </Button>
+        </div>
+      </Card>
+
       {/* Bloque 1: Dispersión Bancaria */}
       <Card className="p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -130,15 +353,22 @@ export function PayrollExportsTab({
                 </p>
               </div>
             </div>
-            <Badge variant="secondary" className="text-[11px]">
-              Fase 3
-            </Badge>
+            <CompanyStatusBadge
+              status={validNssCount > 0 ? "success" : "warning"}
+              label={`${validNssCount} con NSS`}
+            />
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Generará el lote de movimientos afiliatorios del periodo con el Salario Base de
+            Genera el lote de movimientos afiliatorios (DISPMAG) del periodo con el Salario Base de
             Cotización integrado por antigüedad (Art. 27 LSS) para subir directo al portal IDSE.
           </p>
-          <Button size="sm" variant="outline" disabled className="w-full gap-1.5">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={validNssCount === 0}
+            onClick={handleDownloadIdse}
+            className="w-full gap-1.5"
+          >
             <FileSpreadsheet className="size-3.5" />
             <span>Exportar lote IDSE (.TXT)</span>
           </Button>
@@ -157,17 +387,24 @@ export function PayrollExportsTab({
                 </p>
               </div>
             </div>
-            <Badge variant="secondary" className="text-[11px]">
-              Fase 3
-            </Badge>
+            <CompanyStatusBadge
+              status={validNssCount > 0 ? "success" : "warning"}
+              label="ASEG + MOVS"
+            />
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Generará los archivos de incapacidades, ausentismos y créditos INFONAVIT del periodo
-            para importar en el Sistema Único de Autodeterminación (SUA).
+            Genera el paquete ZIP con ASEG.TXT (asegurados + INFONAVIT) y MOVS.TXT (ausentismos e
+            incapacidades IMSS) para importar directo en el SUA.
           </p>
-          <Button size="sm" variant="outline" disabled className="w-full gap-1.5">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={validNssCount === 0}
+            onClick={handleDownloadSua}
+            className="w-full gap-1.5"
+          >
             <Building2 className="size-3.5" />
-            <span>Exportar archivos SUA</span>
+            <span>Exportar archivos SUA (.ZIP)</span>
           </Button>
         </Card>
       </div>

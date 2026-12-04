@@ -31,6 +31,7 @@ const candidateRouteNames: Record<string, string> = {
   "/dashboard/candidate/applications": "Postulaciones",
   "/dashboard/candidate/saved": "Guardados",
   "/dashboard/candidate/contracts": "Contratos",
+  "/dashboard/candidate/payroll": "Recibos de nómina",
   "/dashboard/candidate/leaves": "Permisos y vacaciones",
   "/dashboard/candidate/incidents": "Incidencias",
   "/dashboard/candidate/documents": "Documentos",

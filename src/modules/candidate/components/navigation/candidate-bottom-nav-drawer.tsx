@@ -19,6 +19,7 @@ import {
   Clock,
   User,
   Briefcase,
+  Receipt,
 } from "@/components/ui/icons";
 import {
   Drawer,
@@ -103,6 +104,12 @@ export function CandidateBottomNavDrawer({
           description: "Contratos de trabajo, vigencias y acuerdos oficiales",
           href: "/dashboard/candidate/contracts",
           icon: FileCheck2,
+        },
+        {
+          title: "Recibos de nómina",
+          description: "Descarga tus recibos CFDI 4.0 oficiales en PDF y XML",
+          href: "/dashboard/candidate/payroll",
+          icon: Receipt,
         },
         {
           title: "Vacaciones & Permisos",

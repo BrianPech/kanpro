@@ -1112,6 +1112,11 @@ export function PayrollView({
 
         <TabsContent value="exportaciones" className="mt-0">
           <PayrollExportsTab
+            payrollId={payrollSummary?.periodId}
+            periodName={periodName}
+            periodStartDate={startDate}
+            periodEndDate={endDate}
+            companyFiscal={companyFiscal}
             employees={employees}
             onDownloadBankLayout={handleDownloadLayout}
           />

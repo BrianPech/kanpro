@@ -12,6 +12,8 @@ import {
   RefreshCw,
   XCircle,
   Loader2,
+  Download,
+  Mail,
 } from "@/components/ui/icons";
 import {
   Dialog,
@@ -55,6 +57,10 @@ import {
 } from "../../utils/payroll-concepts-catalog";
 import { openPrintablePayrollReceipts } from "../../utils/payroll-receipt-exporter";
 import { formatMXN } from "../../utils/payroll-calculator";
+import {
+  getPayrollItemOfficialDownloadUrlAction,
+  sendPayrollItemByEmailAction,
+} from "../../actions/payroll";
 
 const SAT_CANCEL_REASONS: Record<"01" | "02" | "03" | "04", string> = {
   "01": "01 — Comprobante emitido con errores con relación",
@@ -105,6 +111,8 @@ export function PayrollSlipModal({
   const [replacementUuid, setReplacementUuid] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
   const [isRetryingStamp, setIsRetryingStamp] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
 
   const currentIndex = employee
     ? employees.findIndex((item) => item.id === employee.id)
@@ -185,6 +193,50 @@ export function PayrollSlipModal({
     });
   };
 
+  const hasFacturapiInvoice = Boolean(
+    isStamped && employee.cfdi?.facturapiInvoiceId && !employee.id.startsWith("pay-")
+  );
+
+  const handleDownloadOfficialPdf = async () => {
+    setIsDownloadingPdf(true);
+    try {
+      const res = await getPayrollItemOfficialDownloadUrlAction({
+        itemId: employee.id,
+        format: "pdf",
+      });
+      if (!res.success || !res.data) {
+        toast.error("No se pudo obtener el PDF oficial", {
+          description: res.error || "Intenta nuevamente.",
+        });
+        return;
+      }
+      window.open(res.data.url, "_blank", "noopener,noreferrer");
+      toast.success("PDF oficial CFDI 4.0 generado", {
+        description: `Archivo: ${res.data.filename}`,
+      });
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
+  const handleSendByEmail = async () => {
+    setIsSendingEmail(true);
+    try {
+      const res = await sendPayrollItemByEmailAction({ itemId: employee.id });
+      if (!res.success || !res.data) {
+        toast.error("No se pudo enviar el recibo por correo", {
+          description: res.error || "Verifica el correo del colaborador.",
+        });
+        return;
+      }
+      toast.success("Recibo enviado por correo", {
+        description: `Enviado a ${res.data.email}`,
+      });
+    } finally {
+      setIsSendingEmail(false);
+    }
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[660px] rounded-2xl p-6 bg-card border-border max-h-[90vh] overflow-y-auto">
@@ -205,7 +257,7 @@ export function PayrollSlipModal({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Button
                 variant="outline"
                 size="sm"
@@ -215,6 +267,22 @@ export function PayrollSlipModal({
                 <Printer className="size-3.5" />
                 <span>Imprimir</span>
               </Button>
+              {hasFacturapiInvoice && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isDownloadingPdf}
+                  onClick={handleDownloadOfficialPdf}
+                  className="h-8 px-2.5 text-xs gap-1"
+                >
+                  {isDownloadingPdf ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Download className="size-3.5 text-primary" />
+                  )}
+                  <span>PDF SAT</span>
+                </Button>
+              )}
               {isStamped && (
                 <Button
                   variant="outline"
@@ -224,6 +292,22 @@ export function PayrollSlipModal({
                 >
                   <FileCode className="size-3.5 text-primary" />
                   <span>XML SAT</span>
+                </Button>
+              )}
+              {hasFacturapiInvoice && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isSendingEmail}
+                  onClick={handleSendByEmail}
+                  className="h-8 px-2.5 text-xs gap-1"
+                >
+                  {isSendingEmail ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Mail className="size-3.5 text-primary" />
+                  )}
+                  <span>Enviar correo</span>
                 </Button>
               )}
               {isStamped && onCancelCfdi && !employee.id.startsWith("pay-") && (

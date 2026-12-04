@@ -30,6 +30,7 @@ export function CandidateBottomNav({
   );
   const isWorkActive =
     pathname.startsWith("/dashboard/candidate/contracts") ||
+    pathname.startsWith("/dashboard/candidate/payroll") ||
     pathname.startsWith("/dashboard/candidate/leaves") ||
     pathname.startsWith("/dashboard/candidate/incidents");
   const isProfileActive =

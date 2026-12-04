@@ -30,6 +30,7 @@ import {
   SAT_STATES,
   SAT_WORKDAY_TYPES,
 } from "../../utils/sat-payroll-catalogs";
+import { EmployeeDeductionsModal } from "./employee-deductions-modal";
 
 export interface EmployeeFiscalTarget {
   employeeId: string;
@@ -333,28 +334,53 @@ export function EmployeeFiscalModal({
   employee,
   onSaved,
 }: EmployeeFiscalModalProps) {
+  const [deductionsOpen, setDeductionsOpen] = useState(false);
+
   if (!employee) return null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl rounded-2xl border-border bg-card">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
-            <ShieldCheck className="size-4 text-primary" />
-            <span>Datos fiscales SAT — {employee.employeeName}</span>
-          </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
-            Campos obligatorios de la Constancia de Situación Fiscal (CSF) para emitir CFDI 4.0 de Nómina 1.2 con Facturapi.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={isOpen} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-xl rounded-2xl border-border bg-card">
+          <DialogHeader>
+            <div className="flex items-start justify-between gap-3 pr-6">
+              <div>
+                <DialogTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+                  <ShieldCheck className="size-4 text-primary" />
+                  <span>Datos fiscales SAT — {employee.employeeName}</span>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground mt-1">
+                  Campos obligatorios de la Constancia de Situación Fiscal (CSF) para emitir CFDI 4.0 de Nómina 1.2 con Facturapi.
+                </DialogDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDeductionsOpen(true)}
+                className="shrink-0 h-8 text-xs"
+              >
+                FONACOT / Préstamos
+              </Button>
+            </div>
+          </DialogHeader>
 
-        <EmployeeFiscalForm
-          key={`${employee.employeeId}:${isOpen ? "open" : "closed"}`}
-          employee={employee}
-          onOpenChange={onOpenChange}
-          onSaved={onSaved}
-        />
-      </DialogContent>
-    </Dialog>
+          <EmployeeFiscalForm
+            key={`${employee.employeeId}:${isOpen ? "open" : "closed"}`}
+            employee={employee}
+            onOpenChange={onOpenChange}
+            onSaved={onSaved}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <EmployeeDeductionsModal
+        open={deductionsOpen}
+        onOpenChange={setDeductionsOpen}
+        employeeId={employee.employeeId}
+        employeeName={employee.employeeName}
+        onChanged={onSaved}
+      />
+    </>
   );
 }

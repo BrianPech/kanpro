@@ -32,6 +32,7 @@ import {
   type StampPayrollPeriodResult,
 } from "../services/company-payroll";
 import { resolvePacProviderForCompany } from "../services/pac-provider.factory";
+import { FacturapiDeliveryService } from "../services/facturapi-delivery.service";
 
 interface ActionResponse<T> {
   success: boolean;
@@ -459,6 +460,205 @@ export async function createSettlementPayrollRunAction(
         error instanceof Error
           ? error.message
           : "Error inesperado al crear corrida de finiquito/liquidación.",
+    };
+  }
+}
+
+/**
+ * Obtiene un enlace temporal de Facturapi para descargar el PDF/XML/ZIP oficial de un recibo timbrado.
+ */
+export async function getPayrollItemOfficialDownloadUrlAction(rawInput: {
+  itemId: string;
+  format?: "pdf" | "xml" | "zip";
+}): Promise<ActionResponse<{ url: string; filename: string }>> {
+  const parsed = stampPayrollItemSchema.safeParse({ itemId: rawInput.itemId });
+  if (!parsed.success) {
+    return { success: false, error: "Identificador de recibo inválido." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "No autorizado." };
+
+  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+  const { data: item } = await supabase
+    .from("company_payroll_items")
+    .select("id, facturapi_invoice_id")
+    .eq("id", parsed.data.itemId)
+    .eq("company_id", companyId)
+    .maybeSingle();
+
+  if (!item?.facturapi_invoice_id) {
+    return {
+      success: false,
+      error: "Este recibo aún no tiene un CFDI timbrado en Facturapi.",
+    };
+  }
+
+  try {
+    const delivery = new FacturapiDeliveryService();
+    const res = await delivery.getOfficialDownloadUrl(
+      companyId,
+      item.facturapi_invoice_id,
+      rawInput.format ?? "pdf"
+    );
+    return { success: true, data: { url: res.url, filename: res.filename } };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "No se pudo obtener el PDF oficial.",
+    };
+  }
+}
+
+/**
+ * Envía el CFDI timbrado (PDF + XML) al correo electrónico del colaborador vía Facturapi.
+ */
+export async function sendPayrollItemByEmailAction(rawInput: {
+  itemId: string;
+  email?: string;
+}): Promise<ActionResponse<{ email?: string }>> {
+  const parsed = stampPayrollItemSchema.safeParse({ itemId: rawInput.itemId });
+  if (!parsed.success) {
+    return { success: false, error: "Identificador de recibo inválido." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "No autorizado." };
+
+  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+  const { data: item } = await supabase
+    .from("company_payroll_items")
+    .select("id, employee_id, facturapi_invoice_id")
+    .eq("id", parsed.data.itemId)
+    .eq("company_id", companyId)
+    .maybeSingle();
+
+  if (!item?.facturapi_invoice_id) {
+    return {
+      success: false,
+      error: "Este recibo aún no está timbrado en Facturapi.",
+    };
+  }
+
+  let targetEmail = rawInput.email?.trim() || undefined;
+  if (!targetEmail) {
+    const { data: emp } = await supabase
+      .from("company_employees")
+      .select("email")
+      .eq("id", item.employee_id)
+      .eq("company_id", companyId)
+      .maybeSingle();
+    targetEmail = emp?.email?.trim() || undefined;
+  }
+
+  if (!targetEmail) {
+    return {
+      success: false,
+      error: "El colaborador no tiene correo electrónico registrado.",
+    };
+  }
+
+  try {
+    const delivery = new FacturapiDeliveryService();
+    const res = await delivery.sendInvoiceByEmail(
+      companyId,
+      item.facturapi_invoice_id,
+      targetEmail
+    );
+    return { success: true, data: { email: res.email } };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "No se pudo enviar el CFDI por correo.",
+    };
+  }
+}
+
+/**
+ * Envía en lote todos los recibos timbrados de un periodo por correo electrónico vía Facturapi.
+ */
+export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
+  payrollId: string;
+}): Promise<
+  ActionResponse<{
+    sentCount: number;
+    skippedCount: number;
+    failedCount: number;
+    failed: Array<{ itemId: string; employeeName: string; error: string }>;
+  }>
+> {
+  const parsed = stampPayrollPeriodSchema.safeParse({ payrollId: rawInput.payrollId });
+  if (!parsed.success) {
+    return { success: false, error: "Identificador de nómina inválido." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "No autorizado." };
+
+  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+  const { data: items } = await supabase
+    .from("company_payroll_items")
+    .select("id, employee_id, employee_name, facturapi_invoice_id, cfdi_status")
+    .eq("payroll_id", parsed.data.payrollId)
+    .eq("company_id", companyId)
+    .eq("cfdi_status", "timbrado");
+
+  const stampedItems = items ?? [];
+  if (stampedItems.length === 0) {
+    return {
+      success: false,
+      error: "No hay recibos timbrados en este periodo para enviar por correo.",
+    };
+  }
+
+  const employeeIds = Array.from(new Set(stampedItems.map((row) => row.employee_id)));
+  const { data: employees } = await supabase
+    .from("company_employees")
+    .select("id, email")
+    .eq("company_id", companyId)
+    .in("id", employeeIds);
+
+  const emailByEmployeeId = new Map(
+    (employees ?? []).map((emp) => [emp.id, emp.email ?? null])
+  );
+
+  try {
+    const delivery = new FacturapiDeliveryService();
+    const batch = await delivery.sendBatchInvoicesByEmail(
+      companyId,
+      stampedItems.map((row) => ({
+        itemId: row.id,
+        employeeName: row.employee_name,
+        facturapiInvoiceId: row.facturapi_invoice_id,
+        email: emailByEmployeeId.get(row.employee_id) ?? null,
+      }))
+    );
+
+    return {
+      success: true,
+      data: {
+        sentCount: batch.sentCount,
+        skippedCount: batch.skippedCount,
+        failedCount: batch.failed.length,
+        failed: batch.failed,
+      },
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo completar el envío masivo de recibos.",
     };
   }
 }

@@ -284,6 +284,28 @@ export function buildPayrollItemFiscalBreakdown(
     });
   }
 
+  // Deducciones recurrentes (FONACOT 011, Pensión 007, Préstamos/Otros 004)
+  for (const recurring of emp.recurringDeductions ?? []) {
+    const amount = roundMoney(Math.max(0, recurring.appliedAmount));
+    if (amount <= 0) continue;
+    const keySuffix = recurring.referenceNumber
+      ? recurring.referenceNumber.replace(/[^A-Za-z0-9]/g, "").slice(0, 8)
+      : recurring.deductionId.slice(0, 6);
+    concepts.push({
+      category: "deduccion",
+      sat_type_code: recurring.satDeductionCode || "004",
+      internal_key: `${recurring.deductionType.toUpperCase().slice(0, 7)}_${keySuffix}`.slice(0, 15),
+      description: recurring.description.slice(0, 100),
+      taxable_amount: 0,
+      exempt_amount: 0,
+      amount,
+      subsidy_caused: null,
+      overtime_days: null,
+      overtime_type_code: null,
+      overtime_hours: null,
+    });
+  }
+
   // 3. Otros Pagos (Subsidio al Empleo 002)
   const subsidy = roundMoney(Math.max(0, emp.employmentSubsidy ?? 0));
   if (subsidy > 0) {
