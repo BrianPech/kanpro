@@ -87,12 +87,13 @@ import { PayrollSpecialRunsTab } from "./payroll/payroll-special-runs-tab";
 import { PayrollSettlementTab } from "./payroll/payroll-settlement-tab";
 import { PayrollExportsTab } from "./payroll/payroll-exports-tab";
 import { PayrollReportsComplianceTab } from "./payroll/payroll-reports-compliance-tab";
+import { StampingProgressBanner } from "./payroll/stamping-progress-banner";
+import type { PayrollStampingJobSnapshot } from "../services/payroll-stamping-job.service";
 import {
   adjustEmployeeBonusesAction,
   cancelPayrollItemCfdiAction,
   disperseCompanyPayrollAction,
   stampPayrollItemAction,
-  stampPayrollPeriodAction,
   updateEmployeeInfonavitAction,
 } from "../actions/payroll";
 import {
@@ -199,7 +200,28 @@ export function PayrollView({
 
   const [isDispersing, setIsDispersing] = useState(false);
   const [isStamping, setIsStamping] = useState(false);
+  const [stampingJob, setStampingJob] = useState<PayrollStampingJobSnapshot | null>(null);
+  const cancelStampRef = React.useRef(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmActionType>(null);
+
+  useEffect(() => {
+    if (!periodId || periodId.startsWith("payroll-")) return;
+    let active = true;
+    fetch(`/api/company/payroll/${periodId}/stamp-batch`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { job?: PayrollStampingJobSnapshot | null } | null) => {
+        if (!active || !payload?.job) return;
+        if (payload.job.status === "running" || payload.job.status === "queued") {
+          setStampingJob(payload.job);
+        }
+      })
+      .catch(() => {
+        // Ignorar errores transitorios de red al restaurar banner de progreso
+      });
+    return () => {
+      active = false;
+    };
+  }, [periodId]);
 
   const [selectedSlipEmployee, setSelectedSlipEmployee] =
     useState<PayrollEmployeeItem | null>(null);
@@ -551,45 +573,111 @@ export function PayrollView({
     }
   };
 
-  const executeStampPayroll = async () => {
+  const runStampingChunkLoop = async (initialJob: PayrollStampingJobSnapshot) => {
+    cancelStampRef.current = false;
     setIsStamping(true);
+    setStampingJob(initialJob);
+    let current = initialJob;
+
     try {
-      const res = await stampPayrollPeriodAction({ payrollId: periodId });
-      if (!res.success || !res.data) {
-        toast.error("Error al timbrar nómina con PAC", { description: res.error });
+      while (current.hasMore && !cancelStampRef.current) {
+        const chunkRes = await fetch(`/api/company/payroll/${periodId}/stamp-batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "next_chunk", jobId: current.id }),
+        });
+        const chunkPayload = (await chunkRes.json().catch(() => null)) as {
+          job?: PayrollStampingJobSnapshot;
+          error?: string;
+        } | null;
+
+        if (!chunkRes.ok || !chunkPayload?.job) {
+          toast.error("Error procesando lote de timbrado", {
+            description: chunkPayload?.error || `HTTP ${chunkRes.status}`,
+          });
+          break;
+        }
+
+        current = chunkPayload.job;
+        setStampingJob(current);
+      }
+
+      if (cancelStampRef.current && current.hasMore) {
+        const cancelRes = await fetch(`/api/company/payroll/${periodId}/stamp-batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "cancel", jobId: current.id }),
+        });
+        const cancelPayload = (await cancelRes.json().catch(() => null)) as {
+          job?: PayrollStampingJobSnapshot;
+        } | null;
+        if (cancelPayload?.job) {
+          setStampingJob(cancelPayload.job);
+        }
+        toast.info("Timbrado masivo cancelado", {
+          description: `Se conservaron ${current.stampedCount} recibo(s) ya timbrados.`,
+        });
+        router.refresh();
         return;
       }
 
-      setConfirmAction(null);
-      const { stampedCount, pendingCount, failedCount, errors } = res.data;
-      const firstError = errors[0]
-        ? `${errors[0].employeeName}: ${errors[0].message}`
-        : undefined;
-
-      if (failedCount > 0 && stampedCount === 0 && pendingCount === 0) {
-        toast.error(`No se pudo timbrar ningún recibo (${failedCount} con error)`, {
-          description: firstError,
-        });
-      } else if (failedCount > 0) {
-        toast.warning(
-          `Timbrado parcial: ${stampedCount} timbrados, ${pendingCount} en proceso, ${failedCount} con error`,
-          { description: firstError }
-        );
-      } else if (pendingCount > 0) {
-        toast.info(`Timbrado enviado a Facturapi (${pendingCount} en proceso)`, {
-          description: `${stampedCount} timbrados de inmediato y ${pendingCount} pendientes de confirmación SAT.`,
-        });
-      } else {
-        toast.success("Proceso de timbrado SAT 4.0 completado", {
-          description: `Se certificaron ${stampedCount} de ${employees.length} recibos de nómina.`,
-        });
+      if (!current.hasMore) {
+        if (current.failedCount > 0 && current.stampedCount === 0 && current.pendingCount === 0) {
+          toast.error(`No se pudo timbrar ningún recibo (${current.failedCount} con error)`, {
+            description: current.lastError ?? undefined,
+          });
+        } else if (current.failedCount > 0) {
+          toast.warning(
+            `Timbrado parcial: ${current.stampedCount} timbrados, ${current.pendingCount} en proceso, ${current.failedCount} con error`,
+            { description: current.lastError ?? undefined }
+          );
+        } else if (current.pendingCount > 0) {
+          toast.info(`Timbrado enviado a Facturapi (${current.pendingCount} en proceso)`, {
+            description: `${current.stampedCount} timbrados de inmediato y ${current.pendingCount} pendientes de confirmación SAT.`,
+          });
+        } else {
+          toast.success("Proceso de timbrado SAT 4.0 completado", {
+            description: `Se certificaron ${current.stampedCount} recibo(s) de nómina.`,
+          });
+        }
+        router.refresh();
       }
-      router.refresh();
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Error inesperado al conectar con el PAC.";
       toast.error("Error de timbrado fiscal", { description: message });
     } finally {
+      setIsStamping(false);
+    }
+  };
+
+  const executeStampPayroll = async () => {
+    setIsStamping(true);
+    try {
+      const startRes = await fetch(`/api/company/payroll/${periodId}/stamp-batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start", batchSize: 10 }),
+      });
+      const startPayload = (await startRes.json().catch(() => null)) as {
+        job?: PayrollStampingJobSnapshot;
+        error?: string;
+      } | null;
+
+      if (!startRes.ok || !startPayload?.job) {
+        toast.error("Error al iniciar timbrado masivo con PAC", {
+          description: startPayload?.error || `HTTP ${startRes.status}`,
+        });
+        setIsStamping(false);
+        return;
+      }
+
+      setConfirmAction(null);
+      await runStampingChunkLoop(startPayload.job);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Error inesperado al conectar con el PAC.";
+      toast.error("Error de timbrado fiscal", { description: message });
       setIsStamping(false);
     }
   };
@@ -1003,6 +1091,19 @@ export function PayrollView({
         <AttentionBanner
           title={`Cálculo bloqueado para el periodo ${fiscalBlockError.periodDate}`}
           description={`Faltan parámetros fiscales vigentes en la base de datos (${fiscalBlockError.missingParameters.join(", ")}). El motor bloquea el cálculo para evitar retenciones incorrectas hasta cargar las tablas vigentes.`}
+        />
+      )}
+
+      {/* Progreso en vivo de timbrado masivo por lotes */}
+      {stampingJob && (
+        <StampingProgressBanner
+          job={stampingJob}
+          isProcessing={isStamping}
+          onResume={() => void runStampingChunkLoop(stampingJob)}
+          onCancel={() => {
+            cancelStampRef.current = true;
+          }}
+          onDismiss={() => setStampingJob(null)}
         />
       )}
 

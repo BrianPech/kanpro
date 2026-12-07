@@ -1142,13 +1142,28 @@ export class CompanyPayrollService {
    */
   async stampPayrollPeriod(
     companyId: string,
-    input: StampPayrollPeriodInput
+    input: StampPayrollPeriodInput,
+    options?: {
+      itemIds?: string[];
+      skipPayrollPromotion?: boolean;
+    }
   ): Promise<StampPayrollPeriodResult> {
     if (!companyId) {
       throw new Error("ID de empresa requerido.");
     }
 
     // 1. Obtener datos de la empresa y la nómina
+    const itemsQuery = this.supabase
+      .from("company_payroll_items")
+      .select("*")
+      .eq("payroll_id", input.payrollId)
+      .eq("company_id", companyId);
+
+    const scopedItemsQuery =
+      options?.itemIds && options.itemIds.length > 0
+        ? itemsQuery.in("id", options.itemIds)
+        : itemsQuery;
+
     const [companyRes, payrollRes, itemsRes] = await Promise.all([
       this.supabase
         .from("company_profiles")
@@ -1163,11 +1178,7 @@ export class CompanyPayrollService {
         .eq("id", input.payrollId)
         .eq("company_id", companyId)
         .single(),
-      this.supabase
-        .from("company_payroll_items")
-        .select("*")
-        .eq("payroll_id", input.payrollId)
-        .eq("company_id", companyId),
+      scopedItemsQuery,
     ]);
 
     if (companyRes.error || !companyRes.data) {
@@ -1383,7 +1394,12 @@ export class CompanyPayrollService {
     }
 
     // 4. Promover la nómina a 'timbrada' solo si no quedaron recibos fallidos ni pendientes
-    if (failedCount === 0 && pendingCount === 0 && (stampedCount > 0 || skippedCount > 0)) {
+    if (
+      !options?.skipPayrollPromotion &&
+      failedCount === 0 &&
+      pendingCount === 0 &&
+      (stampedCount > 0 || skippedCount > 0)
+    ) {
       await this.supabase
         .from("company_payrolls")
         .update({

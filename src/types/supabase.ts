@@ -1237,6 +1237,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"payroll_stamping_jobs": {
+                  Row: {
+                    "batch_size": number,"company_id": string,"completed_at": string | null,"created_at": string,"created_by": string | null,"cursor_index": number,"errors": Json,"failed_count": number,"id": string,"item_ids": Json,"last_error": string | null,"payroll_id": string,"pending_count": number,"processed_items": number,"skipped_count": number,"stamped_count": number,"started_at": string | null,"status": string,"total_items": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "batch_size"?: number,"company_id": string,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cursor_index"?: number,"errors"?: Json,"failed_count"?: number,"id"?: string,"item_ids"?: Json,"last_error"?: string | null,"payroll_id": string,"pending_count"?: number,"processed_items"?: number,"skipped_count"?: number,"stamped_count"?: number,"started_at"?: string | null,"status"?: string,"total_items"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "batch_size"?: number,"company_id"?: string,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cursor_index"?: number,"errors"?: Json,"failed_count"?: number,"id"?: string,"item_ids"?: Json,"last_error"?: string | null,"payroll_id"?: string,"pending_count"?: number,"processed_items"?: number,"skipped_count"?: number,"stamped_count"?: number,"started_at"?: string | null,"status"?: string,"total_items"?: number,"updated_at"?: string
+                  }
+                  Relationships: []
                 },"profile_documents": {
                   Row: {
                     "company_id": string | null,"created_at": string,"doc_type": Database["public"]['Enums']["document_type"],"file_name": string,"file_size_bytes": number | null,"file_url": string,"id": string,"owner_id": string,"rejection_reason": string | null,"status": Database["public"]['Enums']["verification_status"],"updated_at": string
