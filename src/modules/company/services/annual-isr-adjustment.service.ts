@@ -120,4 +120,164 @@ export class AnnualIsrAdjustmentService {
       brackets
     );
   }
+
+  async createExtraordinaryRun(params: {
+    companyId: string;
+    fiscalYear: number;
+    payoutDate: string;
+  }): Promise<{
+    payrollId: string;
+    periodName: string;
+    itemsCount: number;
+    totalToWithhold: number;
+    totalInFavor: number;
+  }> {
+    const { companyId, fiscalYear, payoutDate } = params;
+    const summary = await this.computeForYear(companyId, fiscalYear);
+    const actionableRows = summary.rows.filter(
+      (r) => r.eligibleForEmployerCalculation && (r.outcome === "a_cargo" || r.outcome === "a_favor")
+    );
+
+    if (actionableRows.length === 0) {
+      throw new Error(
+        `No hay colaboradores con saldo a cargo o a favor en el Ajuste Anual ISR ${fiscalYear}.`
+      );
+    }
+
+    const periodName = `Corrida Especial — Ajuste Anual ISR ${fiscalYear}`;
+    const nowIso = new Date().toISOString();
+    const totalGross = summary.totalInFavor;
+    const totalDeductions = summary.totalToWithhold;
+    const totalNet = Math.max(0, Math.round((totalGross - totalDeductions) * 100) / 100);
+
+    const { data: payroll, error: payrollErr } = await this.supabase
+      .from("company_payrolls")
+      .insert({
+        company_id: companyId,
+        period_name: periodName,
+        period_type: "mensual",
+        payroll_kind: "E",
+        start_date: `${fiscalYear}-12-01`,
+        end_date: `${fiscalYear}-12-31`,
+        payout_date: payoutDate,
+        status: "pagada",
+        dispersed_at: nowIso,
+        total_gross: totalGross,
+        total_overtime: 0,
+        total_bonuses: 0,
+        total_deductions: totalDeductions,
+        total_net: totalNet,
+        employees_count: actionableRows.length,
+        notes: `Ajuste Anual de ISR Art. 97 LISR — Ejercicio ${fiscalYear}`,
+      })
+      .select("id")
+      .single();
+
+    if (payrollErr || !payroll) {
+      throw new Error(
+        `No se pudo crear la corrida de Ajuste Anual ISR: ${payrollErr?.message ?? "error"}`
+      );
+    }
+
+    const empIds = actionableRows.map((r) => r.employeeId);
+    const { data: empDetails } = await this.supabase
+      .from("company_employees")
+      .select("id, job_title, department, bank_name, clabe_account")
+      .eq("company_id", companyId)
+      .in("id", empIds);
+
+    const empDetailMap = new Map((empDetails ?? []).map((e) => [e.id, e]));
+
+    const itemInserts: Database["public"]["Tables"]["company_payroll_items"]["Insert"][] =
+      actionableRows.map((row) => {
+        const meta = empDetailMap.get(row.employeeId);
+        const isCargo = row.outcome === "a_cargo";
+        const absDiff = Math.abs(row.difference);
+        return {
+          payroll_id: payroll.id,
+          company_id: companyId,
+          employee_id: row.employeeId,
+          employee_name: row.employeeName,
+          job_title: meta?.job_title ?? "Colaborador",
+          department: meta?.department ?? "General",
+          base_salary_period: 0,
+          days_worked: 1,
+          overtime_hours: 0,
+          overtime_pay: 0,
+          punctuality_bonus: 0,
+          attendance_bonus: 0,
+          performance_bonus: 0,
+          unjustified_absences: 0,
+          absence_deductions: 0,
+          late_arrivals: 0,
+          delay_deductions: 0,
+          imss_deduction: 0,
+          isr_estimated: isCargo ? absDiff : 0,
+          infonavit_deduction: 0,
+          total_perceptions: isCargo ? 0 : absDiff,
+          total_deductions: isCargo ? absDiff : 0,
+          net_pay: isCargo ? 0 : absDiff,
+          bank_name: meta?.bank_name ?? null,
+          clabe: meta?.clabe_account ?? null,
+          cfdi_status: "pendiente",
+        };
+      });
+
+    const { data: insertedItems, error: itemsErr } = await this.supabase
+      .from("company_payroll_items")
+      .insert(itemInserts)
+      .select("id, employee_id");
+
+    if (itemsErr || !insertedItems) {
+      throw new Error(
+        `No se pudieron guardar los recibos del Ajuste Anual: ${itemsErr?.message ?? "error"}`
+      );
+    }
+
+    const itemIdByEmp = new Map(insertedItems.map((i) => [i.employee_id, i.id]));
+    const conceptRows: Database["public"]["Tables"]["payroll_item_concepts"]["Insert"][] = [];
+
+    for (const row of actionableRows) {
+      const itemId = itemIdByEmp.get(row.employeeId);
+      if (!itemId) continue;
+      const absDiff = Math.abs(row.difference);
+      if (row.outcome === "a_cargo") {
+        conceptRows.push({
+          payroll_item_id: itemId,
+          company_id: companyId,
+          category: "deduccion",
+          sat_type_code: "002",
+          internal_key: "AJ_ISR_CARGO",
+          description: `ISR a cargo Ajuste Anual ${fiscalYear} (Art. 97 LISR)`,
+          taxable_amount: 0,
+          exempt_amount: 0,
+          amount: absDiff,
+        });
+      } else {
+        conceptRows.push({
+          payroll_item_id: itemId,
+          company_id: companyId,
+          category: "otro_pago",
+          sat_type_code: "004",
+          internal_key: "AJ_ISR_FAVOR",
+          description: `Aplicación de saldo a favor por compensación anual ${fiscalYear}`,
+          taxable_amount: 0,
+          exempt_amount: 0,
+          amount: absDiff,
+        });
+      }
+    }
+
+    if (conceptRows.length > 0) {
+      await this.supabase.from("payroll_item_concepts").insert(conceptRows);
+    }
+
+    return {
+      payrollId: payroll.id,
+      periodName,
+      itemsCount: actionableRows.length,
+      totalToWithhold: summary.totalToWithhold,
+      totalInFavor: summary.totalInFavor,
+    };
+  }
 }

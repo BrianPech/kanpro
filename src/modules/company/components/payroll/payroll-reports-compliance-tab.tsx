@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Calendar, Download, ShieldCheck, Users } from "@/components/ui/icons";
+import React, { useEffect, useMemo, useState } from "react";
+import { Calendar, Download, Settings, ShieldCheck, Users } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,9 +25,13 @@ import { PayrollEmployeeItem } from "../../types/payroll";
 import type { FiscalParameterBundle } from "../../repositories/fiscal-parameters.repository";
 import { formatMXN, roundCurrency } from "../../utils/payroll-calculator";
 import {
+  DEFAULT_ACCOUNTING_ACCOUNTS,
   generatePayrollAccountingPolicy,
+  type AccountingAccountsConfig,
   type AccountingExportFormat,
 } from "../../utils/payroll-accounting-exporter";
+import { getCompanyAccountingAccountsAction } from "../../actions/payroll";
+import { AccountingAccountsModal } from "./accounting-accounts-modal";
 import { calculateEmployerPayrollCost } from "../../utils/employer-cost-calculator";
 import { CompanyStatusBadge } from "../shared/company-status-badge";
 
@@ -45,6 +49,21 @@ export function PayrollReportsComplianceTab({
   fiscalBundle,
 }: PayrollReportsComplianceTabProps) {
   const [isnRatePercent, setIsnRatePercent] = useState(3.0);
+  const [accountingAccounts, setAccountingAccounts] = useState<AccountingAccountsConfig>(
+    DEFAULT_ACCOUNTING_ACCOUNTS
+  );
+  const [accountsModalOpen, setAccountsModalOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getCompanyAccountingAccountsAction().then((res) => {
+      if (!active || !res.success || !res.data) return;
+      setAccountingAccounts(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const employerCost = useMemo(
     () =>
@@ -66,6 +85,7 @@ export function PayrollReportsComplianceTab({
       periodName,
       periodEndDate,
       format,
+      accounts: accountingAccounts,
     });
     const blob = new Blob([res.content], { type: res.mimeType });
     const url = URL.createObjectURL(blob);
@@ -378,8 +398,23 @@ export function PayrollReportsComplianceTab({
               <Download className="size-3.5" />
               <span>Aspel COI (.CSV)</span>
             </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setAccountsModalOpen(true)}
+              className="gap-1.5"
+            >
+              <Settings className="size-3.5" />
+              <span>Cuentas</span>
+            </Button>
           </div>
         </div>
+
+        <AccountingAccountsModal
+          open={accountsModalOpen}
+          onOpenChange={setAccountsModalOpen}
+          onSaved={setAccountingAccounts}
+        />
 
         {departmentSummary.length === 0 ? (
           <div className="p-8">

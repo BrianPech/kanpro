@@ -59,6 +59,7 @@ import { openPrintablePayrollReceipts } from "../../utils/payroll-receipt-export
 import { formatMXN } from "../../utils/payroll-calculator";
 import {
   getPayrollItemOfficialDownloadUrlAction,
+  replaceAndCancelPayrollItemCfdiAction,
   sendPayrollItemByEmailAction,
 } from "../../actions/payroll";
 
@@ -113,6 +114,7 @@ export function PayrollSlipModal({
   const [isRetryingStamp, setIsRetryingStamp] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [isReplacingCfdi, setIsReplacingCfdi] = useState(false);
 
   const currentIndex = employee
     ? employees.findIndex((item) => item.id === employee.id)
@@ -721,18 +723,63 @@ export function PayrollSlipModal({
             </div>
 
             {cancelReason === "01" && (
-              <div className="space-y-1.5">
-                <Label htmlFor="sat-replacement-uuid" className="text-xs font-medium">
-                  Folio Fiscal (UUID) sustituto
-                </Label>
-                <Input
-                  id="sat-replacement-uuid"
-                  type="text"
-                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                  value={replacementUuid}
-                  onChange={(e) => setReplacementUuid(e.target.value)}
-                  className="font-mono text-xs min-h-10 border-border/60"
-                />
+              <div className="space-y-2.5">
+                <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2">
+                  <p className="text-[11px] text-foreground leading-relaxed">
+                    <strong>Sustitución guiada en 1 clic:</strong> emite primero el nuevo CFDI
+                    sustituto y cancela automáticamente el anterior ante el SAT con motivo{" "}
+                    <code>01</code>.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    disabled={isCancelling || isReplacingCfdi}
+                    onClick={async () => {
+                      setIsReplacingCfdi(true);
+                      try {
+                        const res = await replaceAndCancelPayrollItemCfdiAction({
+                          itemId: employee.id,
+                        });
+                        if (!res.success || !res.data) {
+                          toast.error("Error en sustitución SAT 01", {
+                            description: res.error || "No se pudo sustituir el CFDI.",
+                          });
+                          return;
+                        }
+                        toast.success("CFDI sustituido y anterior cancelado (SAT 01)", {
+                          description: `Nuevo folio: ${res.data.newUuid.slice(0, 8)}... · Acuse: ${res.data.acuseFolio}`,
+                        });
+                        setCancelDialogOpen(false);
+                        onOpenChange(false);
+                      } finally {
+                        setIsReplacingCfdi(false);
+                      }
+                    }}
+                    className="w-full h-9 text-xs gap-1.5"
+                  >
+                    {isReplacingCfdi ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="size-3.5" />
+                    )}
+                    <span>Emitir sustituto y cancelar anterior (SAT 01)</span>
+                  </Button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="sat-replacement-uuid" className="text-xs font-medium">
+                    O ingresa manualmente un UUID sustituto ya emitido
+                  </Label>
+                  <Input
+                    id="sat-replacement-uuid"
+                    type="text"
+                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                    value={replacementUuid}
+                    onChange={(e) => setReplacementUuid(e.target.value)}
+                    className="font-mono text-xs min-h-10 border-border/60"
+                  />
+                </div>
               </div>
             )}
           </div>

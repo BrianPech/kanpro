@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Download, Loader2, Sparkles } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +15,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
-import { calculateAnnualIsrAdjustmentAction } from "../../actions/payroll";
+import {
+  calculateAnnualIsrAdjustmentAction,
+  createAnnualIsrPayrollRunAction,
+} from "../../actions/payroll";
 import type { AnnualIsrAdjustmentSummary } from "../../utils/annual-isr-adjustment";
 import { formatMXN } from "../../utils/payroll-calculator";
 
@@ -26,9 +30,33 @@ const EXCLUSION_LABELS: Record<string, string> = {
 };
 
 export function AnnualIsrAdjustmentPanel({ defaultYear }: { defaultYear: number }) {
+  const router = useRouter();
   const [fiscalYear, setFiscalYear] = useState(defaultYear);
   const [isLoading, setIsLoading] = useState(false);
+  const [isCreatingRun, setIsCreatingRun] = useState(false);
   const [summary, setSummary] = useState<AnnualIsrAdjustmentSummary | null>(null);
+
+  const actionableCount =
+    summary?.rows.filter(
+      (r) => r.eligibleForEmployerCalculation && (r.outcome === "a_cargo" || r.outcome === "a_favor")
+    ).length ?? 0;
+
+  const handleCreateExtraordinaryRun = async () => {
+    setIsCreatingRun(true);
+    try {
+      const res = await createAnnualIsrPayrollRunAction({ fiscalYear });
+      if (!res.success || !res.data) {
+        toast.error("No se pudo crear la corrida de Ajuste Anual", { description: res.error });
+        return;
+      }
+      toast.success("Corrida extraordinaria de Ajuste Anual creada", {
+        description: `${res.data.itemsCount} colaborador(es) listos para timbrar (CFDI tipo E).`,
+      });
+      router.push(`/dashboard/company/payroll?periodId=${encodeURIComponent(res.data.payrollId)}`);
+    } finally {
+      setIsCreatingRun(false);
+    }
+  };
 
   const handleCalculate = async () => {
     setIsLoading(true);
@@ -118,10 +146,28 @@ export function AnnualIsrAdjustmentPanel({ defaultYear }: { defaultYear: number 
             <span>Calcular ajuste anual</span>
           </Button>
           {summary && summary.rows.length > 0 && (
-            <Button size="sm" variant="outline" onClick={handleExportCsv} className="gap-1.5">
-              <Download className="size-3.5" />
-              <span>CSV</span>
-            </Button>
+            <>
+              <Button size="sm" variant="outline" onClick={handleExportCsv} className="gap-1.5">
+                <Download className="size-3.5" />
+                <span>CSV</span>
+              </Button>
+              {actionableCount > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={isCreatingRun}
+                  onClick={handleCreateExtraordinaryRun}
+                  className="gap-1.5"
+                >
+                  {isCreatingRun ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="size-3.5" />
+                  )}
+                  <span>Generar corrida timbrable</span>
+                </Button>
+              )}
+            </>
           )}
         </div>
       </div>

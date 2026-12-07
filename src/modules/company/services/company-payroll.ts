@@ -1683,6 +1683,135 @@ export class CompanyPayrollService {
   }
 
   /**
+   * Flujo guiado SAT 4.0 motivo 01 (Comprobante emitido con errores con relación):
+   * 1. Emite primero el CFDI sustituto con una nueva llave de idempotencia.
+   * 2. Cancela el CFDI anterior indicando el nuevo UUID como replacementUuid (motivo 01).
+   * 3. Si falla el timbrado del sustituto, restaura intacto el CFDI original.
+   */
+  async replaceAndCancelPayrollItemCfdi(
+    companyId: string,
+    itemId: string
+  ): Promise<{
+    itemId: string;
+    oldUuid: string;
+    newUuid: string;
+    acuseFolio: string;
+  }> {
+    if (!companyId) {
+      throw new Error("ID de empresa requerido.");
+    }
+
+    const [itemRes, companyRes] = await Promise.all([
+      this.supabase
+        .from("company_payroll_items")
+        .select("*")
+        .eq("id", itemId)
+        .eq("company_id", companyId)
+        .single(),
+      this.supabase
+        .from("company_profiles")
+        .select("rfc")
+        .eq("id", companyId)
+        .maybeSingle(),
+    ]);
+
+    if (itemRes.error || !itemRes.data) {
+      throw new Error("Recibo de nómina no encontrado o no autorizado.");
+    }
+
+    const original = itemRes.data;
+    if (!original.cfdi_uuid || original.cfdi_status !== "timbrado") {
+      throw new Error("Solo se pueden sustituir recibos con estatus Timbrado SAT.");
+    }
+
+    const cancelFn = this.pacProvider.cancelPayrollReceipt?.bind(this.pacProvider);
+    if (!cancelFn) {
+      throw new Error("El proveedor PAC configurado no soporta cancelación de CFDI.");
+    }
+
+    const oldUuid = original.cfdi_uuid;
+    const oldFacturapiInvoiceId = original.facturapi_invoice_id ?? undefined;
+    const subKey = `${original.payroll_id}:${original.employee_id}:sub:${Date.now()}`;
+
+    await this.supabase
+      .from("company_payroll_items")
+      .update({
+        cfdi_status: "pendiente",
+        cfdi_idempotency_key: subKey,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", itemId)
+      .eq("company_id", companyId);
+
+    let newUuid = "";
+    try {
+      const stampRes = await this.stampPayrollPeriod(
+        companyId,
+        { payrollId: original.payroll_id },
+        { itemIds: [itemId], skipPayrollPromotion: true }
+      );
+      if (stampRes.failedCount > 0 || (stampRes.stampedCount === 0 && stampRes.pendingCount === 0)) {
+        throw new Error(
+          stampRes.errors[0]?.message || "No se pudo timbrar el CFDI sustituto."
+        );
+      }
+      const { data: refreshed } = await this.supabase
+        .from("company_payroll_items")
+        .select("cfdi_uuid")
+        .eq("id", itemId)
+        .eq("company_id", companyId)
+        .single();
+      newUuid = refreshed?.cfdi_uuid ?? "";
+      if (!newUuid) {
+        throw new Error("El PAC no devolvió un UUID para el CFDI sustituto.");
+      }
+    } catch (error) {
+      await this.supabase
+        .from("company_payroll_items")
+        .update({
+          cfdi_status: original.cfdi_status,
+          cfdi_uuid: original.cfdi_uuid,
+          cfdi_xml: original.cfdi_xml,
+          cfdi_stamp_date: original.cfdi_stamp_date,
+          cfdi_sat_seal: original.cfdi_sat_seal,
+          cfdi_pac_rfc: original.cfdi_pac_rfc,
+          cfdi_qr_code: original.cfdi_qr_code,
+          facturapi_invoice_id: original.facturapi_invoice_id,
+          cfdi_idempotency_key: original.cfdi_idempotency_key,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", itemId)
+        .eq("company_id", companyId);
+      throw error;
+    }
+
+    const cancelResult = await cancelFn({
+      uuid: oldUuid,
+      emisorRfc: companyRes.data?.rfc?.trim() || "KAN180101XYZ",
+      reason: "01",
+      replacementUuid: newUuid,
+      facturapiInvoiceId: oldFacturapiInvoiceId,
+    });
+
+    await this.supabase
+      .from("company_payroll_items")
+      .update({
+        cfdi_replacement_uuid: oldUuid,
+        cfdi_cancellation_motive: "01",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", itemId)
+      .eq("company_id", companyId);
+
+    return {
+      itemId,
+      oldUuid,
+      newUuid,
+      acuseFolio: cancelResult.acuseFolio,
+    };
+  }
+
+  /**
    * Crea y persiste una corrida especial de nómina (Aguinaldo, PTU o Prima Vacacional)
    */
   async createSpecialPayrollRun(

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { companyTenantService } from "../services/company-tenant.service";
 import {
+  accountingAccountsConfigSchema,
   adjustBonusesSchema,
   dispersePayrollPeriodSchema,
   updateEmployeeBankDetailsSchema,
@@ -35,6 +36,11 @@ import { resolvePacProviderForCompany } from "../services/pac-provider.factory";
 import { FacturapiDeliveryService } from "../services/facturapi-delivery.service";
 import { AnnualIsrAdjustmentService } from "../services/annual-isr-adjustment.service";
 import type { AnnualIsrAdjustmentSummary } from "../utils/annual-isr-adjustment";
+import {
+  DEFAULT_ACCOUNTING_ACCOUNTS,
+  type AccountingAccountsConfig,
+} from "../utils/payroll-accounting-exporter";
+import type { Json } from "@/types/supabase";
 
 interface ActionResponse<T> {
   success: boolean;
@@ -695,6 +701,201 @@ export async function calculateAnnualIsrAdjustmentAction(rawInput: {
         error instanceof Error
           ? error.message
           : "No se pudo calcular el Ajuste Anual de ISR.",
+    };
+  }
+}
+
+/**
+ * Genera una corrida extraordinaria (payroll_kind = 'E') timbrable a partir del Ajuste Anual de ISR.
+ */
+export async function createAnnualIsrPayrollRunAction(rawInput: {
+  fiscalYear: number;
+  payoutDate?: string;
+}): Promise<
+  ActionResponse<{
+    payrollId: string;
+    periodName: string;
+    itemsCount: number;
+    totalToWithhold: number;
+    totalInFavor: number;
+  }>
+> {
+  const year = Math.trunc(Number(rawInput.fiscalYear));
+  if (!Number.isFinite(year) || year < 2020 || year > 2100) {
+    return { success: false, error: "Ejercicio fiscal inválido." };
+  }
+  const payoutDate =
+    rawInput.payoutDate && /^\d{4}-\d{2}-\d{2}$/.test(rawInput.payoutDate)
+      ? rawInput.payoutDate
+      : `${year}-12-31`;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "No autorizado." };
+
+  try {
+    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+    const service = new AnnualIsrAdjustmentService(supabase);
+    const result = await service.createExtraordinaryRun({
+      companyId,
+      fiscalYear: year,
+      payoutDate,
+    });
+    revalidatePath("/dashboard/company/payroll");
+    return { success: true, data: result };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo generar la corrida extraordinaria de Ajuste Anual.",
+    };
+  }
+}
+
+/**
+ * Obtiene el catálogo de cuentas contables configurado por la empresa para CONTPAQi / Aspel COI.
+ */
+export async function getCompanyAccountingAccountsAction(): Promise<
+  ActionResponse<AccountingAccountsConfig>
+> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "No autorizado." };
+
+  try {
+    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+    const { data } = await supabase
+      .from("company_profiles")
+      .select("payroll_impact_config")
+      .eq("id", companyId)
+      .maybeSingle();
+
+    const rawConfig =
+      data?.payroll_impact_config &&
+      typeof data.payroll_impact_config === "object" &&
+      !Array.isArray(data.payroll_impact_config)
+        ? (data.payroll_impact_config as Record<string, unknown>)
+        : {};
+
+    const parsed = accountingAccountsConfigSchema.safeParse(rawConfig.accountingAccounts);
+    return {
+      success: true,
+      data: parsed.success ? parsed.data : DEFAULT_ACCOUNTING_ACCOUNTS,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "No se pudieron cargar las cuentas contables.",
+    };
+  }
+}
+
+/**
+ * Guarda el catálogo de cuentas contables personalizado de la empresa dentro de payroll_impact_config.
+ */
+export async function saveCompanyAccountingAccountsAction(
+  rawInput: AccountingAccountsConfig
+): Promise<ActionResponse<AccountingAccountsConfig>> {
+  const parsed = accountingAccountsConfigSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Verifica los números de cuenta contable.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "No autorizado." };
+
+  try {
+    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+    const { data: current } = await supabase
+      .from("company_profiles")
+      .select("payroll_impact_config")
+      .eq("id", companyId)
+      .maybeSingle();
+
+    const existingObj =
+      current?.payroll_impact_config &&
+      typeof current.payroll_impact_config === "object" &&
+      !Array.isArray(current.payroll_impact_config)
+        ? (current.payroll_impact_config as Record<string, unknown>)
+        : {};
+
+    const nextConfig = {
+      ...existingObj,
+      accountingAccounts: parsed.data,
+    } as unknown as Json;
+
+    const { error } = await supabase
+      .from("company_profiles")
+      .update({
+        payroll_impact_config: nextConfig,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", companyId);
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    revalidatePath("/dashboard/company/payroll");
+    return { success: true, data: parsed.data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "No se pudieron guardar las cuentas contables.",
+    };
+  }
+}
+
+/**
+ * Flujo guiado SAT 01 en 1 clic: emite el CFDI sustituto y cancela automáticamente el anterior.
+ */
+export async function replaceAndCancelPayrollItemCfdiAction(rawInput: {
+  itemId: string;
+}): Promise<
+  ActionResponse<{
+    itemId: string;
+    oldUuid: string;
+    newUuid: string;
+    acuseFolio: string;
+  }>
+> {
+  const parsed = stampPayrollItemSchema.safeParse({ itemId: rawInput.itemId });
+  if (!parsed.success) {
+    return { success: false, error: "Identificador de recibo inválido." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "No autorizado." };
+
+  try {
+    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+    const pacProvider = await resolvePacProviderForCompany(companyId);
+    const service = new CompanyPayrollService(supabase, undefined, undefined, pacProvider);
+    const result = await service.replaceAndCancelPayrollItemCfdi(companyId, parsed.data.itemId);
+    revalidatePath("/dashboard/company/payroll");
+    return { success: true, data: result };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo completar la sustitución y cancelación SAT 01.",
     };
   }
 }

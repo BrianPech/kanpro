@@ -263,6 +263,19 @@ export const createSettlementPayrollRunSchema = z.object({
   clabe: z.string().optional().nullable(),
 });
 
+export const accountingAccountsConfigSchema = z.object({
+  sueldosAccount: z.string().trim().min(3, "Cuenta de sueldos requerida").max(32),
+  overtimeAccount: z.string().trim().min(3, "Cuenta de tiempo extra requerida").max(32),
+  bonusesAccount: z.string().trim().min(3, "Cuenta de bonos requerida").max(32),
+  isrPayableAccount: z.string().trim().min(3, "Cuenta de ISR por pagar requerida").max(32),
+  imssPayableAccount: z.string().trim().min(3, "Cuenta de IMSS por pagar requerida").max(32),
+  infonavitPayableAccount: z.string().trim().min(3, "Cuenta de INFONAVIT por pagar requerida").max(32),
+  otherDeductionsAccount: z.string().trim().min(3, "Cuenta de FONACOT/otros requerida").max(32),
+  bankPayableAccount: z.string().trim().min(3, "Cuenta de bancos requerida").max(32),
+});
+
+export type AccountingAccountsConfigInput = z.infer<typeof accountingAccountsConfigSchema>;
+
 export type CreateSettlementPayrollRunInput = z.infer<typeof createSettlementPayrollRunSchema>;
 export type EmployeeFiscalMinimalInput = z.infer<typeof employeeFiscalMinimalSchema>;
 export type AdjustBonusesInput = z.infer<typeof adjustBonusesSchema>;
