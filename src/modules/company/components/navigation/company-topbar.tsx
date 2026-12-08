@@ -30,6 +30,7 @@ const companyRouteNames: Record<string, string> = {
   "/dashboard/company/settings": "Configuración",
   "/dashboard/company/profile": "Perfil de empresa",
   "/dashboard/company/verification": "Verificación",
+  "/dashboard/company/notifications": "Notificaciones",
 };
 
 export function DashboardTopbar({
@@ -88,7 +89,10 @@ export function DashboardTopbar({
       {/* Controles globales: Notificaciones y Menú de cuenta */}
       <div className="flex items-center gap-2 shrink-0">
         {userId ? (
-          <NotificationBell userId={userId} />
+          <NotificationBell
+            userId={userId}
+            inboxHref="/dashboard/company/notifications"
+          />
         ) : (
           <Button
             variant="ghost"

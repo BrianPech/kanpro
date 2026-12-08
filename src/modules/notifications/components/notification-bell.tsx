@@ -23,9 +23,13 @@ import { cn } from "@/lib/utils";
 
 interface NotificationBellProps {
   userId: string;
+  inboxHref?: string;
 }
 
-export function NotificationBell({ userId }: NotificationBellProps) {
+export function NotificationBell({
+  userId,
+  inboxHref = "/dashboard/candidate/inbox",
+}: NotificationBellProps) {
   const {
     notifications,
     unreadCount,
@@ -79,7 +83,7 @@ export function NotificationBell({ userId }: NotificationBellProps) {
         variant="ghost"
         size="icon"
         nativeButton={false}
-        render={<Link href="/dashboard/candidate/inbox" />}
+        render={<Link href={inboxHref} />}
         className="relative size-[36px] rounded-[8px] text-foreground hover:bg-muted transition-colors cursor-pointer md:hidden"
       >
         <Bell className="size-[18px]" />
@@ -219,6 +223,15 @@ export function NotificationBell({ userId }: NotificationBellProps) {
                 </p>
               </div>
             )}
+
+            <div className="border-t border-border px-[16px] py-[10px] text-center">
+              <Link
+                href={inboxHref}
+                className="text-[12px] font-medium text-link hover:underline"
+              >
+                Ver todas las notificaciones
+              </Link>
+            </div>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

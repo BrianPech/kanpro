@@ -719,8 +719,9 @@ export function IntroDisclosure({
             <div className="p-4">
               <div className="mb-4 flex items-center justify-between">
                 <Button
+                  type="button"
                   variant="ghost"
-                  onClick={onSkip}
+                  onClick={handleSkip}
                   className="text-muted-foreground hover:bg-card rounded-full cursor-pointer"
                 >
                   {skipText}
@@ -728,6 +729,7 @@ export function IntroDisclosure({
                 <div className="space-x-2">
                   {currentStep > 0 && (
                     <Button
+                      type="button"
                       onClick={handlePrevious}
                       size="sm"
                       variant="ghost"
@@ -737,7 +739,11 @@ export function IntroDisclosure({
                     </Button>
                   )}
                   <Button
+                    type="button"
                     onClick={() => {
+                      if (skipNextTime) {
+                        hideFeature()
+                      }
                       handleNext()
                     }}
                     size="sm"

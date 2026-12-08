@@ -438,6 +438,15 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function sanitizeCustomerEmail(email?: string): string | undefined {
+  const normalized = email?.trim().toLowerCase();
+  if (!normalized) return undefined;
+  // Omit malformed or RFC-2606 reserved-TLD emails so Facturapi never rejects an optional customer.email
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(normalized)) return undefined;
+  if (/\.(test|local|localhost|invalid|example)$/i.test(normalized)) return undefined;
+  return normalized;
+}
+
 export class FacturapiPacProvider implements IPacProvider {
   public readonly mode: "sandbox" | "production";
   public readonly requiresFiscalValidation = true;
@@ -494,6 +503,7 @@ export class FacturapiPacProvider implements IPacProvider {
 
     const nominaData = buildNominaComplementData(params);
     const folioNumber = resolveNumericFolio(params);
+    const customerEmail = sanitizeCustomerEmail(params.receptor.email);
     const invoice = await this.executeWithRetry<Invoice>(() =>
       this.client.invoices.create(
         {
@@ -506,7 +516,7 @@ export class FacturapiPacProvider implements IPacProvider {
             legal_name: params.receptor.nombre.trim(),
             tax_id: params.receptor.rfc.trim().toUpperCase(),
             tax_system: params.receptor.regimenFiscal.trim() || "605",
-            ...(params.receptor.email?.trim() ? { email: params.receptor.email.trim() } : {}),
+            ...(customerEmail ? { email: customerEmail } : {}),
             address: {
               country: "MEX",
               zip: params.receptor.codigoPostal.trim(),

@@ -442,4 +442,35 @@ describe("FacturapiPacProvider", () => {
       ingreso_no_acumulable: 10000,
     });
   });
+
+  it("omite customer.email cuando tiene formato inválido o TLD reservado (.test) y conserva correos válidos", async () => {
+    const client = createMockClient();
+    client.invoices.create.mockResolvedValue({
+      id: "inv_email_1",
+      status: "pending",
+      uuid: null,
+      stamp: null,
+    } as unknown as Invoice);
+
+    const provider = new FacturapiPacProvider({ client, mode: "sandbox" });
+    const base = buildValidParams();
+
+    await provider.stampPayrollReceipt({
+      ...base,
+      receptor: { ...base.receptor, email: "qa.empresa@kanpro.test" },
+    });
+    expect(client.invoices.create.mock.calls[0][0].customer).not.toHaveProperty("email");
+
+    await provider.stampPayrollReceipt({
+      ...base,
+      receptor: { ...base.receptor, email: "sin-arroba" },
+    });
+    expect(client.invoices.create.mock.calls[1][0].customer).not.toHaveProperty("email");
+
+    await provider.stampPayrollReceipt({
+      ...base,
+      receptor: { ...base.receptor, email: " Empleado@Empresa.com.mx " },
+    });
+    expect(client.invoices.create.mock.calls[2][0].customer.email).toBe("empleado@empresa.com.mx");
+  });
 });
