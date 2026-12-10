@@ -1105,14 +1105,14 @@ isOneToOne: false
                   ]
                 },"payroll_item_cfdi_events": {
                   Row: {
-                    "company_id": string,"created_at": string,"error_code": string | null,"error_message": string | null,"event_type": string,"facturapi_event_id": string | null,"facturapi_invoice_id": string | null,"facturapi_log_id": string | null,"http_status": number | null,"id": string,"payroll_item_id": string,"provider": string
+                    "attempts": number,"company_id": string,"created_at": string,"error_code": string | null,"error_message": string | null,"event_type": string,"facturapi_event_id": string | null,"facturapi_invoice_id": string | null,"facturapi_log_id": string | null,"http_status": number | null,"id": string,"locked_until": string | null,"next_attempt_at": string | null,"payroll_item_id": string,"processed_at": string | null,"processing_status": string,"provider": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"created_at"?: string,"error_code"?: string | null,"error_message"?: string | null,"event_type": string,"facturapi_event_id"?: string | null,"facturapi_invoice_id"?: string | null,"facturapi_log_id"?: string | null,"http_status"?: number | null,"id"?: string,"payroll_item_id": string,"provider"?: string
+                    "attempts"?: number,"company_id": string,"created_at"?: string,"error_code"?: string | null,"error_message"?: string | null,"event_type": string,"facturapi_event_id"?: string | null,"facturapi_invoice_id"?: string | null,"facturapi_log_id"?: string | null,"http_status"?: number | null,"id"?: string,"locked_until"?: string | null,"next_attempt_at"?: string | null,"payroll_item_id": string,"processed_at"?: string | null,"processing_status"?: string,"provider"?: string
                   }
                   Update: {
-                    "company_id"?: string,"created_at"?: string,"error_code"?: string | null,"error_message"?: string | null,"event_type"?: string,"facturapi_event_id"?: string | null,"facturapi_invoice_id"?: string | null,"facturapi_log_id"?: string | null,"http_status"?: number | null,"id"?: string,"payroll_item_id"?: string,"provider"?: string
+                    "attempts"?: number,"company_id"?: string,"created_at"?: string,"error_code"?: string | null,"error_message"?: string | null,"event_type"?: string,"facturapi_event_id"?: string | null,"facturapi_invoice_id"?: string | null,"facturapi_log_id"?: string | null,"http_status"?: number | null,"id"?: string,"locked_until"?: string | null,"next_attempt_at"?: string | null,"payroll_item_id"?: string,"processed_at"?: string | null,"processing_status"?: string,"provider"?: string
                   }
                   Relationships: [
                     {
@@ -1239,16 +1239,36 @@ isOneToOne: false
                   ]
                 },"payroll_stamping_jobs": {
                   Row: {
-                    "batch_size": number,"company_id": string,"completed_at": string | null,"created_at": string,"created_by": string | null,"cursor_index": number,"errors": Json,"failed_count": number,"id": string,"item_ids": Json,"last_error": string | null,"payroll_id": string,"pending_count": number,"processed_items": number,"skipped_count": number,"stamped_count": number,"started_at": string | null,"status": string,"total_items": number,"updated_at": string
+                    "batch_size": number,"company_id": string,"completed_at": string | null,"created_at": string,"created_by": string | null,"cursor_index": number,"errors": NonNullable<Json>,"failed_count": number,"id": string,"item_ids": NonNullable<Json>,"last_error": string | null,"payroll_id": string,"pending_count": number,"processed_items": number,"skipped_count": number,"stamped_count": number,"started_at": string | null,"status": string,"total_items": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "batch_size"?: number,"company_id": string,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cursor_index"?: number,"errors"?: Json,"failed_count"?: number,"id"?: string,"item_ids"?: Json,"last_error"?: string | null,"payroll_id": string,"pending_count"?: number,"processed_items"?: number,"skipped_count"?: number,"stamped_count"?: number,"started_at"?: string | null,"status"?: string,"total_items"?: number,"updated_at"?: string
+                    "batch_size"?: number,"company_id": string,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cursor_index"?: number,"errors"?: NonNullable<Json>,"failed_count"?: number,"id"?: string,"item_ids"?: NonNullable<Json>,"last_error"?: string | null,"payroll_id": string,"pending_count"?: number,"processed_items"?: number,"skipped_count"?: number,"stamped_count"?: number,"started_at"?: string | null,"status"?: string,"total_items"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "batch_size"?: number,"company_id"?: string,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cursor_index"?: number,"errors"?: Json,"failed_count"?: number,"id"?: string,"item_ids"?: Json,"last_error"?: string | null,"payroll_id"?: string,"pending_count"?: number,"processed_items"?: number,"skipped_count"?: number,"stamped_count"?: number,"started_at"?: string | null,"status"?: string,"total_items"?: number,"updated_at"?: string
+                    "batch_size"?: number,"company_id"?: string,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cursor_index"?: number,"errors"?: NonNullable<Json>,"failed_count"?: number,"id"?: string,"item_ids"?: NonNullable<Json>,"last_error"?: string | null,"payroll_id"?: string,"pending_count"?: number,"processed_items"?: number,"skipped_count"?: number,"stamped_count"?: number,"started_at"?: string | null,"status"?: string,"total_items"?: number,"updated_at"?: string
                   }
-                  Relationships: []
+                  Relationships: [
+                    {
+      foreignKeyName: "payroll_stamping_jobs_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_directory"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payroll_stamping_jobs_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "company_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payroll_stamping_jobs_payroll_id_fkey"
+      columns: ["payroll_id"]
+isOneToOne: false
+      referencedRelation: "company_payrolls"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profile_documents": {
                   Row: {
                     "company_id": string | null,"created_at": string,"doc_type": Database["public"]['Enums']["document_type"],"file_name": string,"file_size_bytes": number | null,"file_url": string,"id": string,"owner_id": string,"rejection_reason": string | null,"status": Database["public"]['Enums']["verification_status"],"updated_at": string
@@ -1553,8 +1573,6 @@ isOneToOne: false
 { Args: { "p_applications": Json,"p_company_id": string,"p_payroll_item_id": string }; Returns: number
                            },
 "disperse_company_payroll_atomic":
-{ Args: { "p_company_id": string,"p_end_date": string,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string
-                           } |
 { Args: { "p_company_id": string,"p_end_date": string,"p_fiscal_parameters_version"?: Json,"p_items": Json,"p_payout_date": string,"p_period_name": string,"p_period_type": string,"p_start_date": string,"p_total_bonuses": number,"p_total_deductions": number,"p_total_gross": number,"p_total_net": number,"p_total_overtime": number }; Returns: string
                            },
 "downgrade_company_to_basic":

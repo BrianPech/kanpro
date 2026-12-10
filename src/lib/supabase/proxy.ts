@@ -179,9 +179,21 @@ export async function updateSession(request: NextRequest) {
     role !== 'company' &&
     role !== 'admin'
   ) {
-    const url = request.nextUrl.clone()
-    url.pathname = roleDashboard
-    return redirectWithCookies(url)
+    // Permite acceso multiempresa a usuarios invitados en company_members (p. ej. recruiter/admin)
+    // sin penalizar otras rutas ni interferir con owners legacy o impersonación de admin.
+    const membershipQuery = supabase
+      .from('company_members')
+      .select('company_id')
+      .eq('user_id', user.id)
+    const { data: membership } = await (typeof membershipQuery.limit === 'function'
+      ? membershipQuery.limit(1).maybeSingle()
+      : membershipQuery.maybeSingle())
+
+    if (!membership?.company_id) {
+      const url = request.nextUrl.clone()
+      url.pathname = roleDashboard
+      return redirectWithCookies(url)
+    }
   }
 
   if (

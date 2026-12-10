@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
-import { companyTenantService } from "@/modules/company/services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+} from "@/modules/company/actions/_shared/action-guard";
 import { FacturapiDeliveryService } from "@/modules/company/services/facturapi-delivery.service";
 import {
   buildZipArchive,
@@ -20,22 +22,14 @@ export async function GET(
     return NextResponse.json({ error: "Identificador de nómina inválido." }, { status: 400 });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "No autorizado." }, { status: 401 });
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "GET /api/company/payroll/[payrollId]/receipts-zip",
+  });
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
-  let companyId: string;
-  try {
-    const scope = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-    companyId = scope.companyId;
-  } catch {
-    return NextResponse.json({ error: "Sin acceso a la empresa." }, { status: 403 });
-  }
+  const { supabase, companyId } = guard;
 
   const { data: payroll } = await supabase
     .from("company_payrolls")

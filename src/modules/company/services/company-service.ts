@@ -705,7 +705,16 @@ export class CompanyEmployeeService {
       .single();
 
     if (invError || !insertedInvitation) {
-      await supabase.from("company_employees").delete().eq("id", insertedEmployee.id);
+      // Compensación lógica (sin DELETE físico) compatible con retención laboral en company_employees
+      await supabase
+        .from("company_employees")
+        .update({
+          status: "terminated",
+          termination_reason: "Compensación automática: error al emitir invitación inicial.",
+          notes: "[system] Compensación automática: error al emitir invitación inicial.",
+        })
+        .eq("id", insertedEmployee.id)
+        .eq("company_id", companyId);
       throw new Error(invError?.message || "No se pudo generar la invitación.");
     }
 

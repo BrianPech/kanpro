@@ -1,8 +1,12 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
+import { isValidUuid } from "../services/company-tenant.service";
+import {
+  COMPANY_ATS_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 
 export type InviteCandidateResult =
   | { success: true; message: string }
@@ -15,21 +19,19 @@ export async function inviteCandidateToVacancyAction(
   candidateId: string,
   vacancyId: string
 ): Promise<InviteCandidateResult> {
-  if (!candidateId || !vacancyId) {
-    return { success: false, error: "Identificadores de candidato y vacante obligatorios." };
+  if (!isValidUuid(candidateId) || !isValidUuid(vacancyId)) {
+    return { success: false, error: "Identificadores de candidato y vacante inválidos." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para enviar invitaciones." };
+  const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+    action: "inviteCandidateToVacancyAction",
+    unauthenticatedMessage: "No autorizado. Inicie sesión para enviar invitaciones.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     // 1. Obtener datos de la empresa y la vacante
@@ -74,7 +76,12 @@ export async function inviteCandidateToVacancyAction(
       message: `Invitación enviada exitosamente al candidato para la vacante "${vacancyTitle}".`,
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Error inesperado al invitar al candidato.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error inesperado al invitar al candidato.", {
+        action: "inviteCandidateToVacancyAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }

@@ -1,8 +1,11 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 import {
   accountingAccountsConfigSchema,
   adjustBonusesSchema,
@@ -76,20 +79,16 @@ export async function adjustEmployeeBonusesAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "adjustEmployeeBonusesAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyPayrollService(supabase);
-    const result = await service.adjustEmployeeBonuses(companyScopeId, parsed.data);
+    const service = new CompanyPayrollService(guard.supabase);
+    const result = await service.adjustEmployeeBonuses(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company");
@@ -100,8 +99,13 @@ export async function adjustEmployeeBonusesAction(
       payrollId: result.payrollId,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al ajustar bonos.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al ajustar bonos.", {
+        action: "adjustEmployeeBonusesAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -118,20 +122,16 @@ export async function disperseCompanyPayrollAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "disperseCompanyPayrollAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyPayrollService(supabase);
-    const result = await service.disperseCurrentPeriodPayroll(companyScopeId, parsed.data);
+    const service = new CompanyPayrollService(guard.supabase);
+    const result = await service.disperseCurrentPeriodPayroll(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company");
@@ -142,8 +142,13 @@ export async function disperseCompanyPayrollAction(
       payrollId: result.payrollId,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al dispersar nómina.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al dispersar nómina.", {
+        action: "disperseCompanyPayrollAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -166,20 +171,16 @@ export async function updateEmployeeBankDetailsAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "updateEmployeeBankDetailsAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyPayrollService(supabase);
-    await service.updateEmployeeBankDetails(companyScopeId, parsed.data);
+    const service = new CompanyPayrollService(guard.supabase);
+    await service.updateEmployeeBankDetails(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company/employees");
@@ -190,8 +191,13 @@ export async function updateEmployeeBankDetailsAction(
       employeeId: parsed.data.employeeId,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al actualizar datos bancarios.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al actualizar datos bancarios.", {
+        action: "updateEmployeeBankDetailsAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -207,20 +213,16 @@ export async function updateEmployeeInfonavitAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "updateEmployeeInfonavitAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyPayrollService(supabase);
-    await service.updateEmployeeInfonavit(companyScopeId, parsed.data);
+    const service = new CompanyPayrollService(guard.supabase);
+    await service.updateEmployeeInfonavit(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company/employees");
@@ -230,8 +232,13 @@ export async function updateEmployeeInfonavitAction(
       data: { employeeId: parsed.data.employeeId },
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al guardar crédito INFONAVIT.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al guardar crédito INFONAVIT.", {
+        action: "updateEmployeeInfonavitAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -247,21 +254,17 @@ export async function stampPayrollPeriodAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "stampPayrollPeriodAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const pacProvider = await resolvePacProviderForCompany(companyScopeId);
-    const service = new CompanyPayrollService(supabase, undefined, undefined, pacProvider);
-    const result = await service.stampPayrollPeriod(companyScopeId, parsed.data);
+    const pacProvider = await resolvePacProviderForCompany(guard.companyId);
+    const service = new CompanyPayrollService(guard.supabase, undefined, undefined, pacProvider);
+    const result = await service.stampPayrollPeriod(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company");
@@ -271,8 +274,13 @@ export async function stampPayrollPeriodAction(
       data: result,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al timbrar nómina con PAC.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al timbrar nómina con PAC.", {
+        action: "stampPayrollPeriodAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -288,20 +296,16 @@ export async function closePayrollPeriodAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "closePayrollPeriodAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyPayrollService(supabase);
-    const payroll = await service.closePayrollPeriod(companyScopeId, parsed.data);
+    const service = new CompanyPayrollService(guard.supabase);
+    const payroll = await service.closePayrollPeriod(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company");
@@ -312,8 +316,13 @@ export async function closePayrollPeriodAction(
       payroll,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al cerrar periodo de nómina.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al cerrar periodo de nómina.", {
+        action: "closePayrollPeriodAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -331,26 +340,26 @@ export async function stampPayrollItemAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "stampPayrollItemAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const pacProvider = await resolvePacProviderForCompany(companyId);
-    const service = new CompanyPayrollService(supabase, undefined, undefined, pacProvider);
-    const data = await service.stampSinglePayrollItem(companyId, parsed.data);
+    const pacProvider = await resolvePacProviderForCompany(guard.companyId);
+    const service = new CompanyPayrollService(guard.supabase, undefined, undefined, pacProvider);
+    const data = await service.stampSinglePayrollItem(guard.companyId, parsed.data);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data };
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Error inesperado al re-timbrar recibo.",
+      error: sanitizeActionError(error, "Error inesperado al re-timbrar recibo.", {
+        action: "stampPayrollItemAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -369,26 +378,26 @@ export async function cancelPayrollItemCfdiAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "cancelPayrollItemCfdiAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const pacProvider = await resolvePacProviderForCompany(companyId);
-    const service = new CompanyPayrollService(supabase, undefined, undefined, pacProvider);
-    const data = await service.cancelPayrollItemCfdi(companyId, parsed.data);
+    const pacProvider = await resolvePacProviderForCompany(guard.companyId);
+    const service = new CompanyPayrollService(guard.supabase, undefined, undefined, pacProvider);
+    const data = await service.cancelPayrollItemCfdi(guard.companyId, parsed.data);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data };
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Error inesperado al cancelar CFDI.",
+      error: sanitizeActionError(error, "Error inesperado al cancelar CFDI.", {
+        action: "cancelPayrollItemCfdiAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -409,25 +418,25 @@ export async function createSpecialPayrollRunAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createSpecialPayrollRunAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyPayrollService(supabase);
-    const data = await service.createSpecialPayrollRun(companyId, parsed.data);
+    const service = new CompanyPayrollService(guard.supabase);
+    const data = await service.createSpecialPayrollRun(guard.companyId, parsed.data);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data };
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Error inesperado al crear corrida especial.",
+      error: sanitizeActionError(error, "Error inesperado al crear corrida especial.", {
+        action: "createSpecialPayrollRunAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -446,28 +455,26 @@ export async function createSettlementPayrollRunAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createSettlementPayrollRunAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyPayrollService(supabase);
-    const data = await service.createSettlementPayrollRun(companyId, parsed.data);
+    const service = new CompanyPayrollService(guard.supabase);
+    const data = await service.createSettlementPayrollRun(guard.companyId, parsed.data);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data };
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Error inesperado al crear corrida de finiquito/liquidación.",
+      error: sanitizeActionError(
+        error,
+        "Error inesperado al crear corrida de finiquito/liquidación.",
+        { action: "createSettlementPayrollRunAction", correlationId: guard.correlationId }
+      ),
     };
   }
 }
@@ -484,18 +491,19 @@ export async function getPayrollItemOfficialDownloadUrlAction(rawInput: {
     return { success: false, error: "Identificador de recibo inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "getPayrollItemOfficialDownloadUrlAction",
+  });
+  if (!guard.ok) return { success: false, error: guard.error };
 
-  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-  const { data: item } = await supabase
+  const format =
+    rawInput.format === "xml" || rawInput.format === "zip" ? rawInput.format : "pdf";
+
+  const { data: item } = await guard.supabase
     .from("company_payroll_items")
     .select("id, facturapi_invoice_id")
     .eq("id", parsed.data.itemId)
-    .eq("company_id", companyId)
+    .eq("company_id", guard.companyId)
     .maybeSingle();
 
   if (!item?.facturapi_invoice_id) {
@@ -508,15 +516,18 @@ export async function getPayrollItemOfficialDownloadUrlAction(rawInput: {
   try {
     const delivery = new FacturapiDeliveryService();
     const res = await delivery.getOfficialDownloadUrl(
-      companyId,
+      guard.companyId,
       item.facturapi_invoice_id,
-      rawInput.format ?? "pdf"
+      format
     );
     return { success: true, data: { url: res.url, filename: res.filename } };
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "No se pudo obtener el PDF oficial.",
+      error: sanitizeActionError(error, "No se pudo obtener el PDF oficial.", {
+        action: "getPayrollItemOfficialDownloadUrlAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -533,18 +544,16 @@ export async function sendPayrollItemByEmailAction(rawInput: {
     return { success: false, error: "Identificador de recibo inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "sendPayrollItemByEmailAction",
+  });
+  if (!guard.ok) return { success: false, error: guard.error };
 
-  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-  const { data: item } = await supabase
+  const { data: item } = await guard.supabase
     .from("company_payroll_items")
     .select("id, employee_id, facturapi_invoice_id")
     .eq("id", parsed.data.itemId)
-    .eq("company_id", companyId)
+    .eq("company_id", guard.companyId)
     .maybeSingle();
 
   if (!item?.facturapi_invoice_id) {
@@ -555,12 +564,15 @@ export async function sendPayrollItemByEmailAction(rawInput: {
   }
 
   let targetEmail = rawInput.email?.trim() || undefined;
+  if (targetEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+    return { success: false, error: "Correo electrónico inválido." };
+  }
   if (!targetEmail) {
-    const { data: emp } = await supabase
+    const { data: emp } = await guard.supabase
       .from("company_employees")
       .select("email")
       .eq("id", item.employee_id)
-      .eq("company_id", companyId)
+      .eq("company_id", guard.companyId)
       .maybeSingle();
     targetEmail = emp?.email?.trim() || undefined;
   }
@@ -575,7 +587,7 @@ export async function sendPayrollItemByEmailAction(rawInput: {
   try {
     const delivery = new FacturapiDeliveryService();
     const res = await delivery.sendInvoiceByEmail(
-      companyId,
+      guard.companyId,
       item.facturapi_invoice_id,
       targetEmail
     );
@@ -583,7 +595,10 @@ export async function sendPayrollItemByEmailAction(rawInput: {
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "No se pudo enviar el CFDI por correo.",
+      error: sanitizeActionError(error, "No se pudo enviar el CFDI por correo.", {
+        action: "sendPayrollItemByEmailAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -606,18 +621,16 @@ export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
     return { success: false, error: "Identificador de nómina inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "sendPayrollPeriodReceiptsByEmailAction",
+  });
+  if (!guard.ok) return { success: false, error: guard.error };
 
-  const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-  const { data: items } = await supabase
+  const { data: items } = await guard.supabase
     .from("company_payroll_items")
     .select("id, employee_id, employee_name, facturapi_invoice_id, cfdi_status")
     .eq("payroll_id", parsed.data.payrollId)
-    .eq("company_id", companyId)
+    .eq("company_id", guard.companyId)
     .eq("cfdi_status", "timbrado");
 
   const stampedItems = items ?? [];
@@ -629,10 +642,10 @@ export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
   }
 
   const employeeIds = Array.from(new Set(stampedItems.map((row) => row.employee_id)));
-  const { data: employees } = await supabase
+  const { data: employees } = await guard.supabase
     .from("company_employees")
     .select("id, email")
-    .eq("company_id", companyId)
+    .eq("company_id", guard.companyId)
     .in("id", employeeIds);
 
   const emailByEmployeeId = new Map(
@@ -642,7 +655,7 @@ export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
   try {
     const delivery = new FacturapiDeliveryService();
     const batch = await delivery.sendBatchInvoicesByEmail(
-      companyId,
+      guard.companyId,
       stampedItems.map((row) => ({
         itemId: row.id,
         employeeName: row.employee_name,
@@ -663,10 +676,10 @@ export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "No se pudo completar el envío masivo de recibos.",
+      error: sanitizeActionError(error, "No se pudo completar el envío masivo de recibos.", {
+        action: "sendPayrollPeriodReceiptsByEmailAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -683,24 +696,22 @@ export async function calculateAnnualIsrAdjustmentAction(rawInput: {
     return { success: false, error: "Ejercicio fiscal inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "calculateAnnualIsrAdjustmentAction",
+  });
+  if (!guard.ok) return { success: false, error: guard.error };
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-    const service = new AnnualIsrAdjustmentService(supabase);
-    const summary = await service.computeForYear(companyId, year);
+    const service = new AnnualIsrAdjustmentService(guard.supabase);
+    const summary = await service.computeForYear(guard.companyId, year);
     return { success: true, data: summary };
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "No se pudo calcular el Ajuste Anual de ISR.",
+      error: sanitizeActionError(error, "No se pudo calcular el Ajuste Anual de ISR.", {
+        action: "calculateAnnualIsrAdjustmentAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -729,17 +740,15 @@ export async function createAnnualIsrPayrollRunAction(rawInput: {
       ? rawInput.payoutDate
       : `${year}-12-31`;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createAnnualIsrPayrollRunAction",
+  });
+  if (!guard.ok) return { success: false, error: guard.error };
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-    const service = new AnnualIsrAdjustmentService(supabase);
+    const service = new AnnualIsrAdjustmentService(guard.supabase);
     const result = await service.createExtraordinaryRun({
-      companyId,
+      companyId: guard.companyId,
       fiscalYear: year,
       payoutDate,
     });
@@ -748,10 +757,11 @@ export async function createAnnualIsrPayrollRunAction(rawInput: {
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "No se pudo generar la corrida extraordinaria de Ajuste Anual.",
+      error: sanitizeActionError(
+        error,
+        "No se pudo generar la corrida extraordinaria de Ajuste Anual.",
+        { action: "createAnnualIsrPayrollRunAction", correlationId: guard.correlationId }
+      ),
     };
   }
 }
@@ -762,18 +772,16 @@ export async function createAnnualIsrPayrollRunAction(rawInput: {
 export async function getCompanyAccountingAccountsAction(): Promise<
   ActionResponse<AccountingAccountsConfig>
 > {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "getCompanyAccountingAccountsAction",
+  });
+  if (!guard.ok) return { success: false, error: guard.error };
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-    const { data } = await supabase
+    const { data } = await guard.supabase
       .from("company_profiles")
       .select("payroll_impact_config")
-      .eq("id", companyId)
+      .eq("id", guard.companyId)
       .maybeSingle();
 
     const rawConfig =
@@ -791,7 +799,10 @@ export async function getCompanyAccountingAccountsAction(): Promise<
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "No se pudieron cargar las cuentas contables.",
+      error: sanitizeActionError(error, "No se pudieron cargar las cuentas contables.", {
+        action: "getCompanyAccountingAccountsAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -810,18 +821,16 @@ export async function saveCompanyAccountingAccountsAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "saveCompanyAccountingAccountsAction",
+  });
+  if (!guard.ok) return { success: false, error: guard.error };
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-    const { data: current } = await supabase
+    const { data: current } = await guard.supabase
       .from("company_profiles")
       .select("payroll_impact_config")
-      .eq("id", companyId)
+      .eq("id", guard.companyId)
       .maybeSingle();
 
     const existingObj =
@@ -836,16 +845,23 @@ export async function saveCompanyAccountingAccountsAction(
       accountingAccounts: parsed.data,
     } as unknown as Json;
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
       .from("company_profiles")
       .update({
         payroll_impact_config: nextConfig,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", companyId);
+      .eq("id", guard.companyId);
 
     if (error) {
-      return { success: false, error: error.message };
+      return {
+        success: false,
+        error: sanitizeActionError(
+          new Error(error.message),
+          "No se pudieron guardar las cuentas contables.",
+          { action: "saveCompanyAccountingAccountsAction", correlationId: guard.correlationId }
+        ),
+      };
     }
 
     revalidatePath("/dashboard/company/payroll");
@@ -853,7 +869,10 @@ export async function saveCompanyAccountingAccountsAction(
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "No se pudieron guardar las cuentas contables.",
+      error: sanitizeActionError(error, "No se pudieron guardar las cuentas contables.", {
+        action: "saveCompanyAccountingAccountsAction",
+        correlationId: guard.correlationId,
+      }),
     };
   }
 }
@@ -876,26 +895,25 @@ export async function replaceAndCancelPayrollItemCfdiAction(rawInput: {
     return { success: false, error: "Identificador de recibo inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "replaceAndCancelPayrollItemCfdiAction",
+  });
+  if (!guard.ok) return { success: false, error: guard.error };
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-    const pacProvider = await resolvePacProviderForCompany(companyId);
-    const service = new CompanyPayrollService(supabase, undefined, undefined, pacProvider);
-    const result = await service.replaceAndCancelPayrollItemCfdi(companyId, parsed.data.itemId);
+    const pacProvider = await resolvePacProviderForCompany(guard.companyId);
+    const service = new CompanyPayrollService(guard.supabase, undefined, undefined, pacProvider);
+    const result = await service.replaceAndCancelPayrollItemCfdi(guard.companyId, parsed.data.itemId);
     revalidatePath("/dashboard/company/payroll");
     return { success: true, data: result };
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "No se pudo completar la sustitución y cancelación SAT 01.",
+      error: sanitizeActionError(
+        error,
+        "No se pudo completar la sustitución y cancelación SAT 01.",
+        { action: "replaceAndCancelPayrollItemCfdiAction", correlationId: guard.correlationId }
+      ),
     };
   }
 }

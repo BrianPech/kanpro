@@ -231,6 +231,20 @@ export function resolveModuleFromPath(urlOrPath: string): CompanyModuleDefinitio
   );
 }
 
+export function isCompanyModuleEnabled(
+  moduleKey: CompanyModuleKey,
+  enabledModules?: readonly string[]
+): boolean {
+  const mod = COMPANY_MODULES.find((item) => item.key === moduleKey);
+  if (!mod || mod.alwaysEnabled) {
+    return true;
+  }
+  if (!enabledModules || enabledModules.length === 0) {
+    return true;
+  }
+  return enabledModules.includes(moduleKey);
+}
+
 export function isCompanyRouteAllowed(
   urlOrPath: string,
   enabledModules?: readonly string[]

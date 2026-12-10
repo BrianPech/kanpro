@@ -4,6 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { companyTenantService } from "../services/company-tenant.service";
 import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
+import {
   mobileCheckInSchema,
   manualAttendanceSchema,
   authorizeOvertimeSchema,
@@ -77,7 +82,7 @@ export async function recordAttendanceCheckInAction(
   }
 
   try {
-    let resolvedCompanyId = user.id;
+    let resolvedCompanyId: string | null = null;
 
     const empTable = supabase.from("company_employees");
     if (empTable?.select) {
@@ -88,31 +93,50 @@ export async function recordAttendanceCheckInAction(
         ? empQuery.maybeSingle()
         : empQuery.single());
 
-      if (employeeRecord?.company_id) {
-        if (
-          employeeRecord.status &&
-          employeeRecord.status !== "active" &&
-          employeeRecord.status !== "onboarding"
-        ) {
-          return {
-            success: false,
-            error: "Colaborador inactivo en la plantilla de la empresa.",
-          };
-        }
-
-        const isMember = await companyTenantService.verifyUserMembership(user.id, employeeRecord.company_id, supabase);
-        const isCompanyOwner = employeeRecord.company_id === user.id || !!isMember;
-        const isLinkedEmployee = employeeRecord.employee_id === user.id;
-
-        if (!isCompanyOwner && !isLinkedEmployee) {
-          return {
-            success: false,
-            error: "No tienes autorización para registrar asistencia de este colaborador.",
-          };
-        }
-
-        resolvedCompanyId = employeeRecord.company_id;
+      if (!employeeRecord?.company_id) {
+        return {
+          success: false,
+          error: "Colaborador no encontrado en la plantilla de la empresa.",
+        };
       }
+
+      if (
+        employeeRecord.status &&
+        employeeRecord.status !== "active" &&
+        employeeRecord.status !== "onboarding"
+      ) {
+        return {
+          success: false,
+          error: "Colaborador inactivo en la plantilla de la empresa.",
+        };
+      }
+
+      const memberRole = await companyTenantService.verifyUserMembership(
+        user.id,
+        employeeRecord.company_id,
+        supabase
+      );
+      const isCompanyAdmin =
+        employeeRecord.company_id === user.id ||
+        memberRole === "owner" ||
+        memberRole === "admin";
+      const isLinkedEmployee = employeeRecord.employee_id === user.id;
+
+      if (!isCompanyAdmin && !isLinkedEmployee) {
+        return {
+          success: false,
+          error: "No tienes autorización para registrar asistencia de este colaborador.",
+        };
+      }
+
+      resolvedCompanyId = employeeRecord.company_id;
+    }
+
+    if (!resolvedCompanyId) {
+      return {
+        success: false,
+        error: "No se pudo verificar la empresa del colaborador.",
+      };
     }
 
     const service = new CompanyAttendanceService(supabase);
@@ -153,20 +177,16 @@ export async function createManualAttendanceAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createManualAttendanceAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyAttendanceService(supabase);
-    const record = await service.createManualAttendance(companyScopeId, parsed.data);
+    const service = new CompanyAttendanceService(guard.supabase);
+    const record = await service.createManualAttendance(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/attendance");
     revalidatePath("/dashboard/company");
@@ -177,8 +197,13 @@ export async function createManualAttendanceAction(
       record,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al guardar asistencia manual.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al guardar asistencia manual.", {
+        action: "createManualAttendanceAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -194,20 +219,16 @@ export async function authorizeOvertimeAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "authorizeOvertimeAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyAttendanceService(supabase);
-    const record = await service.authorizeOvertime(companyScopeId, parsed.data);
+    const service = new CompanyAttendanceService(guard.supabase);
+    const record = await service.authorizeOvertime(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/attendance");
     revalidatePath("/dashboard/company/payroll");
@@ -218,8 +239,13 @@ export async function authorizeOvertimeAction(
       record,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al autorizar horas extras.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al autorizar horas extras.", {
+        action: "authorizeOvertimeAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -235,21 +261,17 @@ export async function reviewAttendanceJustificationAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "reviewAttendanceJustificationAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyAttendanceService(supabase);
-    const reviewerEmail = user.email || "Recursos Humanos";
-    const record = await service.reviewJustification(companyScopeId, reviewerEmail, parsed.data);
+    const service = new CompanyAttendanceService(guard.supabase);
+    const reviewerEmail = guard.user.email || "Recursos Humanos";
+    const record = await service.reviewJustification(guard.companyId, reviewerEmail, parsed.data);
 
     revalidatePath("/dashboard/company/attendance");
     revalidatePath("/dashboard/company/payroll");
@@ -260,8 +282,13 @@ export async function reviewAttendanceJustificationAction(
       record,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al resolver justificante.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al resolver justificante.", {
+        action: "reviewAttendanceJustificationAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -279,20 +306,16 @@ export async function getEmployeeAttendanceHistoryAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "getEmployeeAttendanceHistoryAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyAttendanceService(supabase);
-    const history = await service.getEmployeeAttendanceHistory(companyScopeId, parsed.data);
+    const service = new CompanyAttendanceService(guard.supabase);
+    const history = await service.getEmployeeAttendanceHistory(guard.companyId, parsed.data);
 
     return {
       success: true,
@@ -300,7 +323,12 @@ export async function getEmployeeAttendanceHistoryAction(
       history,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al consultar expediente.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al consultar expediente.", {
+        action: "getEmployeeAttendanceHistoryAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }

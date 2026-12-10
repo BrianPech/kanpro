@@ -23,34 +23,35 @@ export interface CompanyPacPublicConfig {
 
 type FacturapiOrganizationsClient = Pick<Facturapi, "organizations">;
 
-function resolveEncryptionKey(): Buffer {
-  const rawSecret =
-    process.env.FACTURAPI_KEY_ENCRYPTION_SECRET?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!rawSecret) {
-    throw new Error(
-      "Falta FACTURAPI_KEY_ENCRYPTION_SECRET (o SUPABASE_SERVICE_ROLE_KEY) para cifrar llaves PAC."
-    );
-  }
+const PAC_CIPHER_V2_PREFIX = "v2:";
+
+function deriveAes256Key(rawSecret: string): Buffer {
   return createHash("sha256").update(rawSecret, "utf8").digest();
 }
 
-export function encryptPacSecret(plaintext: string): string {
-  const key = resolveEncryptionKey();
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
-  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-  return `${iv.toString("base64")}.${authTag.toString("base64")}.${encrypted.toString("base64")}`;
+function resolvePrimaryEncryptionKey(): Buffer {
+  const rawSecret = process.env.FACTURAPI_KEY_ENCRYPTION_SECRET?.trim();
+  if (!rawSecret) {
+    throw new Error(
+      "Falta FACTURAPI_KEY_ENCRYPTION_SECRET para cifrar o descifrar llaves PAC."
+    );
+  }
+  return deriveAes256Key(rawSecret);
 }
 
-export function decryptPacSecret(ciphertext: string): string {
-  const parts = ciphertext.split(".");
+function resolveLegacyEncryptionKey(): Buffer | null {
+  if (process.env.FACTURAPI_ALLOW_LEGACY_KEY_FALLBACK !== "true") {
+    return null;
+  }
+  const legacySecret = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return legacySecret ? deriveAes256Key(legacySecret) : null;
+}
+
+function decryptAes256GcmParts(parts: string[], key: Buffer): string {
   if (parts.length !== 3) {
     throw new Error("Formato de secreto PAC cifrado inválido.");
   }
   const [ivB64, tagB64, dataB64] = parts;
-  const key = resolveEncryptionKey();
   const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivB64, "base64"));
   decipher.setAuthTag(Buffer.from(tagB64, "base64"));
   const decrypted = Buffer.concat([
@@ -58,6 +59,45 @@ export function decryptPacSecret(ciphertext: string): string {
     decipher.final(),
   ]);
   return decrypted.toString("utf8");
+}
+
+export function encryptPacSecret(plaintext: string): string {
+  const key = resolvePrimaryEncryptionKey();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `${PAC_CIPHER_V2_PREFIX}${iv.toString("base64")}.${authTag.toString("base64")}.${encrypted.toString("base64")}`;
+}
+
+export function decryptPacSecret(ciphertext: string): string {
+  if (ciphertext.startsWith(PAC_CIPHER_V2_PREFIX)) {
+    const payload = ciphertext.slice(PAC_CIPHER_V2_PREFIX.length);
+    return decryptAes256GcmParts(payload.split("."), resolvePrimaryEncryptionKey());
+  }
+
+  const parts = ciphertext.split(".");
+  if (parts.length !== 3) {
+    throw new Error("Formato de secreto PAC cifrado inválido.");
+  }
+
+  const primaryRaw = process.env.FACTURAPI_KEY_ENCRYPTION_SECRET?.trim();
+  if (primaryRaw) {
+    try {
+      return decryptAes256GcmParts(parts, deriveAes256Key(primaryRaw));
+    } catch {
+      // Intenta fallback legacy solo si está explícitamente habilitado durante la ventana de rotación
+    }
+  }
+
+  const legacyKey = resolveLegacyEncryptionKey();
+  if (legacyKey) {
+    const decrypted = decryptAes256GcmParts(parts, legacyKey);
+    console.warn("[pac-crypto] Legacy PAC ciphertext decrypted; re-encryption to v2 pending.");
+    return decrypted;
+  }
+
+  throw new Error("No se pudo descifrar el secreto PAC con FACTURAPI_KEY_ENCRYPTION_SECRET.");
 }
 
 function toPublicConfig(row: CompanyPacConfigRow): CompanyPacPublicConfig {

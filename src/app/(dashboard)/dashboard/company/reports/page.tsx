@@ -1,4 +1,6 @@
 import * as React from "react";
+import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
+import { isCompanyModuleEnabled } from "@/modules/company/config/demo-rollout";
 import { getCompanyReportsData } from "@/modules/company/services/company-reports";
 import { CompanyReportsView } from "@/modules/company/components/reports/company-reports-view";
 
@@ -9,6 +11,11 @@ export const metadata = {
 };
 
 export default async function CompanyReportsPage() {
+  const { enabledCompanyModules } = await getDashboardSession();
+  if (!isCompanyModuleEnabled("reports", enabledCompanyModules)) {
+    return null;
+  }
+
   const reportsData = await getCompanyReportsData();
 
   return <CompanyReportsView initialData={reportsData} />;

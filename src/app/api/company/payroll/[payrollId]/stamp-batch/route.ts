@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
-import { companyTenantService } from "@/modules/company/services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "@/modules/company/actions/_shared/action-guard";
 import { CompanyPayrollService } from "@/modules/company/services/company-payroll";
 import { resolvePacProviderForCompany } from "@/modules/company/services/pac-provider.factory";
 import { PayrollStampingJobService } from "@/modules/company/services/payroll-stamping-job.service";
@@ -32,20 +36,26 @@ export async function GET(
     return NextResponse.json({ error: "Identificador de nómina inválido." }, { status: 400 });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "No autorizado." }, { status: 401 });
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "GET /api/company/payroll/[payrollId]/stamp-batch",
+  });
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-    const jobService = new PayrollStampingJobService(supabase);
-    const job = await jobService.getLatestJob(companyId, payrollId);
+    const jobService = new PayrollStampingJobService(guard.supabase);
+    const job = await jobService.getLatestJob(guard.companyId, payrollId);
     return NextResponse.json({ job });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "No se pudo consultar el estado del timbrado." },
+      {
+        error: sanitizeActionError(
+          error,
+          "No se pudo consultar el estado del timbrado.",
+          { action: "GET stamp-batch", correlationId: guard.correlationId }
+        ),
+      },
       { status: 500 }
     );
   }
@@ -75,20 +85,14 @@ export async function POST(
     );
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "No autorizado." }, { status: 401 });
-
-  let companyId: string;
-  try {
-    const scope = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-    companyId = scope.companyId;
-  } catch {
-    return NextResponse.json({ error: "Sin acceso a la empresa." }, { status: 403 });
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "POST /api/company/payroll/[payrollId]/stamp-batch",
+  });
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
+  const { supabase, user, companyId } = guard;
   const jobService = new PayrollStampingJobService(supabase);
 
   try {
@@ -99,11 +103,13 @@ export async function POST(
         userId: user.id,
         batchSize: parsed.data.batchSize,
       });
+      revalidatePath("/dashboard/company/payroll");
       return NextResponse.json({ job });
     }
 
     if (parsed.data.action === "cancel") {
       const job = await jobService.cancelJob(companyId, parsed.data.jobId);
+      revalidatePath("/dashboard/company/payroll");
       return NextResponse.json({ job });
     }
 
@@ -114,12 +120,16 @@ export async function POST(
       jobId: parsed.data.jobId,
       payrollService,
     });
+    revalidatePath("/dashboard/company/payroll");
     return NextResponse.json({ job });
   } catch (error) {
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Error procesando el lote de timbrado masivo.",
+        error: sanitizeActionError(
+          error,
+          "Error procesando el lote de timbrado masivo.",
+          { action: "POST stamp-batch", correlationId: guard.correlationId }
+        ),
       },
       { status: 500 }
     );

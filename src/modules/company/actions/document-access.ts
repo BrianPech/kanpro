@@ -20,6 +20,11 @@ import {
   type CandidateCvResponse,
 } from "../services/company-document-access";
 import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ATS_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 
 type RequestDocumentAccessActionResult =
   | {
@@ -62,23 +67,17 @@ export async function requestDocumentAccess(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+    action: "requestDocumentAccess",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId: companyScopeId } =
-      await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
     const result = await CompanyDocumentAccessService.requestDocumentAccess(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       parsed.data
     );
 
@@ -96,9 +95,14 @@ export async function requestDocumentAccess(
       message: result.message,
     };
   } catch (err) {
-    const errorMsg =
-      err instanceof Error ? err.message : "No se pudo enviar la solicitud de documentos.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(
+        err,
+        "No se pudo enviar la solicitud de documentos.",
+        { action: "requestDocumentAccess", correlationId: guard.correlationId }
+      ),
+    };
   }
 }
 
@@ -276,13 +280,10 @@ export async function getCandidateCvDocument(
   }
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
+    const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+      action: "getCandidateCvDocument",
+    });
+    if (!guard.ok) {
       return {
         hasUploadedCv: false,
         cvUrl: null,
@@ -298,12 +299,9 @@ export async function getCandidateCvDocument(
       // In tests or if service role key is absent, fallback to supabase client
     }
 
-    const { companyId: companyScopeId } =
-      await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
     return await CompanyDocumentAccessService.getCandidateCvDocument(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       parsed.data,
       storageClient
     );

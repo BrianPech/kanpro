@@ -798,14 +798,12 @@ export class CompanyPayrollService {
           payrollItemId,
           emp.recurringDeductions
         );
-        if (typeof itemsTable.update === "function" && (emp.recurringDeductionsTotal ?? 0) > 0) {
-          await itemsTable
-            .update({ other_recurring_deductions: emp.recurringDeductionsTotal ?? 0 })
-            .eq("id", payrollItemId)
-            .eq("company_id", companyId);
-        }
-      } catch {
-        // No bloquear la dispersión si el entorno de pruebas no expone el RPC de amortización
+      } catch (err) {
+        console.warn("[company-payroll] recurring amortization skipped:", {
+          companyId,
+          payrollItemId,
+          message: err instanceof Error ? err.message : String(err),
+        });
       }
     }
   }
@@ -898,6 +896,7 @@ export class CompanyPayrollService {
         imss_deduction: emp.imssDeduction,
         isr_estimated: emp.isrEstimated,
         infonavit_deduction: emp.infonavitDeduction ?? 0,
+        other_recurring_deductions: emp.recurringDeductionsTotal ?? 0,
         total_perceptions: emp.totalPerceptions,
         total_deductions: emp.totalDeductions,
         net_pay: emp.netPayEstimated,

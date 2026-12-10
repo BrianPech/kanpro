@@ -1,6 +1,5 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import * as nextCache from "next/cache";
 import {
   cloneVacancySchema,
@@ -19,7 +18,13 @@ import {
   type VacancyRow,
   type VacancyWithApplicantCount,
 } from "../services/company-vacancies";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  COMPANY_ALL_ROLES,
+  COMPANY_ATS_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 
 interface ActionResponse<T> {
   success: boolean;
@@ -58,9 +63,9 @@ type CreateVacancyActionResult =
     };
 
 /**
- * Revalida la caché de la página de gestión de vacantes y rutas públicas asociadas.
+ * Helper interno (no exportado como Server Action pública) para revalidar vacantes.
  */
-export async function revalidateVacancies(): Promise<void> {
+async function revalidateVacancies(): Promise<void> {
   nextCache.revalidatePath("/dashboard/company/vacancies");
   nextCache.revalidatePath("/dashboard/candidate/discovery");
   nextCache.revalidatePath("/dashboard/company");
@@ -82,32 +87,26 @@ export type GetCompanyVacanciesActionResult =
  * Obtiene la lista de vacantes de la empresa activa con el conteo de postulaciones.
  */
 export async function getCompanyVacanciesAction(): Promise<GetCompanyVacanciesActionResult> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return {
-      success: false,
-      error: "No autorizado. Inicia sesión para continuar.",
-    };
+  const guard = await requireCompanyActionScope(COMPANY_ALL_ROLES, {
+    action: "getCompanyVacanciesAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
-    const service = new CompanyVacanciesService(supabase);
-    const vacancies = await service.getVacanciesWithCounts(companyId);
+    const service = new CompanyVacanciesService(guard.supabase);
+    const vacancies = await service.getVacanciesWithCounts(guard.companyId);
 
     return { success: true, data: vacancies };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "No se pudieron cargar las vacantes.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudieron cargar las vacantes.", {
+        action: "getCompanyVacanciesAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -127,26 +126,19 @@ export async function cloneVacancyAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+    action: "cloneVacancyAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
-    const service = new CompanyVacanciesService(supabase);
+    const service = new CompanyVacanciesService(guard.supabase);
     const result = await service.cloneVacancy(
-      companyId,
+      guard.companyId,
       parsed.data.vacancyId,
-      user.id
+      guard.user.id
     );
 
     await revalidateVacancies();
@@ -158,9 +150,13 @@ export async function cloneVacancyAction(
       title: result.title,
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "No se pudo duplicar la vacante.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo duplicar la vacante.", {
+        action: "cloneVacancyAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -177,23 +173,16 @@ export async function createVacancyAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+    action: "createVacancyAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
-    const service = new CompanyVacanciesService(supabase);
-    const vacancy = await service.createVacancy(companyId, parsed.data, user.id);
+    const service = new CompanyVacanciesService(guard.supabase);
+    const vacancy = await service.createVacancy(guard.companyId, parsed.data, guard.user.id);
 
     await revalidateVacancies();
 
@@ -203,9 +192,13 @@ export async function createVacancyAction(
       vacancy,
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "No se pudo publicar la vacante.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo publicar la vacante.", {
+        action: "createVacancyAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -223,23 +216,16 @@ export async function updateVacancyAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+    action: "updateVacancyAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
-    const service = new CompanyVacanciesService(supabase);
-    const vacancy = await service.updateVacancy(companyId, vacancyId, parsed.data);
+    const service = new CompanyVacanciesService(guard.supabase);
+    const vacancy = await service.updateVacancy(guard.companyId, vacancyId, parsed.data);
 
     await revalidateVacancies();
 
@@ -249,9 +235,13 @@ export async function updateVacancyAction(
       vacancy,
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "No se pudo actualizar la vacante.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo actualizar la vacante.", {
+        action: "updateVacancyAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -268,26 +258,19 @@ export async function createExpressVacancyAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+    action: "createExpressVacancyAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
-    const service = new CompanyVacanciesService(supabase);
+    const service = new CompanyVacanciesService(guard.supabase);
     const vacancy = await service.createExpressVacancy(
-      companyId,
+      guard.companyId,
       parsed.data,
-      user.id
+      guard.user.id
     );
 
     await revalidateVacancies();
@@ -298,9 +281,13 @@ export async function createExpressVacancyAction(
       vacancy,
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "No se pudo crear la vacante exprés.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo crear la vacante exprés.", {
+        action: "createExpressVacancyAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -317,24 +304,17 @@ export async function toggleVacancyStatusAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+    action: "toggleVacancyStatusAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
-    const service = new CompanyVacanciesService(supabase);
+    const service = new CompanyVacanciesService(guard.supabase);
     const vacancy = await service.toggleVacancyStatus(
-      companyId,
+      guard.companyId,
       parsed.data.vacancyId,
       parsed.data.isActive,
       parsed.data.status
@@ -348,9 +328,13 @@ export async function toggleVacancyStatusAction(
       vacancy,
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "No se pudo actualizar el estado de la vacante.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo actualizar el estado de la vacante.", {
+        action: "toggleVacancyStatusAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -370,30 +354,27 @@ export async function deleteVacancyAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "deleteVacancyAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
-    const service = new CompanyVacanciesService(supabase);
-    await service.deleteVacancy(companyId, parsed.data.vacancyId);
+    const service = new CompanyVacanciesService(guard.supabase);
+    await service.deleteVacancy(guard.companyId, parsed.data.vacancyId);
 
     await revalidateVacancies();
 
     return { success: true };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "No se pudo eliminar la vacante.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo eliminar la vacante.", {
+        action: "deleteVacancyAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }

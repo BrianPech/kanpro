@@ -1,8 +1,11 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 import {
   createIncidentSchema,
   updateIncidentStatusSchema,
@@ -59,20 +62,17 @@ export async function createIncidentAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado. Inicia sesión para registrar la incidencia." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createIncidentAction",
+    unauthenticatedMessage: "No autorizado. Inicia sesión para registrar la incidencia.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyIncidentsService(supabase);
-    const incident = await service.createIncident(companyScopeId, parsed.data);
+    const service = new CompanyIncidentsService(guard.supabase);
+    const incident = await service.createIncident(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/incidents");
     revalidatePath("/dashboard/company");
@@ -84,8 +84,13 @@ export async function createIncidentAction(
       incident,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al registrar incidencia.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al registrar incidencia.", {
+        action: "createIncidentAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -101,20 +106,16 @@ export async function updateIncidentStatusAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "updateIncidentStatusAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyIncidentsService(supabase);
-    const record = await service.updateIncidentStatus(companyScopeId, parsed.data);
+    const service = new CompanyIncidentsService(guard.supabase);
+    const record = await service.updateIncidentStatus(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/incidents");
     revalidatePath("/dashboard/company");
@@ -126,8 +127,13 @@ export async function updateIncidentStatusAction(
       record,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al actualizar incidencia.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al actualizar incidencia.", {
+        action: "updateIncidentStatusAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -143,23 +149,20 @@ export async function deleteIncidentAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "deleteIncidentAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyIncidentsService(supabase);
-    await service.deleteIncident(companyScopeId, parsed.data.incidentId);
+    const service = new CompanyIncidentsService(guard.supabase);
+    await service.deleteIncident(guard.companyId, parsed.data.incidentId);
 
     revalidatePath("/dashboard/company/incidents");
     revalidatePath("/dashboard/company");
+    revalidatePath("/dashboard/company/payroll");
 
     return {
       success: true,
@@ -167,8 +170,13 @@ export async function deleteIncidentAction(
       id: parsed.data.incidentId,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al eliminar incidencia.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al eliminar incidencia.", {
+        action: "deleteIncidentAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -176,20 +184,16 @@ export async function deleteIncidentAction(
  * Obtiene todas las incidencias de la empresa desde la base de datos
  */
 export async function getCompanyIncidentsAction(): Promise<GetCompanyIncidentsActionResult> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, incidents: [], error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "getCompanyIncidentsAction",
+  });
+  if (!guard.ok) {
+    return { success: false, incidents: [], error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyIncidentsService(supabase);
-    const incidents = await service.getCompanyIncidents(companyScopeId);
+    const service = new CompanyIncidentsService(guard.supabase);
+    const incidents = await service.getCompanyIncidents(guard.companyId);
 
     return {
       success: true,
@@ -197,8 +201,14 @@ export async function getCompanyIncidentsAction(): Promise<GetCompanyIncidentsAc
       incidents,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error al obtener incidencias.";
-    return { success: false, incidents: [], error: errorMsg };
+    return {
+      success: false,
+      incidents: [],
+      error: sanitizeActionError(error, "Error al obtener incidencias.", {
+        action: "getCompanyIncidentsAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -213,25 +223,27 @@ export async function prepareIncidentEvidenceUploadAction(
     return { success: false, error: parsed.error.issues[0]?.message || "Archivo inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "prepareIncidentEvidenceUploadAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const target = await new IncidentEvidenceService(supabase).createUploadTarget(
-      companyScopeId,
+    const target = await new IncidentEvidenceService(guard.supabase).createUploadTarget(
+      guard.companyId,
       parsed.data
     );
     return { success: true, data: target };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al preparar la evidencia.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al preparar la evidencia.", {
+        action: "prepareIncidentEvidenceUploadAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -246,25 +258,27 @@ export async function getIncidentEvidenceUrlAction(
     return { success: false, error: parsed.error.issues[0]?.message || "ID de incidencia inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "getIncidentEvidenceUrlAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const url = await new IncidentEvidenceService(supabase).getEvidenceUrl(
-      companyScopeId,
+    const url = await new IncidentEvidenceService(guard.supabase).getEvidenceUrl(
+      guard.companyId,
       parsed.data.incidentId
     );
     return { success: true, data: { url } };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al abrir la evidencia.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al abrir la evidencia.", {
+        action: "getIncidentEvidenceUrlAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -279,24 +293,26 @@ export async function generateActaAdministrativaAction(
     return { success: false, error: parsed.error.issues[0]?.message || "ID de incidencia inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "generateActaAdministrativaAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const { fileName, pdf } = await new IncidentActaService(supabase).generate(
-      companyScopeId,
+    const { fileName, pdf } = await new IncidentActaService(guard.supabase).generate(
+      guard.companyId,
       parsed.data.incidentId
     );
     return { success: true, data: { fileName, base64: Buffer.from(pdf).toString("base64") } };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al generar el acta.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al generar el acta.", {
+        action: "generateActaAdministrativaAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }

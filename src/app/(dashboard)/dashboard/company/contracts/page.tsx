@@ -1,4 +1,5 @@
 import * as React from "react";
+import { redirect } from "next/navigation";
 import { getCompanyDashboardData } from "@/modules/company/services/company-dashboard";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
 import {
@@ -20,7 +21,7 @@ function getOptionalAdminClient() {
 }
 
 export default async function CompanyContractsPage() {
-  const { activeCompanyId } = await getDashboardSession();
+  const { activeCompanyId, activeCompanyRole } = await getDashboardSession();
   const [data, supabase] = await Promise.all([
     getCompanyDashboardData(activeCompanyId),
     createClient(),
@@ -30,14 +31,20 @@ export default async function CompanyContractsPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const targetCompanyId = activeCompanyId || user?.id;
+  if (!user) {
+    redirect("/login");
+  }
+
+  const targetCompanyId = activeCompanyId || user.id;
+  const canAccessContractsPii =
+    activeCompanyRole === "owner" || activeCompanyRole === "admin";
 
   let realContracts: ContractRecord[] = [];
   let realTerminations: TerminationRecord[] = [];
   let activeEmployees: ActiveEmployeeOption[] = [];
   let companyInfo: CompanyLegalInfo | undefined = undefined;
 
-  if (user && targetCompanyId) {
+  if (canAccessContractsPii && targetCompanyId) {
     const [contractsRes, terminationsRes, activeEmpsRes, companyProfileRes] = await Promise.all([
       supabase
         .from("company_contracts")

@@ -1,8 +1,11 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 import {
   createEvaluationSchema,
   deleteEvaluationSchema,
@@ -69,26 +72,20 @@ export async function createEvaluationAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión como empresa." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createEvaluationAction",
+    unauthenticatedMessage: "No autorizado. Inicie sesión como empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
     const result = await CompanyEvaluationsService.createEvaluation(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       parsed.data,
-      user.id
+      guard.user.id
     );
 
     revalidatePath("/dashboard/company/evaluations");
@@ -102,11 +99,14 @@ export async function createEvaluationAction(
       averageScore: result.averageScore,
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Error al registrar la evaluación en la base de datos.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(
+        err,
+        "Error al registrar la evaluación en la base de datos.",
+        { action: "createEvaluationAction", correlationId: guard.correlationId }
+      ),
+    };
   }
 }
 
@@ -123,33 +123,30 @@ export async function deleteEvaluationAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "deleteEvaluationAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
     await CompanyEvaluationsService.deleteEvaluation(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       parsed.data.evaluationId
     );
 
     revalidatePath("/dashboard/company/evaluations");
     return { success: true };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error al eliminar la evaluación.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al eliminar la evaluación.", {
+        action: "deleteEvaluationAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -166,24 +163,17 @@ export async function createNom035SurveyAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createNom035SurveyAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
     const result = await CompanyEvaluationsService.createNom035Survey(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       parsed.data
     );
 
@@ -198,11 +188,13 @@ export async function createNom035SurveyAction(
       riskLevel: result.riskLevel,
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Error al registrar la encuesta NOM-035.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al registrar la encuesta NOM-035.", {
+        action: "createNom035SurveyAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -219,32 +211,29 @@ export async function deleteNom035SurveyAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "deleteNom035SurveyAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
     await CompanyEvaluationsService.deleteNom035Survey(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       parsed.data.surveyId
     );
 
     revalidatePath("/dashboard/company/evaluations");
     return { success: true };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error al eliminar la encuesta NOM-035.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al eliminar la encuesta NOM-035.", {
+        action: "deleteNom035SurveyAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }

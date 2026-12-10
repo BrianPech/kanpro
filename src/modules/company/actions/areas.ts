@@ -1,8 +1,12 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  COMPANY_ALL_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 import {
   createDepartmentSchema,
   updateDepartmentSchema,
@@ -29,29 +33,29 @@ type ActionResult<T> =
 export async function getCompanyDepartmentsAction(): Promise<
   ActionResult<DepartmentWithStats[]>
 > {
+  const guard = await requireCompanyActionScope(COMPANY_ALL_ROLES, {
+    action: "getCompanyDepartmentsAction",
+    unauthenticatedMessage: "Sesión no válida o expirada.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
+  }
+
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Sesión no válida o expirada." };
-    }
-
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
     const departments = await CompanyAreasService.getCompanyDepartments(
-      supabase,
-      companyScopeId
+      guard.supabase,
+      guard.companyId
     );
 
     return { success: true, data: departments };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error al consultar las áreas.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al consultar las áreas.", {
+        action: "getCompanyDepartmentsAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -69,21 +73,17 @@ export async function createDepartmentAction(
       return { success: false, error: firstError };
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Sesión no válida o expirada." };
+    const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+      action: "createDepartmentAction",
+      unauthenticatedMessage: "Sesión no válida o expirada.",
+    });
+    if (!guard.ok) {
+      return { success: false, error: guard.error };
     }
 
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
     const newDept = await CompanyAreasService.createDepartment(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       validation.data
     );
 
@@ -91,9 +91,12 @@ export async function createDepartmentAction(
     revalidatePath("/dashboard/company/employees");
     return { success: true, data: newDept };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error al crear el área.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al crear el área.", {
+        action: "createDepartmentAction",
+      }),
+    };
   }
 }
 
@@ -111,21 +114,17 @@ export async function createPresetDepartmentsAction(
       return { success: false, error: firstError };
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Sesión no válida o expirada." };
+    const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+      action: "createPresetDepartmentsAction",
+      unauthenticatedMessage: "Sesión no válida o expirada.",
+    });
+    if (!guard.ok) {
+      return { success: false, error: guard.error };
     }
 
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
     const created = await CompanyAreasService.createPresetDepartments(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       validation.data.names
     );
 
@@ -133,9 +132,12 @@ export async function createPresetDepartmentsAction(
     revalidatePath("/dashboard/company/employees");
     return { success: true, data: created };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error al registrar áreas sugeridas.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al registrar áreas sugeridas.", {
+        action: "createPresetDepartmentsAction",
+      }),
+    };
   }
 }
 
@@ -153,21 +155,17 @@ export async function updateDepartmentAction(
       return { success: false, error: firstError };
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Sesión no válida o expirada." };
+    const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+      action: "updateDepartmentAction",
+      unauthenticatedMessage: "Sesión no válida o expirada.",
+    });
+    if (!guard.ok) {
+      return { success: false, error: guard.error };
     }
 
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
     const updated = await CompanyAreasService.updateDepartment(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       validation.data
     );
 
@@ -175,9 +173,12 @@ export async function updateDepartmentAction(
     revalidatePath("/dashboard/company/employees");
     return { success: true, data: updated };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error al actualizar el área.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al actualizar el área.", {
+        action: "updateDepartmentAction",
+      }),
+    };
   }
 }
 
@@ -193,21 +194,17 @@ export async function deleteDepartmentAction(
       return { success: false, error: "Identificador de área inválido." };
     }
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Sesión no válida o expirada." };
+    const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+      action: "deleteDepartmentAction",
+      unauthenticatedMessage: "Sesión no válida o expirada.",
+    });
+    if (!guard.ok) {
+      return { success: false, error: guard.error };
     }
 
-    const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
     const result = await CompanyAreasService.deleteDepartment(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       validation.data.id
     );
 
@@ -215,8 +212,11 @@ export async function deleteDepartmentAction(
     revalidatePath("/dashboard/company/employees");
     return { success: true, data: result };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error al eliminar el área.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al eliminar el área.", {
+        action: "deleteDepartmentAction",
+      }),
+    };
   }
 }

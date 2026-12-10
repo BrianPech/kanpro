@@ -1,8 +1,11 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 import {
   respondToLeaveRequestSchema,
   createCompanyLeaveSchema,
@@ -45,20 +48,16 @@ export async function respondToCompanyLeaveAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "respondToCompanyLeaveAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyLeavesService(supabase);
-    const result = await service.respondToLeaveRequest(companyScopeId, parsed.data);
+    const service = new CompanyLeavesService(guard.supabase);
+    const result = await service.respondToLeaveRequest(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/leaves");
     revalidatePath("/dashboard/company/employees");
@@ -72,8 +71,13 @@ export async function respondToCompanyLeaveAction(
       message: result.message,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al resolver solicitud.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al resolver solicitud.", {
+        action: "respondToCompanyLeaveAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -89,20 +93,16 @@ export async function createCompanyLeaveAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createCompanyLeaveAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const service = new CompanyLeavesService(supabase);
-    const result = await service.createCompanyLeave(companyScopeId, parsed.data);
+    const service = new CompanyLeavesService(guard.supabase);
+    const result = await service.createCompanyLeave(guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/leaves");
     revalidatePath("/dashboard/company/employees");
@@ -116,8 +116,13 @@ export async function createCompanyLeaveAction(
       leaveId: result.leaveId,
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Error inesperado al registrar permiso.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "Error inesperado al registrar permiso.", {
+        action: "createCompanyLeaveAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -131,24 +136,27 @@ export async function updateCompanyLeaveApprovalModeAction(
     return { success: false, error: "Modo de aprobación inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "updateCompanyLeaveApprovalModeAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
-  const { error } = await supabase
+  const { error } = await guard.supabase
     .from("company_profiles")
     .update({ leave_approval_config: { approvalMode: mode } })
-    .eq("id", companyScopeId);
+    .eq("id", guard.companyId);
 
   if (error) {
-    return { success: false, error: error.message || "No se pudo guardar el modo de aprobación." };
+    return {
+      success: false,
+      error: sanitizeActionError(
+        new Error(error.message),
+        "No se pudo guardar el modo de aprobación.",
+        { action: "updateCompanyLeaveApprovalModeAction", correlationId: guard.correlationId }
+      ),
+    };
   }
 
   revalidatePath("/dashboard/company/leaves");
@@ -166,20 +174,16 @@ export async function generateCompanyLeaveCertificateAction(
     return { success: false, error: parsed.error.issues[0]?.message || "ID de solicitud inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "generateCompanyLeaveCertificateAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    const { fileName, pdf } = await new LeaveCertificateService(supabase).generateForCompany(
-      companyScopeId,
+    const { fileName, pdf } = await new LeaveCertificateService(guard.supabase).generateForCompany(
+      guard.companyId,
       parsed.data.requestId
     );
     return {
@@ -187,7 +191,12 @@ export async function generateCompanyLeaveCertificateAction(
       data: { fileName, base64: Buffer.from(pdf).toString("base64") },
     };
   } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "No se pudo generar la constancia.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(error, "No se pudo generar la constancia.", {
+        action: "generateCompanyLeaveCertificateAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }

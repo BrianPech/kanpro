@@ -7,6 +7,7 @@ import Facturapi, {
 } from "facturapi";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
+import { FacturapiMultiRfcService } from "./facturapi-multi-rfc.service";
 
 export interface FacturapiWebhookProcessResult {
   handled: boolean;
@@ -52,15 +53,22 @@ function isInvoiceWebhookEvent(
 
 export class FacturapiWebhookService {
   private readonly facturapi: FacturapiWebhookClient;
+  private readonly hasInjectedClient: boolean;
+  private readonly resolveTenantApiKey?: (companyId: string) => Promise<string | null>;
 
   constructor(
     private readonly supabase: SupabaseClient<Database>,
-    facturapiClient?: FacturapiWebhookClient
+    facturapiClient?: FacturapiWebhookClient,
+    options?: {
+      resolveTenantApiKey?: (companyId: string) => Promise<string | null>;
+    }
   ) {
+    this.hasInjectedClient = Boolean(facturapiClient);
+    this.resolveTenantApiKey = options?.resolveTenantApiKey;
     if (facturapiClient) {
       this.facturapi = facturapiClient;
     } else {
-      // validateSignature verifica HMAC-SHA256 localmente; la API key solo se usa si se descarga XML.
+      // validateSignature verifica HMAC-SHA256 localmente; para XML se resuelve llave Multi-RFC por tenant.
       const apiKey =
         process.env.FACTURAPI_API_KEY ?? process.env.FACTURAPI_KEY ?? "sk_test_webhook_verify";
       this.facturapi = new Facturapi(apiKey);
@@ -95,11 +103,15 @@ export class FacturapiWebhookService {
 
     // 1. Deduplicación idempotente por facturapi_event_id
     if (event.id) {
-      const { data: existingEvent } = await this.supabase
+      const { data: existingEvent, error: lookupError } = await this.supabase
         .from("payroll_item_cfdi_events")
         .select("id, payroll_item_id")
         .eq("facturapi_event_id", event.id)
         .maybeSingle();
+
+      if (lookupError) {
+        throw new Error(`Error consultando estado de evento webhook: ${lookupError.message}`);
+      }
 
       if (existingEvent) {
         return {
@@ -123,13 +135,8 @@ export class FacturapiWebhookService {
     if (invoice.status === "valid") {
       nextStatus = "timbrado";
       let xml = item.cfdi_xml;
-      if (!xml && this.facturapi.invoices) {
-        try {
-          const downloaded = await this.facturapi.invoices.downloadXml(invoice.id);
-          xml = await readXmlStreamToString(downloaded);
-        } catch {
-          // No bloquea la sincronización de estado si la descarga XML falla transitoriamente.
-        }
+      if (!xml) {
+        xml = await this.downloadInvoiceXmlForCompany(item.company_id, invoice.id);
       }
 
       const stamp = invoice.stamp;
@@ -138,7 +145,7 @@ export class FacturapiWebhookService {
           ? stamp.rfc_provider_cert
           : item.cfdi_pac_rfc;
 
-      await this.supabase
+      const { error: updateErr } = await this.supabase
         .from("company_payroll_items")
         .update({
           cfdi_status: "timbrado",
@@ -160,6 +167,10 @@ export class FacturapiWebhookService {
         .eq("id", item.id)
         .eq("company_id", item.company_id);
 
+      if (updateErr) {
+        throw new Error(`Error actualizando recibo timbrado: ${updateErr.message}`);
+      }
+
       payrollPromoted = await this.promotePayrollIfFullyStamped(
         item.company_id,
         item.payroll_id,
@@ -167,7 +178,7 @@ export class FacturapiWebhookService {
       );
     } else if (invoice.status === "failed") {
       nextStatus = "error";
-      await this.supabase
+      const { error: updateErr } = await this.supabase
         .from("company_payroll_items")
         .update({
           cfdi_status: "error",
@@ -178,9 +189,13 @@ export class FacturapiWebhookService {
         })
         .eq("id", item.id)
         .eq("company_id", item.company_id);
+
+      if (updateErr) {
+        throw new Error(`Error actualizando estado fallido del recibo: ${updateErr.message}`);
+      }
     } else if (invoice.status === "canceled") {
       nextStatus = "cancelado";
-      await this.supabase
+      const { error: updateErr } = await this.supabase
         .from("company_payroll_items")
         .update({
           cfdi_status: "cancelado",
@@ -194,9 +209,13 @@ export class FacturapiWebhookService {
         })
         .eq("id", item.id)
         .eq("company_id", item.company_id);
+
+      if (updateErr) {
+        throw new Error(`Error actualizando recibo cancelado: ${updateErr.message}`);
+      }
     } else {
       nextStatus = "procesando";
-      await this.supabase
+      const { error: updateErr } = await this.supabase
         .from("company_payroll_items")
         .update({
           cfdi_status: "procesando",
@@ -205,10 +224,14 @@ export class FacturapiWebhookService {
         })
         .eq("id", item.id)
         .eq("company_id", item.company_id);
+
+      if (updateErr) {
+        throw new Error(`Error actualizando recibo en proceso: ${updateErr.message}`);
+      }
     }
 
-    // 3. Registrar evento append-only para auditoría y deduplicación
-    await this.supabase.from("payroll_item_cfdi_events").insert({
+    // 3. Registrar evento durable para auditoría e idempotencia atómica (captura 23505 en carrera concurrente)
+    const { error: insertErr } = await this.supabase.from("payroll_item_cfdi_events").insert({
       payroll_item_id: item.id,
       company_id: item.company_id,
       provider: "facturapi",
@@ -222,6 +245,18 @@ export class FacturapiWebhookService {
           ? "El timbrado asíncrono o recuperación 202 falló en Facturapi."
           : null,
     });
+
+    if (insertErr) {
+      if (insertErr.code === "23505") {
+        return {
+          handled: true,
+          deduplicated: true,
+          payrollItemId: item.id,
+          cfdiStatus: nextStatus,
+        };
+      }
+      throw new Error(`Error registrando auditoría de webhook: ${insertErr.message}`);
+    }
 
     return {
       handled: true,
@@ -253,23 +288,60 @@ export class FacturapiWebhookService {
     return null;
   }
 
+  private async downloadInvoiceXmlForCompany(
+    companyId: string,
+    invoiceId: string
+  ): Promise<string | null> {
+    try {
+      if (this.hasInjectedClient && this.facturapi.invoices) {
+        const downloaded = await this.facturapi.invoices.downloadXml(invoiceId);
+        return (await readXmlStreamToString(downloaded)) || null;
+      }
+
+      let tenantApiKey: string | null = null;
+      if (this.resolveTenantApiKey) {
+        tenantApiKey = await this.resolveTenantApiKey(companyId);
+      } else {
+        try {
+          const multiRfc = new FacturapiMultiRfcService(this.supabase);
+          const resolved = await multiRfc.resolveApiKeyForCompany(companyId);
+          tenantApiKey = resolved?.apiKey ?? null;
+        } catch {
+          tenantApiKey = null;
+        }
+      }
+
+      const client = tenantApiKey ? new Facturapi(tenantApiKey) : this.facturapi;
+      if (!client.invoices) return null;
+
+      const downloaded = await client.invoices.downloadXml(invoiceId);
+      return (await readXmlStreamToString(downloaded)) || null;
+    } catch {
+      // No bloquea la sincronización de estado si la descarga XML falla transitoriamente.
+      return null;
+    }
+  }
+
   private async promotePayrollIfFullyStamped(
     companyId: string,
     payrollId: string,
     nowIso: string
   ): Promise<boolean> {
-    const { data: siblings } = await this.supabase
+    const { data: siblings, error: siblingsErr } = await this.supabase
       .from("company_payroll_items")
       .select("id, cfdi_status")
       .eq("payroll_id", payrollId)
       .eq("company_id", companyId);
 
+    if (siblingsErr) {
+      throw new Error(`Error verificando recibos del periodo: ${siblingsErr.message}`);
+    }
     if (!siblings || siblings.length === 0) return false;
 
     const allStamped = siblings.every((row) => row.cfdi_status === "timbrado");
     if (!allStamped) return false;
 
-    await this.supabase
+    const { error: promoteErr } = await this.supabase
       .from("company_payrolls")
       .update({
         status: "timbrada",
@@ -278,6 +350,10 @@ export class FacturapiWebhookService {
       })
       .eq("id", payrollId)
       .eq("company_id", companyId);
+
+    if (promoteErr) {
+      throw new Error(`Error promoviendo nómina a timbrada: ${promoteErr.message}`);
+    }
 
     return true;
   }

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { EvaluationsView } from "@/modules/company/components/evaluations-view";
 import { getCompanyEvaluationsData } from "@/modules/company/services/company-evaluations";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
+import { isCompanyModuleEnabled } from "@/modules/company/config/demo-rollout";
 import { redirect } from "next/navigation";
 
 export const metadata = {
@@ -11,7 +12,7 @@ export const metadata = {
 };
 
 export default async function CompanyEvaluationsPage() {
-  const [{ activeCompanyId }, supabase] = await Promise.all([
+  const [{ activeCompanyId, enabledCompanyModules }, supabase] = await Promise.all([
     getDashboardSession(),
     createClient(),
   ]);
@@ -22,6 +23,11 @@ export default async function CompanyEvaluationsPage() {
 
   if (!user) {
     redirect("/login");
+  }
+
+  // Evita consultar BD o serializar PII cuando el módulo está deshabilitado en demo_rollout
+  if (!isCompanyModuleEnabled("evaluations", enabledCompanyModules)) {
+    return null;
   }
 
   const targetCompanyId = activeCompanyId || user.id;

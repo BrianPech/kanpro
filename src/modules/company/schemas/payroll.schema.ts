@@ -46,6 +46,7 @@ export const payrollEmployeeItemSchema = z.object({
   imssDeduction: z.number().nonnegative(),
   isrEstimated: z.number().nonnegative(),
   infonavitDeduction: z.number().nonnegative().optional(),
+  recurringDeductionsTotal: z.number().nonnegative().optional(),
   totalPerceptions: z.number().nonnegative(),
   totalDeductions: z.number().nonnegative(),
   netPayEstimated: z.number().nonnegative(),

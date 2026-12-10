@@ -11,6 +11,11 @@ import {
   isValidUuid,
 } from "../services/company-tenant.service";
 import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
+import {
   getEmployeeDossierById,
   mapDbDocumentTypeToDossierDocType,
 } from "../services/company-dossier";
@@ -98,26 +103,21 @@ export async function getEmployeeDossierDetailsAction(
     return { success: false, error: "Identificador de colaborador inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "getEmployeeDossierDetailsAction",
+    forbiddenMessage:
+      "No tienes permisos de administrador para consultar el expediente del colaborador.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
   try {
-    const { companyId } = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase
-    );
     const adminClient = getOptionalAdminClient();
     const dossier = await getEmployeeDossierById(
-      supabase,
+      guard.supabase,
       employeeId.trim(),
-      companyId,
+      guard.companyId,
       adminClient
     );
 
@@ -127,9 +127,14 @@ export async function getEmployeeDossierDetailsAction(
 
     return { success: true, data: dossier };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error al cargar el expediente del colaborador.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(
+        err,
+        "Error al cargar el expediente del colaborador.",
+        { action: "getEmployeeDossierDetailsAction", correlationId: guard.correlationId }
+      ),
+    };
   }
 }
 
@@ -231,7 +236,15 @@ export async function uploadDossierDocumentAction(
       };
     }
 
-    const verifiedOwnerId = employeeRecord.employee_id || candidateId || null;
+    // Solo confiar en el employee_id verificado en BD (evita IDOR intra/cross-tenant con candidateId arbitrario)
+    if (candidateId && !employeeRecord.employee_id) {
+      return {
+        success: false,
+        error: "El colaborador no tiene una cuenta vinculada para asociar el candidato indicado.",
+      };
+    }
+
+    const verifiedOwnerId = employeeRecord.employee_id ?? null;
     const targetOwnerId = verifiedOwnerId || employeeRecord.id;
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const storagePath = `dossiers/${scope.companyId}/${targetOwnerId}/${Date.now()}_${safeName}`;
@@ -285,7 +298,11 @@ export async function uploadDossierDocumentAction(
           .catch(() => undefined);
         return {
           success: false,
-          error: insertError?.message || "No se pudo indexar el documento en el expediente.",
+          error: sanitizeActionError(
+            insertError ? new Error(insertError.message) : null,
+            "No se pudo indexar el documento en el expediente.",
+            { action: "uploadDossierDocumentAction" }
+          ),
         };
       }
 

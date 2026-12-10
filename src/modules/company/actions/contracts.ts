@@ -1,9 +1,12 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+  sanitizeActionError,
+} from "./_shared/action-guard";
 import {
   createContractSchema,
   renewContractSchema,
@@ -51,22 +54,17 @@ export async function createContractAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "createContractAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
     const result = await CompanyContractService.createContract(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       parsed.data
     );
 
@@ -80,11 +78,14 @@ export async function createContractAction(
       folio: result.folio,
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "No se pudo registrar el contrato en la base de datos.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(
+        err,
+        "No se pudo registrar el contrato en la base de datos.",
+        { action: "createContractAction", correlationId: guard.correlationId }
+      ),
+    };
   }
 }
 
@@ -101,31 +102,29 @@ export async function renewContractAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "renewContractAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-
   try {
-    await CompanyContractService.renewContract(supabase, companyScopeId, parsed.data);
+    await CompanyContractService.renewContract(guard.supabase, guard.companyId, parsed.data);
 
     revalidatePath("/dashboard/company/contracts");
     revalidatePath("/dashboard/company");
 
     return { success: true };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "No se pudo renovar el contrato en la base de datos.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(
+        err,
+        "No se pudo renovar el contrato en la base de datos.",
+        { action: "renewContractAction", correlationId: guard.correlationId }
+      ),
+    };
   }
 }
 
@@ -142,17 +141,12 @@ export async function signContractAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "signContractAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
     const headersList = await headers();
@@ -161,19 +155,23 @@ export async function signContractAction(
       ? forwardedFor.split(",")[0].trim()
       : (headersList.get("x-real-ip") || "127.0.0.1");
 
-    const signerId = parsed.data.signerRole === "representante_legal" ? companyScopeId : user.id;
-    await CompanyContractService.signContract(supabase, signerId, parsed.data, clientIp);
+    const signerId =
+      parsed.data.signerRole === "representante_legal" ? guard.companyId : guard.user.id;
+    await CompanyContractService.signContract(guard.supabase, signerId, parsed.data, clientIp);
 
     revalidatePath("/dashboard/company/contracts");
     revalidatePath("/dashboard/company");
 
     return { success: true };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "No se pudo registrar la firma digital en el contrato.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(
+        err,
+        "No se pudo registrar la firma digital en el contrato.",
+        { action: "signContractAction", correlationId: guard.correlationId }
+      ),
+    };
   }
 }
 
@@ -190,22 +188,17 @@ export async function deleteContractAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "deleteContractAction",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
 
   try {
     await CompanyContractService.deleteContract(
-      supabase,
-      companyScopeId,
+      guard.supabase,
+      guard.companyId,
       parsed.data.contractId
     );
 
@@ -214,8 +207,12 @@ export async function deleteContractAction(
 
     return { success: true };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "No se pudo eliminar el contrato.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo eliminar el contrato.", {
+        action: "deleteContractAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
