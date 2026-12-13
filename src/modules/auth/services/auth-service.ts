@@ -6,7 +6,7 @@ import {
   candidateRegisterCredentialsSchema,
   type CompanyRegisterValues,
   type CandidateRegisterValues,
-  type CandidateRegisterCredentialsValues,
+  type CandidateRegisterCredentialsInput,
 } from "../schemas/register.schema";
 import type { UserRole, AuthSuccessResponse } from "../types/auth.types";
 
@@ -268,7 +268,7 @@ export const authService = {
   },
 
   async signUpCandidateCredentials(
-    data: CandidateRegisterCredentialsValues
+    data: CandidateRegisterCredentialsInput
   ): Promise<AuthSuccessResponse> {
     const validatedData = candidateRegisterCredentialsSchema.parse(data);
 
@@ -278,13 +278,24 @@ export const authService = {
         ? window.location.origin
         : process.env.NEXT_PUBLIC_APP_URL || "";
 
+    const fullName =
+      validatedData.intent === "hire_services"
+        ? `${validatedData.firstName ?? ""} ${validatedData.lastName ?? ""}`.trim()
+        : undefined;
+    const redirectAfterAuth =
+      validatedData.intent === "hire_services"
+        ? "/dashboard/candidate"
+        : "/register/candidate/ine";
+
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: validatedData.email,
       password: validatedData.password,
       options: {
-        emailRedirectTo: `${origin}/auth/callback?role=candidate`,
+        emailRedirectTo: `${origin}/auth/callback?role=candidate&redirectTo=${encodeURIComponent(redirectAfterAuth)}`,
         data: {
           role: "candidate" satisfies UserRole,
+          registration_intent: validatedData.intent,
+          ...(fullName ? { full_name: fullName } : {}),
         },
       },
     });

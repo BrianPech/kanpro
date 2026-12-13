@@ -120,14 +120,43 @@ export const candidateRegisterSchema = z.object({
   password: passwordValidation,
 });
 
-export const candidateRegisterCredentialsSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email("Ingresa un correo electrónico válido"),
-  password: passwordValidation,
-});
+export const CANDIDATE_REGISTRATION_INTENTS = [
+  "job_seeker",
+  "hire_services",
+] as const;
+
+export type CandidateRegistrationIntent =
+  (typeof CANDIDATE_REGISTRATION_INTENTS)[number];
+
+export const candidateRegisterCredentialsSchema = z
+  .object({
+    intent: z.enum(CANDIDATE_REGISTRATION_INTENTS).default("job_seeker"),
+    firstName: z.string().trim().max(60, "El nombre es muy largo").optional(),
+    lastName: z.string().trim().max(60, "El apellido es muy largo").optional(),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email("Ingresa un correo electrónico válido"),
+    password: passwordValidation,
+  })
+  .superRefine((data, ctx) => {
+    if (data.intent !== "hire_services") return;
+    if (!data.firstName || data.firstName.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["firstName"],
+        message: "Ingresa tu nombre",
+      });
+    }
+    if (!data.lastName || data.lastName.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["lastName"],
+        message: "Ingresa tu apellido",
+      });
+    }
+  });
 
 export const adminRegisterSchema = z.object({
   fullName: z.string().trim().min(2, "El nombre es muy corto"),
@@ -139,6 +168,9 @@ export type CompanyRegisterValues = z.infer<typeof companyRegisterSchema>;
 export type CandidateRegisterValues = z.infer<typeof candidateRegisterSchema>;
 export type CandidateRegisterInput = z.input<typeof candidateRegisterSchema>;
 export type CandidateRegisterCredentialsValues = z.infer<
+  typeof candidateRegisterCredentialsSchema
+>;
+export type CandidateRegisterCredentialsInput = z.input<
   typeof candidateRegisterCredentialsSchema
 >;
 export type AdminRegisterValues = z.infer<typeof adminRegisterSchema>;

@@ -15,8 +15,23 @@ export class CandidateApplicationsService {
   static async applyToVacancy(
     supabase: SupabaseClient<Database>,
     userId: string,
-    vacancyId: string
+    vacancyId: string,
+    options?: { registrationIntent?: string | null }
   ): Promise<ApplyResult> {
+    if (options?.registrationIntent === "hire_services") {
+      const { data: privProfile } = await supabase
+        .from("candidate_private_profiles")
+        .select("ine_verified_at")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (!privProfile?.ine_verified_at) {
+        throw new Error(
+          "Para postularte a vacantes primero verifica tu INE y completa tu perfil laboral."
+        );
+      }
+    }
+
     // 1. Garantizar perfil de candidato existente de forma defensiva
     const { data: candProfile } = await supabase
       .from("candidate_profiles")

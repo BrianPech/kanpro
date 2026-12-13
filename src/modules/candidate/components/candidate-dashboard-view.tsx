@@ -1330,6 +1330,41 @@ export function CandidateDashboardView({
   return (
     <div className="space-y-4">
       {initialData?.forcePasswordChange && <ForcePasswordChangeAlert />}
+      {initialData?.needsJobSeekerVerification && (
+        <section
+          aria-label="Activar perfil para buscar empleo"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[12px] border border-border bg-card p-4"
+        >
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="mt-0.5 size-10 rounded-[8px] bg-primary/10 text-primary flex items-center justify-center shrink-0"
+            >
+              <HugeiconsIcon icon={File01Icon} size={20} strokeWidth={1.75} />
+            </span>
+            <div className="flex flex-col gap-0.5">
+              <p className="text-[14px] font-semibold leading-[20px] text-foreground">
+                ¿También quieres postularte a vacantes?
+              </p>
+              <p className="text-[13px] leading-[18px] text-muted-foreground">
+                Tu cuenta está lista para explorar y contratar servicios. Cuando quieras buscar empleo, valida tu INE y agrega tu CV.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/register/candidate/ine"
+            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[8px] bg-primary hover:bg-primary-hover text-primary-foreground text-[14px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+          >
+            <span>Verificar INE</span>
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              size={18}
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          </Link>
+        </section>
+      )}
       <CandidateJobSeekerDashboardView
         key={filtersKey}
         initialData={initialData}

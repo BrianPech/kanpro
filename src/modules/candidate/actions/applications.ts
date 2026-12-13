@@ -42,10 +42,16 @@ export async function applyToVacancyAction(
   }
 
   try {
+    const registrationIntent =
+      typeof user.user_metadata?.registration_intent === "string"
+        ? user.user_metadata.registration_intent
+        : null;
+
     const result = await CandidateApplicationsService.applyToVacancy(
       supabase,
       user.id,
-      parsed.data.vacancyId
+      parsed.data.vacancyId,
+      { registrationIntent }
     );
 
     revalidatePath("/dashboard/candidate/applications");

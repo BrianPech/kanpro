@@ -7,9 +7,11 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  Briefcase01Icon,
   LockPasswordIcon,
   Mail01Icon,
   Tick02Icon,
+  UserAccountIcon,
   ViewIcon,
   ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
@@ -18,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import type { CandidateRegistrationIntent } from "../schemas/register.schema";
 import { useCandidateRegisterForm } from "../hooks/use-candidate-register-form";
 
 interface PasswordRequirementItem {
@@ -26,7 +29,28 @@ interface PasswordRequirementItem {
   met: boolean;
 }
 
-export function CandidateRegisterForm() {
+interface CandidateRegisterFormProps {
+  initialIntent?: CandidateRegistrationIntent;
+}
+
+const INTENT_OPTIONS = [
+  {
+    value: "job_seeker" as const,
+    title: "Buscar empleo",
+    description: "Postúlate a vacantes (requiere INE)",
+    icon: Briefcase01Icon,
+  },
+  {
+    value: "hire_services" as const,
+    title: "Contratar servicios",
+    description: "Explora independientes sin INE",
+    icon: UserAccountIcon,
+  },
+] as const;
+
+export function CandidateRegisterForm({
+  initialIntent = "job_seeker",
+}: CandidateRegisterFormProps) {
   const {
     register,
     handleSubmit,
@@ -35,8 +59,11 @@ export function CandidateRegisterForm() {
     showPassword,
     setShowPassword,
     watch,
-  } = useCandidateRegisterForm();
+    setIntent,
+  } = useCandidateRegisterForm(initialIntent);
 
+  const selectedIntent = watch("intent") ?? initialIntent;
+  const isHireServices = selectedIntent === "hire_services";
   const passwordValue = watch("password") ?? "";
 
   const passwordRequirements = useMemo<PasswordRequirementItem[]>(
@@ -152,9 +179,14 @@ export function CandidateRegisterForm() {
               Crea tu cuenta
             </h1>
             <p className="text-[16px] font-normal leading-[22px] md:leading-[24px] text-muted-foreground">
-              Tu próximo empleo y tu vida laboral,
-              <br className="md:hidden" />{" "}
-              en un solo lugar.
+              {isHireServices ? (
+                "Explora y contrata profesionales independientes. Podrás activar tu perfil laboral después."
+              ) : (
+                <>
+                  Tu próximo empleo y tu vida laboral,
+                  <br className="md:hidden" /> en un solo lugar.
+                </>
+              )}
             </p>
           </header>
 
@@ -165,6 +197,145 @@ export function CandidateRegisterForm() {
             noValidate
           >
             <div className="flex flex-col gap-6 w-full">
+              {/* Selector de intención: buscar empleo vs contratar servicios */}
+              <fieldset className="flex flex-col gap-2 w-full">
+                <legend className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground mb-1">
+                  ¿Cómo quieres usar Kanpro?
+                </legend>
+                <div
+                  role="radiogroup"
+                  aria-label="Tipo de uso en Kanpro"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full"
+                >
+                  {INTENT_OPTIONS.map((option) => {
+                    const isSelected = selectedIntent === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => setIntent(option.value)}
+                        className={cn(
+                          "relative flex items-start gap-3 min-h-[64px] w-full rounded-[8px] border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          isSelected
+                            ? "border-primary bg-primary/5 text-foreground"
+                            : "border-input bg-background text-foreground hover:bg-muted/40"
+                        )}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "mt-0.5 size-9 rounded-[8px] flex items-center justify-center shrink-0 transition-colors",
+                            isSelected
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-muted text-muted-foreground"
+                          )}
+                        >
+                          <HugeiconsIcon
+                            icon={option.icon}
+                            size={18}
+                            strokeWidth={1.75}
+                          />
+                        </span>
+                        <span className="flex flex-col gap-0.5 pr-5">
+                          <span className="text-[14px] font-semibold leading-[19px] text-foreground">
+                            {option.title}
+                          </span>
+                          <span className="text-[12px] font-normal leading-[16px] text-muted-foreground">
+                            {option.description}
+                          </span>
+                        </span>
+                        {isSelected && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute right-3 top-3 text-primary"
+                          >
+                            <HugeiconsIcon
+                              icon={Tick02Icon}
+                              size={16}
+                              strokeWidth={2.25}
+                            />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              {/* Nombre y apellido (solo al contratar servicios sin INE) */}
+              {isHireServices && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+                  <div className="flex flex-col gap-2 w-full">
+                    <Label
+                      htmlFor="firstName"
+                      className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground"
+                    >
+                      Nombre
+                    </Label>
+                    <Input
+                      id="firstName"
+                      type="text"
+                      autoComplete="given-name"
+                      placeholder="Tu nombre"
+                      aria-invalid={Boolean(errors.firstName)}
+                      aria-describedby={
+                        errors.firstName ? "firstName-error" : undefined
+                      }
+                      className="h-[56px] w-full rounded-[8px] border border-input bg-background px-4 text-[14px] font-normal leading-[19px] text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                      {...register("firstName")}
+                    />
+                    {errors.firstName?.message && (
+                      <p
+                        id="firstName-error"
+                        role="alert"
+                        className="flex items-center gap-1.5 text-[12px] font-medium leading-[17px] text-error-foreground"
+                      >
+                        <AlertCircle
+                          className="size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{errors.firstName.message}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-2 w-full">
+                    <Label
+                      htmlFor="lastName"
+                      className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground"
+                    >
+                      Apellido
+                    </Label>
+                    <Input
+                      id="lastName"
+                      type="text"
+                      autoComplete="family-name"
+                      placeholder="Tu apellido"
+                      aria-invalid={Boolean(errors.lastName)}
+                      aria-describedby={
+                        errors.lastName ? "lastName-error" : undefined
+                      }
+                      className="h-[56px] w-full rounded-[8px] border border-input bg-background px-4 text-[14px] font-normal leading-[19px] text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                      {...register("lastName")}
+                    />
+                    {errors.lastName?.message && (
+                      <p
+                        id="lastName-error"
+                        role="alert"
+                        className="flex items-center gap-1.5 text-[12px] font-medium leading-[17px] text-error-foreground"
+                      >
+                        <AlertCircle
+                          className="size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{errors.lastName.message}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
               {/* Correo electrónico */}
               <div className="flex flex-col gap-2 w-full">
                 <Label
@@ -341,7 +512,7 @@ export function CandidateRegisterForm() {
                     strokeWidth={2}
                     aria-hidden="true"
                   />
-                  <span>Continuar</span>
+                  <span>{isHireServices ? "Crear cuenta" : "Continuar"}</span>
                 </>
               )}
             </Button>

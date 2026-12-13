@@ -411,12 +411,61 @@ describe("Módulo de Autenticación de Candidato - Registro y Validación", () =
           email: "nuevo@ejemplo.com",
           password: "Password2026",
           options: expect.objectContaining({
-            data: { role: "candidate" },
+            emailRedirectTo: expect.stringContaining(
+              "redirectTo=%2Fregister%2Fcandidate%2Fine"
+            ),
+            data: { role: "candidate", registration_intent: "job_seeker" },
           }),
         })
       );
       expect(res.role).toBe("candidate");
       expect(res.session).toEqual(mockSession);
+    });
+
+    test("Exige nombre y apellido cuando intent es 'hire_services' y omite redirección a INE", async () => {
+      const invalidMissingNames = candidateRegisterCredentialsSchema.safeParse({
+        intent: "hire_services",
+        email: "cliente@ejemplo.com",
+        password: "Password2026",
+      });
+      expect(invalidMissingNames.success).toBe(false);
+
+      const mockUser = {
+        id: "cand-hire-1",
+        email: "cliente@ejemplo.com",
+        identities: [{ id: "id-hire-1" }],
+      };
+      const mockSession = { access_token: "token-hire-1", user: mockUser };
+      mockSignUp.mockResolvedValue({
+        data: { user: mockUser, session: mockSession },
+        error: null,
+      });
+
+      const res = await authService.signUpCandidateCredentials({
+        intent: "hire_services",
+        firstName: "Laura",
+        lastName: "Gómez",
+        email: "cliente@ejemplo.com",
+        password: "Password2026",
+      });
+
+      expect(mockSignUp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: "cliente@ejemplo.com",
+          password: "Password2026",
+          options: expect.objectContaining({
+            emailRedirectTo: expect.stringContaining(
+              "redirectTo=%2Fdashboard%2Fcandidate"
+            ),
+            data: {
+              role: "candidate",
+              registration_intent: "hire_services",
+              full_name: "Laura Gómez",
+            },
+          }),
+        })
+      );
+      expect(res.role).toBe("candidate");
     });
 
     test("Verifica código OTP de 6 dígitos por correo y retorna sesión y rol", async () => {

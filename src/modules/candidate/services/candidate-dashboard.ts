@@ -157,6 +157,7 @@ export interface CandidateDashboardData {
   pendingContractsCount: number
   activeEmployment: ActiveEmploymentData | null
   forcePasswordChange?: boolean
+  needsJobSeekerVerification?: boolean
 }
 
 export async function getCandidateDashboardData(): Promise<CandidateDashboardData> {
@@ -205,7 +206,8 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
       candidate_private_profiles (
         rfc,
         curp,
-        birth_date
+        birth_date,
+        ine_verified_at
       )
     `)
     .eq("id", user.id)
@@ -224,6 +226,7 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
     rfc: string | null;
     curp: string | null;
     birth_date: string | null;
+    ine_verified_at?: string | null;
   }
 
   interface BaseProfileWithEmbeds {
@@ -1036,5 +1039,9 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
     pendingContractsCount,
     activeEmployment,
     forcePasswordChange: Boolean(user.user_metadata?.force_password_change),
+    needsJobSeekerVerification: Boolean(
+      user.user_metadata?.registration_intent === "hire_services" &&
+        !privateProfile?.ine_verified_at
+    ),
   }
 }

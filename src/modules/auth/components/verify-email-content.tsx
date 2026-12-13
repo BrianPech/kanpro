@@ -31,6 +31,7 @@ export function VerifyEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const email = searchParams.get("email") || "";
+  const intentParam = searchParams.get("intent");
 
   const [code, setCode] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -79,9 +80,16 @@ export function VerifyEmailContent() {
         toast.success("Correo verificado", {
           description: "Tu cuenta está lista para continuar.",
         });
-        router.push(
-          res.role === "company" ? "/onboarding" : "/register/candidate/ine"
-        );
+        const metaIntent = res.user?.user_metadata?.registration_intent;
+        const isHireServices =
+          intentParam === "hire_services" || metaIntent === "hire_services";
+        const nextPath =
+          res.role === "company"
+            ? "/onboarding"
+            : isHireServices
+              ? "/dashboard/candidate"
+              : "/register/candidate/ine";
+        router.push(nextPath);
         router.refresh();
       } catch (error: unknown) {
         console.error("Error al verificar código de correo:", error);
@@ -94,7 +102,7 @@ export function VerifyEmailContent() {
         setIsVerifying(false);
       }
     },
-    [code, email, router]
+    [code, email, intentParam, router]
   );
 
   const handleResend = useCallback(async () => {
