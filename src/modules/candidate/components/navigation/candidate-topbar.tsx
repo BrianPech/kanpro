@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 
 const candidateRouteNames: Record<string, string> = {
   "/dashboard/candidate": "Vacantes",
+  "/dashboard/candidate/map": "Mapa de empleos",
   "/dashboard/candidate/discovery": "Buscar vacantes",
   "/dashboard/candidate/applications": "Postulaciones",
   "/dashboard/candidate/saved": "Guardados",

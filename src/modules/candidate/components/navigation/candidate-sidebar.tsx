@@ -14,6 +14,7 @@ import {
   File02Icon,
   HelpCircleIcon,
   Home01Icon,
+  Location01Icon,
   Settings01Icon,
   Shield01Icon,
   UserCircleIcon,
@@ -52,6 +53,11 @@ const CANDIDATE_NAV_GROUPS: NavGroup[] = [
     label: "Bolsa de empleo",
     items: [
       { title: "Vacantes", url: "/dashboard/candidate", icon: Home01Icon },
+      {
+        title: "Mapa de empleos",
+        url: "/dashboard/candidate/map",
+        icon: Location01Icon,
+      },
       {
         title: "Postulaciones",
         url: "/dashboard/candidate/applications",

@@ -756,6 +756,18 @@ function CandidateJobSeekerDashboardView({
 
             <div className="flex items-center gap-1 -mr-2">
               <Link
+                href="/dashboard/candidate/map"
+                aria-label="Mapa de empleos cercanos"
+                className="size-[48px] inline-flex items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
+              >
+                <HugeiconsIcon
+                  icon={Location01Icon}
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </Link>
+              <Link
                 href="/dashboard/candidate/saved"
                 aria-label="Vacantes guardadas"
                 className="size-[48px] inline-flex items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
@@ -795,18 +807,32 @@ function CandidateJobSeekerDashboardView({
             </h1>
           </div>
 
-          <Link
-            href="/dashboard/candidate/discovery"
-            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[8px] border border-border bg-background hover:bg-muted/50 text-foreground text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
-          >
-            <HugeiconsIcon
-              icon={Search01Icon}
-              size={20}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span>Buscar y filtrar</span>
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/dashboard/candidate/map"
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[8px] border border-border bg-background hover:bg-muted/50 text-foreground text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
+            >
+              <HugeiconsIcon
+                icon={Location01Icon}
+                size={20}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span>Mapa</span>
+            </Link>
+            <Link
+              href="/dashboard/candidate/discovery"
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[8px] border border-border bg-background hover:bg-muted/50 text-foreground text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
+            >
+              <HugeiconsIcon
+                icon={Search01Icon}
+                size={20}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span>Buscar y filtrar</span>
+            </Link>
+          </div>
         </header>
 
         {/* Ubicación actual y conteo de oportunidades (Figma 204:89) */}
