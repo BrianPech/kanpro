@@ -657,7 +657,7 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
         ? Number(currentEmployee.base_salary_monthly)
         : matchedContract?.salary || null,
       seniorityFormatted: lft.formattedSeniority,
-      vacationDaysTotal: lft.currentYearEntitlement,
+      vacationDaysTotal: lft.totalDaysAccrued,
       vacationDaysTaken,
       vacationDaysAvailable,
       contract: matchedContract

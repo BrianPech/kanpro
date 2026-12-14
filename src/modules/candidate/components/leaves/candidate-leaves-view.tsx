@@ -151,7 +151,7 @@ export function CandidateLeavesView({ initialData }: CandidateLeavesViewProps) {
             size="sm"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="rounded-4xl size-9 p-0 flex items-center justify-center border-border/70 cursor-pointer"
+            className="rounded-4xl size-12 md:size-9 p-0 flex items-center justify-center border-border/70 cursor-pointer"
             aria-label="Actualizar solicitudes"
           >
             <RotateCw className={cn("size-4", isRefreshing && "animate-spin")} />
@@ -159,7 +159,7 @@ export function CandidateLeavesView({ initialData }: CandidateLeavesViewProps) {
 
           <Button
             onClick={() => setIsModalOpen(true)}
-            className="rounded-4xl text-xs font-semibold h-9 px-4 gap-1.5 bg-primary text-primary-foreground shadow-2xs cursor-pointer active:scale-95 transition-all"
+            className="rounded-4xl text-xs font-semibold min-h-12 md:min-h-9 px-4 gap-1.5 bg-primary text-primary-foreground shadow-2xs cursor-pointer active:scale-95 transition-all"
           >
             <Plus className="size-4" />
             <span>Solicitar Vacaciones o Permiso</span>
@@ -213,7 +213,9 @@ export function CandidateLeavesView({ initialData }: CandidateLeavesViewProps) {
           </div>
           <div className="space-y-0.5">
             <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-              {balance?.daysPendingApproval ?? 0}
+              {requests
+                .filter((r) => r.status === "pendiente" || r.status === "visto_bueno")
+                .reduce((acc, r) => acc + (Number(r.totalWorkingDays) || 0), 0)}
               <span className="text-xs font-semibold text-muted-foreground ml-1">días</span>
             </div>
             <p className="text-[11px] text-muted-foreground font-medium">Pendientes de RH</p>
@@ -301,7 +303,7 @@ export function CandidateLeavesView({ initialData }: CandidateLeavesViewProps) {
             <span>Historial de Solicitudes ({requests.length})</span>
           </h2>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
+          <div className="flex flex-wrap items-center gap-2 max-w-full">
             {[
               { id: "all", label: "Todas" },
               { id: "pendiente", label: "En Revisión" },
@@ -311,9 +313,10 @@ export function CandidateLeavesView({ initialData }: CandidateLeavesViewProps) {
             ].map((chip) => (
               <button
                 key={chip.id}
+                type="button"
                 onClick={() => setStatusFilter(chip.id)}
                 className={cn(
-                  "px-3.5 py-1.5 rounded-3xl text-xs font-medium transition-all cursor-pointer",
+                  "min-h-12 md:min-h-9 px-3.5 py-2 rounded-3xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer",
                   statusFilter === chip.id
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "bg-card hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-border/70"

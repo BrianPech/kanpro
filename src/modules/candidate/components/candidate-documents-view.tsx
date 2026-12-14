@@ -45,6 +45,16 @@ const DOCUMENT_SLOTS: readonly DocumentSlot[] = [
     isIdentity: true,
   },
   {
+    docType: "constancia_situacion_fiscal",
+    title: "Constancia de Situación Fiscal (CSF)",
+    emptySubtitle: "SAT · Necesaria para timbrado de nómina",
+  },
+  {
+    docType: "curp",
+    title: "CURP",
+    emptySubtitle: "Clave Única de Registro de Población en PDF",
+  },
+  {
     docType: "cv",
     title: "Currículum vitae",
     emptySubtitle: "Tu CV en PDF",

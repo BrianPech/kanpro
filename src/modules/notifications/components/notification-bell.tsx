@@ -84,15 +84,22 @@ export function NotificationBell({
         size="icon"
         nativeButton={false}
         render={<Link href={inboxHref} />}
-        className="relative size-[36px] rounded-[8px] text-foreground hover:bg-muted transition-colors cursor-pointer md:hidden"
+        aria-label={
+          unreadCount > 0
+            ? `Notificaciones (${unreadCount} sin leer)`
+            : "Notificaciones"
+        }
+        className="relative size-12 rounded-[8px] text-foreground hover:bg-muted transition-colors cursor-pointer md:hidden"
       >
-        <Bell className="size-[18px]" />
+        <Bell className="size-[18px]" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex size-[18px] items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground ring-2 ring-background">
+          <span
+            aria-hidden="true"
+            className="absolute right-1 top-1 flex size-[18px] items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground ring-2 ring-background"
+          >
             {unreadCount}
           </span>
         )}
-        <span className="sr-only">Ir a notificaciones</span>
       </Button>
 
       {/* Desktop Trigger & Dropdown */}
@@ -103,17 +110,24 @@ export function NotificationBell({
               <Button
                 variant="ghost"
                 size="icon"
+                aria-label={
+                  unreadCount > 0
+                    ? `Abrir notificaciones (${unreadCount} sin leer)`
+                    : "Abrir notificaciones"
+                }
                 className="relative size-[36px] rounded-[8px] text-foreground hover:bg-muted transition-colors cursor-pointer"
               />
             }
           >
-            <Bell className="size-[18px]" />
+            <Bell className="size-[18px]" aria-hidden="true" />
             {unreadCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex size-[18px] items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground ring-2 ring-background">
+              <span
+                aria-hidden="true"
+                className="absolute -right-0.5 -top-0.5 flex size-[18px] items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground ring-2 ring-background"
+              >
                 {unreadCount}
               </span>
             )}
-            <span className="sr-only">Abrir notificaciones</span>
           </DropdownMenuTrigger>
 
           <DropdownMenuContent

@@ -28,9 +28,10 @@ export function CandidateBottomNav({
   const isApplicationsActive = pathname.startsWith(
     "/dashboard/candidate/applications"
   );
+  const isPayrollActive = pathname.startsWith("/dashboard/candidate/payroll");
   const isWorkActive =
     pathname.startsWith("/dashboard/candidate/contracts") ||
-    pathname.startsWith("/dashboard/candidate/payroll") ||
+    (!isEmployee && isPayrollActive) ||
     pathname.startsWith("/dashboard/candidate/leaves") ||
     pathname.startsWith("/dashboard/candidate/incidents");
   const isProfileActive =
@@ -50,13 +51,21 @@ export function CandidateBottomNav({
       isActive: isHomeActive,
       icon: Home01Icon,
     },
-    {
-      id: "applications",
-      label: "Postulaciones",
-      href: "/dashboard/candidate/applications",
-      isActive: isApplicationsActive,
-      icon: File01Icon,
-    },
+    isEmployee
+      ? {
+          id: "payroll",
+          label: "Nómina",
+          href: "/dashboard/candidate/payroll",
+          isActive: isPayrollActive,
+          icon: File01Icon,
+        }
+      : {
+          id: "applications",
+          label: "Postulaciones",
+          href: "/dashboard/candidate/applications",
+          isActive: isApplicationsActive,
+          icon: File01Icon,
+        },
     {
       id: "work",
       label: "Mi trabajo",

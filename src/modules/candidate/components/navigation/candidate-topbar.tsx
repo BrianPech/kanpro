@@ -102,7 +102,7 @@ export function CandidateTopbar({
     isProfileMobileFlow;
 
   const currentTitle =
-    candidateRouteNames[pathname] ||
+    (isRoot && isEmployee ? "Mi portal" : candidateRouteNames[pathname]) ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
 
   const displayName = userName || "Candidato";
@@ -128,15 +128,18 @@ export function CandidateTopbar({
       )}
     >
       {/* Ruta actual + trigger móvil (idéntico a CompanyTopbar) */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <SidebarTrigger className="md:hidden -ml-1 size-9 hover:bg-background/60 shrink-0" />
+      <div className="flex items-center gap-2 min-w-0">
+        <SidebarTrigger
+          aria-label="Abrir menú de navegación"
+          className="md:hidden -ml-2 size-12 hover:bg-background/60 shrink-0"
+        />
         <nav
           aria-label="Ruta actual"
-          className="flex items-center gap-2.5 text-[14px] leading-[19px] min-w-0"
+          className="flex items-center gap-2 text-[14px] leading-[19px] min-w-0"
         >
           <Link
             href="/dashboard/candidate"
-            className="font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
+            className="min-h-12 md:min-h-0 inline-flex items-center font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
           >
             {isEmployee ? "Empleado" : "Candidato"}
           </Link>
@@ -157,7 +160,7 @@ export function CandidateTopbar({
             size="icon"
             aria-label="Notificaciones"
             onClick={() => router.push("/dashboard/candidate/inbox")}
-            className="relative size-[44px] rounded-[8px] text-foreground hover:bg-background/60 cursor-pointer"
+            className="relative size-12 md:size-[44px] rounded-[8px] text-foreground hover:bg-background/60 cursor-pointer"
           >
             <Bell className="size-5" />
           </Button>
@@ -170,7 +173,7 @@ export function CandidateTopbar({
             render={
               <button
                 type="button"
-                className="flex items-center gap-2 rounded-[12px] pr-2 hover:bg-background/60 transition-colors cursor-pointer shrink-0 select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="min-h-12 min-w-12 flex items-center justify-center gap-2 rounded-[12px] sm:pr-2 hover:bg-background/60 transition-colors cursor-pointer shrink-0 select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                 aria-label="Abrir menú de usuario"
               />
             }

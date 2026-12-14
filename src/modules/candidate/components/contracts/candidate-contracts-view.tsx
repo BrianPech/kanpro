@@ -98,7 +98,7 @@ export function CandidateContractsView({
             size="sm"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="h-9 rounded-4xl border-border/70 text-xs font-semibold gap-2 cursor-pointer shadow-2xs"
+            className="min-h-12 md:min-h-9 rounded-4xl border-border/70 text-xs font-semibold gap-2 cursor-pointer shadow-2xs"
           >
             <RotateCw className={cn("size-3.5", isRefreshing && "animate-spin")} />
             <span>Actualizar</span>
@@ -143,12 +143,12 @@ export function CandidateContractsView({
       </div>
 
       {/* 3. Filter Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
+      <div className="flex flex-wrap items-center gap-2 pb-1">
         <button
           type="button"
           onClick={() => setSelectedFilter("todos")}
           className={cn(
-            "px-3.5 py-1.5 rounded-3xl text-xs font-medium transition-all cursor-pointer",
+            "min-h-12 md:min-h-9 px-3.5 py-2 rounded-3xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer",
             selectedFilter === "todos"
               ? "bg-primary text-primary-foreground shadow-xs"
               : "bg-card hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-border/70"
@@ -160,7 +160,7 @@ export function CandidateContractsView({
           type="button"
           onClick={() => setSelectedFilter("pendientes")}
           className={cn(
-            "px-3.5 py-1.5 rounded-3xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5",
+            "min-h-12 md:min-h-9 px-3.5 py-2 rounded-3xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5",
             selectedFilter === "pendientes"
               ? "bg-primary text-primary-foreground shadow-xs"
               : "bg-card hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-border/70"
@@ -175,7 +175,7 @@ export function CandidateContractsView({
           type="button"
           onClick={() => setSelectedFilter("vigentes")}
           className={cn(
-            "px-3.5 py-1.5 rounded-3xl text-xs font-medium transition-all cursor-pointer",
+            "min-h-12 md:min-h-9 px-3.5 py-2 rounded-3xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer",
             selectedFilter === "vigentes"
               ? "bg-primary text-primary-foreground shadow-xs"
               : "bg-card hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-border/70"
@@ -247,9 +247,9 @@ export function CandidateContractsView({
                           {contract.folio}
                         </Badge>
                       </div>
-                      <h3 className="text-base font-extrabold text-foreground tracking-tight mt-0.5">
+                      <h2 className="text-base font-extrabold text-foreground tracking-tight mt-0.5">
                         {contract.jobTitle}
-                      </h3>
+                      </h2>
                     </div>
                   </div>
 
@@ -333,7 +333,7 @@ export function CandidateContractsView({
                     <Button
                       variant={!isSigned ? "default" : "secondary"}
                       onClick={() => handleOpenContract(contract)}
-                      className="h-9 px-4 rounded-4xl text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
+                      className="min-h-12 md:min-h-9 px-4 rounded-4xl text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
                     >
                       {!isSigned ? (
                         <>

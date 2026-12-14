@@ -7,7 +7,7 @@ import { CandidateIncidentsView } from "@/modules/candidate/components/incidents
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Mis Incidencias | K'anPro",
+  title: "Mis Incidencias",
   description: "Consulta tus incidencias y reconocimientos, acéptalos o registra tu descargo.",
 };
 

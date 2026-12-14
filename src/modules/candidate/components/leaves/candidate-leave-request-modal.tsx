@@ -149,7 +149,7 @@ export function CandidateLeaveRequestModal({
           {/* Type of Leave Select */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label className="text-xs font-bold text-foreground">
+              <Label htmlFor="leave-request-type" className="text-xs font-bold text-foreground">
                 Tipo de Solicitud
               </Label>
               {requestType === "vacaciones" && (
@@ -166,7 +166,11 @@ export function CandidateLeaveRequestModal({
               value={requestType}
               onValueChange={(val) => setRequestType(val as LeaveRequestType)}
             >
-              <SelectTrigger className="rounded-3xl h-9 text-xs sm:text-sm bg-input/50 border-input font-medium">
+              <SelectTrigger
+                id="leave-request-type"
+                aria-label="Tipo de Solicitud"
+                className="rounded-3xl min-h-12 sm:min-h-9 text-xs sm:text-sm bg-input/50 border-input font-medium"
+              >
                 <SelectValue placeholder="Selecciona tipo de permiso">
                   {(val: string | null) =>
                     ({
@@ -238,10 +242,11 @@ export function CandidateLeaveRequestModal({
           {/* Dates Grid */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-foreground">
+              <Label htmlFor="leave-start-date" className="text-xs font-bold text-foreground">
                 Fecha de Inicio
               </Label>
               <Input
+                id="leave-start-date"
                 type="date"
                 value={startDate}
                 min={todayStr}
@@ -251,20 +256,21 @@ export function CandidateLeaveRequestModal({
                     setEndDate(e.target.value);
                   }
                 }}
-                className="rounded-3xl h-9 text-xs sm:text-sm bg-input/50 border-input font-medium"
+                className="rounded-3xl min-h-12 sm:min-h-9 text-xs sm:text-sm bg-input/50 border-input font-medium"
                 required
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-foreground">
+              <Label htmlFor="leave-end-date" className="text-xs font-bold text-foreground">
                 Fecha de Fin
               </Label>
               <Input
+                id="leave-end-date"
                 type="date"
                 value={endDate}
                 min={startDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="rounded-3xl h-9 text-xs sm:text-sm bg-input/50 border-input font-medium"
+                className="rounded-3xl min-h-12 sm:min-h-9 text-xs sm:text-sm bg-input/50 border-input font-medium"
                 required
               />
             </div>

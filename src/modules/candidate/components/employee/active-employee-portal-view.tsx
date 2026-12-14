@@ -306,7 +306,7 @@ export function ActiveEmployeePortalView({
           type="button"
           onClick={() => setIsQrScannerOpen(true)}
           size="lg"
-          className="w-full md:w-auto h-9 px-6 rounded-4xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2.5 shrink-0 transition-transform active:scale-95 cursor-pointer"
+          className="w-full md:w-auto min-h-12 md:min-h-10 px-6 rounded-4xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2.5 shrink-0 transition-transform active:scale-95 cursor-pointer"
         >
           <Camera className="size-5" />
           <span>
@@ -383,7 +383,7 @@ export function ActiveEmployeePortalView({
                 <Button
                   type="button"
                   onClick={() => setIsQrScannerOpen(true)}
-                  className="w-full h-9 rounded-4xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs shadow-xs flex items-center justify-center gap-2 group transition-all cursor-pointer"
+                  className="w-full min-h-12 md:min-h-9 rounded-4xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs shadow-xs flex items-center justify-center gap-2 group transition-all cursor-pointer"
                 >
                   <QrCode className="size-4 transition-transform group-hover:scale-110" />
                   <span>Escanear QR de Sucursal</span>
@@ -393,7 +393,7 @@ export function ActiveEmployeePortalView({
                   type="button"
                   onClick={() => setIsQrScannerOpen(true)}
                   variant="outline"
-                  className="w-full h-9 rounded-4xl border-border bg-card hover:bg-muted text-foreground font-semibold text-xs shadow-xs flex items-center justify-center gap-2 group transition-all cursor-pointer"
+                  className="w-full min-h-12 md:min-h-9 rounded-4xl border-border bg-card hover:bg-muted text-foreground font-semibold text-xs shadow-xs flex items-center justify-center gap-2 group transition-all cursor-pointer"
                 >
                   <QrCode className="size-4 transition-transform group-hover:scale-110 text-primary" />
                   <span>Registrar Salida con QR</span>
@@ -453,16 +453,16 @@ export function ActiveEmployeePortalView({
           </div>
 
           <div className="pt-3 mt-3 border-t border-border/50">
-            <Link href="/dashboard/candidate/leaves" className="w-full block">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
-              >
-                <span>Solicitar Permiso</span>
-                <ArrowUpRight className="size-3" />
-              </Button>
-            </Link>
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/candidate/leaves" />}
+              variant="ghost"
+              size="sm"
+              className="w-full min-h-12 md:min-h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
+            >
+              <span>Solicitar Permiso</span>
+              <ArrowUpRight className="size-3" />
+            </Button>
           </div>
         </Card>
 
@@ -504,16 +504,16 @@ export function ActiveEmployeePortalView({
           </div>
 
           <div className="pt-3 mt-3 border-t border-border/50">
-            <Link href="/dashboard/candidate/contracts" className="w-full block">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
-              >
-                <span>Ver Contratos</span>
-                <ArrowUpRight className="size-3" />
-              </Button>
-            </Link>
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/candidate/contracts" />}
+              variant="ghost"
+              size="sm"
+              className="w-full min-h-12 md:min-h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
+            >
+              <span>Ver Contratos</span>
+              <ArrowUpRight className="size-3" />
+            </Button>
           </div>
         </Card>
 
@@ -548,16 +548,16 @@ export function ActiveEmployeePortalView({
           </div>
 
           <div className="pt-3 mt-3 border-t border-border/50">
-            <Link href="/dashboard/candidate/documents" className="w-full block">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
-              >
-                <span>Mis Documentos</span>
-                <ArrowUpRight className="size-3" />
-              </Button>
-            </Link>
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/candidate/payroll" />}
+              variant="ghost"
+              size="sm"
+              className="w-full min-h-12 md:min-h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
+            >
+              <span>Ver Recibos de Nómina</span>
+              <ArrowUpRight className="size-3" />
+            </Button>
           </div>
         </Card>
       </div>
@@ -577,49 +577,49 @@ export function ActiveEmployeePortalView({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <Link href="/dashboard/candidate/leaves">
-            <Button
-              variant="outline"
-              className="w-full h-auto py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
-            >
-              <Plane className="size-5 text-primary" />
-              <span className="text-xs font-bold text-foreground">Solicitar Permiso</span>
-              <span className="text-[10px] text-muted-foreground">Vacaciones LFT</span>
-            </Button>
-          </Link>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/candidate/leaves" />}
+            variant="outline"
+            className="w-full h-auto min-h-12 py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
+          >
+            <Plane className="size-5 text-primary" />
+            <span className="text-xs font-bold text-foreground">Solicitar Permiso</span>
+            <span className="text-[10px] text-muted-foreground">Vacaciones LFT</span>
+          </Button>
 
-          <Link href="/dashboard/candidate/contracts">
-            <Button
-              variant="outline"
-              className="w-full h-auto py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
-            >
-              <FileCheck2 className="size-5 text-primary" />
-              <span className="text-xs font-bold text-foreground">Contratos Laborales</span>
-              <span className="text-[10px] text-muted-foreground">Firmas y Adendas</span>
-            </Button>
-          </Link>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/candidate/contracts" />}
+            variant="outline"
+            className="w-full h-auto min-h-12 py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
+          >
+            <FileCheck2 className="size-5 text-primary" />
+            <span className="text-xs font-bold text-foreground">Contratos Laborales</span>
+            <span className="text-[10px] text-muted-foreground">Firmas y Adendas</span>
+          </Button>
 
-          <Link href="/dashboard/candidate/documents">
-            <Button
-              variant="outline"
-              className="w-full h-auto py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
-            >
-              <ShieldCheck className="size-5 text-primary" />
-              <span className="text-xs font-bold text-foreground">Mis Documentos</span>
-              <span className="text-[10px] text-muted-foreground">RFC, CURP, IMSS</span>
-            </Button>
-          </Link>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/candidate/documents" />}
+            variant="outline"
+            className="w-full h-auto min-h-12 py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
+          >
+            <ShieldCheck className="size-5 text-primary" />
+            <span className="text-xs font-bold text-foreground">Mis Documentos</span>
+            <span className="text-[10px] text-muted-foreground">RFC, CURP, IMSS</span>
+          </Button>
 
-          <Link href="/dashboard/candidate/profile">
-            <Button
-              variant="outline"
-              className="w-full h-auto py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
-            >
-              <User className="size-5 text-primary" />
-              <span className="text-xs font-bold text-foreground">Perfil Laboral</span>
-              <span className="text-[10px] text-muted-foreground">Habilidades y CV</span>
-            </Button>
-          </Link>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/candidate/profile" />}
+            variant="outline"
+            className="w-full h-auto min-h-12 py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
+          >
+            <User className="size-5 text-primary" />
+            <span className="text-xs font-bold text-foreground">Perfil Laboral</span>
+            <span className="text-[10px] text-muted-foreground">Habilidades y CV</span>
+          </Button>
         </div>
       </div>
 

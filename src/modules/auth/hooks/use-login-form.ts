@@ -53,7 +53,7 @@ export function useLoginForm() {
       } else if (role === "company") {
         router.push("/dashboard/company");
       } else {
-        router.push("/dashboard/candidate/discovery");
+        router.push("/dashboard/candidate");
       }
 
       router.refresh();

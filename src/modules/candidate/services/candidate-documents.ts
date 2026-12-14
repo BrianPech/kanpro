@@ -7,6 +7,8 @@ import {
 
 export type CandidateDocumentType =
   | "ine_passport"
+  | "curp"
+  | "constancia_situacion_fiscal"
   | "proof_of_address"
   | "cv"
   | "work_certificate"

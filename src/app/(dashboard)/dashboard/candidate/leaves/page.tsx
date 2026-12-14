@@ -7,7 +7,7 @@ import { CandidateLeavesView } from "@/modules/candidate/components/leaves/candi
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Mis Vacaciones & Permisos LFT | K'anPro",
+  title: "Mis Vacaciones & Permisos LFT",
   description: "Consulta de saldo de vacaciones dignas Art. 76 LFT y gestión de permisos laborales.",
 };
 

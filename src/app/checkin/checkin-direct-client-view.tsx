@@ -140,7 +140,7 @@ export function CheckInDirectClientView({
     : "CL";
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-indigo-500 selection:text-white">
+    <main className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-indigo-500 selection:text-white">
       {/* Background glow effects */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 left-1/2 -translate-x-1/2 size-96 bg-indigo-600/15 rounded-full blur-3xl" />
@@ -187,9 +187,9 @@ export function CheckInDirectClientView({
               <div className="mx-auto size-12 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center mb-2">
                 <LogIn className="size-6" />
               </div>
-              <h3 className="text-base font-extrabold text-white">
+              <h2 className="text-base font-extrabold text-white">
                 Inicia sesión para checar
-              </h3>
+              </h2>
               <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
                 Para registrar tu asistencia en esta sucursal, ingresa con tu
                 cuenta de colaborador en K&apos;anPro.
@@ -198,6 +198,7 @@ export function CheckInDirectClientView({
 
             <div className="space-y-2 pt-1">
               <Button
+                nativeButton={false}
                 render={
                   <Link
                     href={`/login?redirect=${encodeURIComponent(
@@ -207,7 +208,7 @@ export function CheckInDirectClientView({
                     )}`}
                   />
                 }
-                className="w-full h-11 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/25"
+                className="w-full min-h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/25"
               >
                 <LogIn className="size-4 mr-2" />
                 <span>Iniciar Sesión en K&apos;anPro</span>
@@ -231,17 +232,18 @@ export function CheckInDirectClientView({
               <AlertCircle className="size-6" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="text-base font-extrabold text-white">
+              <h2 className="text-base font-extrabold text-white">
                 Colaborador no encontrado
-              </h3>
+              </h2>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Tu cuenta ({user.email}) no cuenta con un registro activo de
                 empleado en esta empresa.
               </p>
             </div>
             <Button
+              nativeButton={false}
               render={<Link href="/dashboard/candidate" />}
-              className="w-full h-10 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs"
+              className="w-full min-h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs"
             >
               <span>Ir a mi Portal de Candidato</span>
               <ArrowRight className="size-3.5 ml-1.5" />
@@ -256,16 +258,17 @@ export function CheckInDirectClientView({
               <QrCode className="size-6" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="text-base font-extrabold text-white">
+              <h2 className="text-base font-extrabold text-white">
                 Escanea el código QR de tu sucursal
-              </h3>
+              </h2>
               <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
                 Para registrar tu entrada o salida, apunta la cámara de tu dispositivo al código QR exhibido en tu centro de trabajo.
               </p>
             </div>
             <Button
+              nativeButton={false}
               render={<Link href="/dashboard/candidate" />}
-              className="w-full h-10 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs"
+              className="w-full min-h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs"
             >
               <span>Ir a mi Portal de Colaborador</span>
               <ArrowRight className="size-3.5 ml-1.5" />
@@ -280,9 +283,9 @@ export function CheckInDirectClientView({
               <Loader2 className="size-7 animate-spin" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-black text-white">
+              <h2 className="text-base font-black text-white">
                 Validando asistencia...
-              </h3>
+              </h2>
               <p className="text-xs text-slate-400">
                 Verificando geolocalización y turno programado
               </p>
@@ -349,8 +352,9 @@ export function CheckInDirectClientView({
 
             {/* Link to Employee Portal */}
             <Button
+              nativeButton={false}
               render={<Link href="/dashboard/candidate" />}
-              className="w-full h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/30"
+              className="w-full min-h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/30"
             >
               <span>Ir a mi Portal de Colaborador</span>
               <ArrowRight className="size-4 ml-2" />
@@ -366,9 +370,9 @@ export function CheckInDirectClientView({
             </div>
 
             <div className="space-y-1.5 max-w-xs mx-auto">
-              <h3 className="text-base font-extrabold text-white">
+              <h2 className="text-base font-extrabold text-white">
                 No se pudo registrar la checada
-              </h3>
+              </h2>
               <p className="text-xs text-rose-200/90 leading-relaxed">
                 {errorMessage}
               </p>
@@ -378,16 +382,17 @@ export function CheckInDirectClientView({
               <Button
                 type="button"
                 onClick={executeCheckIn}
-                className="w-full h-10 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2"
+                className="w-full min-h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2"
               >
                 <RefreshCw className="size-3.5" />
                 <span>Reintentar Checada</span>
               </Button>
 
               <Button
+                nativeButton={false}
                 render={<Link href="/dashboard/candidate" />}
                 variant="outline"
-                className="w-full h-10 rounded-2xl border-slate-800 text-slate-300 font-semibold text-xs"
+                className="w-full min-h-12 rounded-2xl border-slate-800 text-slate-300 font-semibold text-xs"
               >
                 Ir al Portal del Colaborador
               </Button>
@@ -396,10 +401,10 @@ export function CheckInDirectClientView({
         )}
 
         {/* Footer Info */}
-        <div className="text-center pt-2 text-[11px] text-slate-500">
+        <footer className="text-center pt-2 text-xs text-slate-300">
           <span>K&apos;anPro Control de Asistencia &bull; Cumplimiento LFT Art. 132</span>
-        </div>
+        </footer>
       </div>
-    </div>
+    </main>
   );
 }
