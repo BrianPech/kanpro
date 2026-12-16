@@ -69,7 +69,7 @@ const COMPANY_NAV_GROUPS: NavGroup[] = [
     items: [
       { title: "Inicio", url: "/dashboard/company", icon: Home01Icon },
       {
-        title: "Plantilla",
+        title: "Empleados",
         url: "/dashboard/company/employees",
         icon: UserGroupIcon,
       },

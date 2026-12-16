@@ -15,6 +15,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -131,17 +132,17 @@ export function NotificationBell({
           </DropdownMenuTrigger>
 
           <DropdownMenuContent
-            className="w-[min(360px,calc(100vw-2rem))] rounded-[16px] p-0 shadow-xl border border-border bg-card overflow-hidden"
+            className="w-[min(300px,calc(100vw-2rem))] rounded-lg p-1"
             align="end"
-            sideOffset={8}
+            sideOffset={4}
           >
             {/* Header */}
-            <div className="border-b border-border px-[16px] py-[14px] flex items-start justify-between gap-[12px]">
-              <div>
-                <p className="text-[16px] font-semibold leading-[22px] text-foreground">
+            <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium leading-tight text-foreground">
                   Notificaciones
                 </p>
-                <p className="text-[12px] font-normal leading-[16px] text-muted-foreground mt-[2px]">
+                <p className="text-xs text-muted-foreground">
                   {notifications.length === 0
                     ? "Sin actividad"
                     : unreadCount > 0
@@ -158,34 +159,36 @@ export function NotificationBell({
                     e.stopPropagation();
                     markAllAsRead();
                   }}
-                  className="inline-flex items-center gap-[4px] text-[12px] font-medium text-link hover:underline cursor-pointer shrink-0 pt-[2px]"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-link hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer shrink-0"
                 >
-                  <Check className="size-[14px]" />
-                  <span>Marcar todas como leídas</span>
+                  <Check aria-hidden="true" className="size-3.5" />
+                  <span>Marcar leídas</span>
                 </button>
               )}
             </div>
 
+            <DropdownMenuSeparator />
+
             {/* Body */}
             {loading ? (
-              <div className="divide-y divide-border">
+              <div className="flex flex-col gap-0.5">
                 {Array.from({ length: 3 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="flex items-start gap-[12px] px-[16px] py-[12px]"
+                    className="flex items-start gap-2 p-2"
                   >
-                    <Skeleton className="size-[32px] rounded-[8px] shrink-0" />
+                    <Skeleton className="size-6 rounded-md shrink-0" />
                     <div className="flex-1 space-y-1.5 min-w-0">
                       <Skeleton className="h-3.5 w-1/2 rounded" />
                       <Skeleton className="h-3 w-4/5 rounded" />
-                      <Skeleton className="h-2.5 w-14 rounded" />
+                      <Skeleton className="h-2.5 w-12 rounded" />
                     </div>
                   </div>
                 ))}
               </div>
             ) : notifications.length > 0 ? (
-              <ScrollArea className="max-h-[340px] w-full">
-                <div className="divide-y divide-border">
+              <ScrollArea className="max-h-72 w-full">
+                <div className="flex flex-col gap-0.5">
                   {notifications.map((notification) => {
                     const Icon = getNotificationIcon(notification.type);
 
@@ -196,28 +199,31 @@ export function NotificationBell({
                           !notification.is_read && markAsRead(notification.id)
                         }
                         className={cn(
-                          "flex items-start gap-[12px] rounded-none px-[16px] py-[12px] cursor-pointer hover:bg-muted/40 focus:bg-muted/40 transition-colors outline-none select-none"
+                          "flex items-start gap-2 rounded-md p-2 cursor-pointer"
                         )}
                       >
-                        <div className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px] bg-sidebar-accent text-link mt-[2px]">
-                          <Icon className="size-[16px]" />
+                        <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-transparent text-foreground">
+                          <Icon aria-hidden="true" className="size-3.5" />
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-[8px]">
-                            <p className="truncate text-[14px] font-semibold leading-[20px] text-foreground">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-medium leading-tight text-foreground">
                               {notification.title}
                             </p>
                             {!notification.is_read && (
-                              <span className="size-[6px] rounded-full bg-primary shrink-0" />
+                              <span
+                                aria-label="Sin leer"
+                                className="size-1.5 rounded-full bg-primary shrink-0"
+                              />
                             )}
                           </div>
 
-                          <p className="mt-[2px] text-[12px] font-normal leading-[18px] text-muted-foreground line-clamp-2">
+                          <p className="mt-0.5 text-xs leading-snug text-muted-foreground line-clamp-2">
                             {notification.description}
                           </p>
 
-                          <p className="mt-[4px] text-[12px] font-normal leading-[16px] text-muted-foreground">
+                          <p className="mt-1 text-[11px] leading-none text-muted-foreground">
                             {formatTime(notification.created_at)}
                           </p>
                         </div>
@@ -227,25 +233,28 @@ export function NotificationBell({
                 </div>
               </ScrollArea>
             ) : (
-              <div className="py-[36px] px-[20px] text-center flex flex-col items-center justify-center gap-[6px] select-none">
-                <Bell className="size-[20px] text-muted-foreground mb-[4px]" />
-                <p className="text-[14px] font-semibold leading-[20px] text-foreground">
+              <div className="py-6 px-3 text-center flex flex-col items-center justify-center gap-1 select-none">
+                <Bell
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground mb-1"
+                />
+                <p className="text-sm font-medium leading-tight text-foreground">
                   Aún no tienes notificaciones
                 </p>
-                <p className="text-[12px] font-normal leading-[18px] text-muted-foreground max-w-[230px]">
+                <p className="text-xs leading-snug text-muted-foreground max-w-[220px]">
                   Aquí aparecerán avisos sobre tu equipo y tus vacantes.
                 </p>
               </div>
             )}
 
-            <div className="border-t border-border px-[16px] py-[10px] text-center">
-              <Link
-                href={inboxHref}
-                className="text-[12px] font-medium text-link hover:underline"
-              >
-                Ver todas las notificaciones
-              </Link>
-            </div>
+            <DropdownMenuSeparator />
+
+            <Link
+              href={inboxHref}
+              className="flex w-full items-center justify-center rounded-md p-2 text-xs font-medium text-link hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
+            >
+              Ver todas las notificaciones
+            </Link>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

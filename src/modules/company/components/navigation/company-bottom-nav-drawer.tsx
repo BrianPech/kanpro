@@ -64,7 +64,7 @@ const CATEGORIES: NavCategory[] = [
     title: "Gestión de Personal & Expedientes",
     items: [
       {
-        title: "Plantilla de Empleados",
+        title: "Empleados",
         description: "Directorio de empleados, puestos, salarios y estatus",
         href: "/dashboard/company/employees",
         icon: UserCheck,

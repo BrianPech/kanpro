@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { fromMonthlyEquivalentSalary, getMexicoDateISO } from "@/lib/formatters";
 import { calculatePunctualityRate } from "../utils/attendance-utils";
+import { buildMonthlyComparison } from "../utils/kpi-comparison";
 import { getFortnightPeriodInfo } from "../utils/payroll-calculator";
 import { parseCompanyWorkRulesConfig } from "../strategies/company-policies.parser";
 import { resolvePayrollPeriodWithCutoff } from "../strategies/payroll-period-bonuses.engine";
@@ -143,6 +144,17 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
     monday.setUTCDate(todayUtc.getUTCDate() - dayOfWeek);
     const mondayStr = monday.toISOString().split("T")[0];
 
+    // Rangos mes actual vs mismo avance del mes pasado para comparaciones KPI
+    const curMonthStartStr = `${curYear}-${String(curMonth).padStart(2, "0")}-01`;
+    const prevMonthDate = new Date(Date.UTC(curYear, curMonth - 2, 1));
+    const prevMonthStartStr = prevMonthDate.toISOString().split("T")[0];
+    const prevMonthLastDay = new Date(Date.UTC(curYear, curMonth - 1, 0)).getUTCDate();
+    const prevMonthSameDayStr = `${prevMonthDate.getUTCFullYear()}-${String(
+      prevMonthDate.getUTCMonth() + 1
+    ).padStart(2, "0")}-${String(Math.min(curDay, prevMonthLastDay)).padStart(2, "0")}`;
+    const earliestAttendanceStart =
+      prevMonthStartStr < mondayStr ? prevMonthStartStr : mondayStr;
+
     const companyScopeId = effectiveCompanyId || user.id;
 
     // 1. Fetch Company Profile, Vacancies, Employees, Contracts, Attendance, Incidents & Payroll in parallel
@@ -223,7 +235,7 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
         .from("company_attendance")
         .select("*")
         .eq("company_id", companyScopeId)
-        .gte("work_date", mondayStr)
+        .gte("work_date", earliestAttendanceStart)
         .lte("work_date", todayStr),
       supabase
         .from("company_incidents")
@@ -332,7 +344,7 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
     const [allAppsRes, appsWithVacancyRes] = await Promise.all([
       supabase
         .from("applications")
-        .select("id, status, vacancy_id, vacancies!inner(company_id)")
+        .select("id, status, applied_at, vacancy_id, vacancies!inner(company_id)")
         .eq("vacancies.company_id", companyScopeId),
       supabase
         .from("applications")
@@ -527,6 +539,69 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
     const todayAttendanceRows = rawAttendance.filter((a: any) => a.work_date === todayStr);
     const attByEmp = new Map<string, any>();
     todayAttendanceRows.forEach((a: any) => attByEmp.set(a.employee_id, a));
+
+    // Comparaciones reales mes actual vs mes pasado (mismo avance de días)
+    const isAttendedRecord = (a: { status?: string | null; check_in_time?: string | null }) =>
+      a.status === "presente" || a.status === "retardo" || Boolean(a.check_in_time);
+
+    const prevMonthActiveEmployees = activeList.filter((emp: { hire_date?: string | null; created_at?: string | null }) => {
+      const refDate = (emp.hire_date || emp.created_at || "").slice(0, 10);
+      return Boolean(refDate) && refDate < curMonthStartStr;
+    }).length;
+
+    const curMonthAttendanceCount = rawAttendance.filter(
+      (a: { work_date?: string; status?: string | null; check_in_time?: string | null }) =>
+        Boolean(a.work_date) &&
+        a.work_date! >= curMonthStartStr &&
+        a.work_date! <= todayStr &&
+        isAttendedRecord(a)
+    ).length;
+
+    const prevMonthAttendanceCount = rawAttendance.filter(
+      (a: { work_date?: string; status?: string | null; check_in_time?: string | null }) =>
+        Boolean(a.work_date) &&
+        a.work_date! >= prevMonthStartStr &&
+        a.work_date! <= prevMonthSameDayStr &&
+        isAttendedRecord(a)
+    ).length;
+
+    const prevMonthOpenVacancies = activeVacancies.filter((v) => {
+      const created = (v.created_at || "").slice(0, 10);
+      return Boolean(created) && created < curMonthStartStr;
+    }).length;
+
+    const curMonthAppsCount = allApps.filter((a) => {
+      const applied = (a.applied_at || "").slice(0, 10);
+      return Boolean(applied) && applied >= curMonthStartStr && applied <= todayStr;
+    }).length;
+
+    const prevMonthAppsCount = allApps.filter((a) => {
+      const applied = (a.applied_at || "").slice(0, 10);
+      return Boolean(applied) && applied >= prevMonthStartStr && applied <= prevMonthSameDayStr;
+    }).length;
+
+    kpis.comparisons = {
+      employees: buildMonthlyComparison(
+        kpis.activeEmployees,
+        prevMonthActiveEmployees,
+        "nuevos"
+      ),
+      attendance: buildMonthlyComparison(
+        curMonthAttendanceCount,
+        prevMonthAttendanceCount,
+        "asistencias"
+      ),
+      vacancies: buildMonthlyComparison(
+        kpis.openVacanciesCount,
+        prevMonthOpenVacancies,
+        "nuevas"
+      ),
+      applications: buildMonthlyComparison(
+        curMonthAppsCount,
+        prevMonthAppsCount,
+        "nuevas"
+      ),
+    };
 
     if (activeList.length > 0) {
       activeList.forEach((emp: any, index: number) => {

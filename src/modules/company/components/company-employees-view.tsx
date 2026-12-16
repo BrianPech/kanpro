@@ -20,7 +20,14 @@ import {
   UserGroupIcon,
   UserRemove01Icon,
 } from "@hugeicons/core-free-icons";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Minus,
+  Plus,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 import {
   Users,
   Search,
@@ -123,6 +130,7 @@ import { EmployeeDossierModal } from "@/modules/company/components/dossier/emplo
 import { RegisterEmployeeModal } from "@/modules/company/components/employees/register-employee-modal";
 import { EmployeeFiscalModal } from "@/modules/company/components/payroll/employee-fiscal-modal";
 import { EmployeeModuleTour } from "@/modules/company/components/employees/employee-module-tour";
+import { buildMonthlyComparison } from "@/modules/company/utils/kpi-comparison";
 
 export interface EmployeeInvitationItem {
   id: string;
@@ -168,6 +176,7 @@ export interface Employee {
   sat_risk_class?: string | null;
   work_schedule?: string | null;
   email?: string | null;
+  termination_date?: string | null;
 }
 
 export interface CompanyDepartmentItem {
@@ -414,23 +423,91 @@ export function CompanyEmployeesView({
   const [editDepartment, setEditDepartment] = React.useState<string>("none");
   const [isSavingLabor, setIsSavingLabor] = React.useState(false);
 
-  // Metrics
+  // Metrics + comparaciones reales mes actual vs mes pasado
   const metrics = React.useMemo(() => {
     const total = employees.length;
-    const active = employees.filter((e) => e.status === "Contratado").length;
-    const terminated = employees.filter((e) => e.status === "Baja").length;
-    const pendingInvitations = invitations.filter(
+    const activeEmployees = employees.filter((e) => e.status === "Contratado");
+    const terminatedEmployees = employees.filter((e) => e.status === "Baja");
+    const pendingInvitesList = invitations.filter(
       (i) => i.status === "pending" || i.status === "sent"
-    ).length;
+    );
+
+    const active = activeEmployees.length;
+    const terminated = terminatedEmployees.length;
+    const pendingInvitations = pendingInvitesList.length;
+
+    const todayStr = getMexicoDateISO();
+    const [curYear, curMonth, curDay] = todayStr.split("-").map(Number);
+    const curMonthStartStr = `${curYear}-${String(curMonth).padStart(2, "0")}-01`;
+    const prevMonthDate = new Date(Date.UTC(curYear, curMonth - 2, 1));
+    const prevMonthStartStr = prevMonthDate.toISOString().split("T")[0];
+    const prevMonthLastDay = new Date(Date.UTC(curYear, curMonth - 1, 0)).getUTCDate();
+    const prevMonthSameDayStr = `${prevMonthDate.getUTCFullYear()}-${String(
+      prevMonthDate.getUTCMonth() + 1
+    ).padStart(2, "0")}-${String(Math.min(curDay, prevMonthLastDay)).padStart(2, "0")}`;
+
+    const prevMonthTotal = employees.filter((e) => {
+      const refDate = (e.hired_date || "").slice(0, 10);
+      return Boolean(refDate) && refDate < curMonthStartStr;
+    }).length;
+
+    const prevMonthActive = activeEmployees.filter((e) => {
+      const refDate = (e.hired_date || "").slice(0, 10);
+      return Boolean(refDate) && refDate < curMonthStartStr;
+    }).length;
+
+    const curMonthInvites = pendingInvitesList.filter((i) => {
+      const created = (i.created_at || "").slice(0, 10);
+      return Boolean(created) && created >= curMonthStartStr && created <= todayStr;
+    }).length;
+
+    const prevMonthInvites = pendingInvitesList.filter((i) => {
+      const created = (i.created_at || "").slice(0, 10);
+      return (
+        Boolean(created) &&
+        created >= prevMonthStartStr &&
+        created <= prevMonthSameDayStr
+      );
+    }).length;
+
+    const curMonthTerminated = terminatedEmployees.filter((e) => {
+      const refDate = (e.termination_date || e.hired_date || "").slice(0, 10);
+      return Boolean(refDate) && refDate >= curMonthStartStr && refDate <= todayStr;
+    }).length;
+
+    const prevMonthTerminated = terminatedEmployees.filter((e) => {
+      const refDate = (e.termination_date || e.hired_date || "").slice(0, 10);
+      return (
+        Boolean(refDate) &&
+        refDate >= prevMonthStartStr &&
+        refDate <= prevMonthSameDayStr
+      );
+    }).length;
+
     const categoriesSet = new Set(
       employees.map((e) => e.vacancy_category || "General")
     );
+
     return {
       total,
       active,
       terminated,
       pendingInvitations,
       categoriesCount: categoriesSet.size,
+      comparisons: {
+        total: buildMonthlyComparison(total, prevMonthTotal, "nuevos"),
+        active: buildMonthlyComparison(active, prevMonthActive, "nuevos"),
+        invitations: buildMonthlyComparison(
+          curMonthInvites,
+          prevMonthInvites,
+          "nuevas"
+        ),
+        terminated: buildMonthlyComparison(
+          curMonthTerminated,
+          prevMonthTerminated,
+          "bajas"
+        ),
+      },
     };
   }, [employees, invitations]);
 
@@ -1189,120 +1266,127 @@ export function CompanyEmployeesView({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
-            Plantilla de empleados
+            Empleados
           </h1>
           <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
-            Consulta colaboradores, su estatus laboral y sus expedientes.
+            Consulta empleados, su estatus laboral y sus expedientes.
           </p>
         </div>
 
-        <div className="flex items-center gap-[8px] flex-wrap">
-          <button
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => {
               setIsTourManual(true);
               setIsTourOpen(true);
             }}
-            className="h-[44px] px-[14px] rounded-[8px] bg-card border border-control-border text-[14px] font-semibold leading-[20px] text-foreground inline-flex items-center justify-center gap-[8px] hover:bg-accent transition-colors cursor-pointer"
+            className="rounded-lg text-muted-foreground hover:text-foreground"
             title="Ver guía interactiva del módulo"
           >
-            <HugeiconsIcon icon={HelpCircleIcon} size={16} strokeWidth={1.8} />
+            <HugeiconsIcon icon={HelpCircleIcon} size={16} strokeWidth={1.8} aria-hidden="true" />
             <span>Guía del módulo</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={handleExportCSV}
-            className="h-[44px] px-[14px] rounded-[8px] bg-card border border-control-border text-[14px] font-semibold leading-[20px] text-foreground inline-flex items-center justify-center gap-[8px] hover:bg-accent transition-colors cursor-pointer"
+            className="rounded-lg text-muted-foreground hover:text-foreground"
           >
-            <Download className="size-4" />
+            <Download className="size-4" aria-hidden="true" />
             <span>Exportar CSV</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            className="rounded-lg"
             onClick={() => {
               setNewEmployeeModalTab("register");
               setIsNewEmployeeModalOpen(true);
             }}
-            className="h-[44px] px-[14px] rounded-[8px] bg-primary text-primary-foreground text-[14px] font-semibold leading-[20px] inline-flex items-center justify-center gap-[8px] hover:opacity-90 transition-opacity cursor-pointer"
           >
-            <Plus className="size-4" />
+            <Plus className="size-4" aria-hidden="true" />
             <span>Registrar empleado</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* 2. Top Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-[8px]">
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-[14px] font-medium leading-[19px] text-muted-foreground">
-              Colaboradores
-            </span>
-            <span className="size-[34px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={UserGroupIcon} size={18} strokeWidth={1.8} />
-            </span>
-          </div>
-          <span className="text-[28px] font-bold leading-[39px] text-foreground tabular-nums">
-            {metrics.total}
-          </span>
-          <span className="text-[12px] font-medium leading-[17px] text-muted-foreground">
-            {metrics.categoriesCount}{" "}
-            {metrics.categoriesCount === 1 ? "área activa" : "áreas activas"}
-          </span>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {[
+          {
+            label: "Total empleados",
+            value: metrics.total,
+            comparison: metrics.comparisons.total,
+            icon: UserGroupIcon,
+            invertTrendColor: false,
+          },
+          {
+            label: "Activos",
+            value: metrics.active,
+            comparison: metrics.comparisons.active,
+            icon: UserCheck01Icon,
+            invertTrendColor: false,
+          },
+          {
+            label: "Invitaciones",
+            value: metrics.pendingInvitations,
+            comparison: metrics.comparisons.invitations,
+            icon: Mail01Icon,
+            invertTrendColor: false,
+          },
+          {
+            label: "Bajas",
+            value: metrics.terminated,
+            comparison: metrics.comparisons.terminated,
+            icon: UserRemove01Icon,
+            invertTrendColor: true,
+          },
+        ].map((card) => {
+          const { trend, label } = card.comparison;
+          const TrendIcon =
+            trend === "up"
+              ? TrendingUp
+              : trend === "down"
+                ? TrendingDown
+                : Minus;
+          const trendClassName =
+            trend === "neutral"
+              ? "text-muted-foreground"
+              : (trend === "up") !== card.invertTrendColor
+                ? "text-success-foreground"
+                : "text-error-foreground";
 
-        <div className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-[8px]">
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-[14px] font-medium leading-[19px] text-muted-foreground">
-              Activos
-            </span>
-            <span className="size-[34px] rounded-[8px] bg-success text-success-foreground flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={UserCheck01Icon} size={18} strokeWidth={1.8} />
-            </span>
-          </div>
-          <span className="text-[28px] font-bold leading-[39px] text-foreground tabular-nums">
-            {metrics.active}
-          </span>
-          <span className="text-[12px] font-medium leading-[17px] text-muted-foreground">
-            En plantilla laboral
-          </span>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-[8px]">
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-[14px] font-medium leading-[19px] text-muted-foreground">
-              Invitaciones
-            </span>
-            <span className="size-[34px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={Mail01Icon} size={18} strokeWidth={1.8} />
-            </span>
-          </div>
-          <span className="text-[28px] font-bold leading-[39px] text-foreground tabular-nums">
-            {metrics.pendingInvitations}
-          </span>
-          <span className="text-[12px] font-medium leading-[17px] text-muted-foreground">
-            Pendientes de completar
-          </span>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-[8px]">
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-[14px] font-medium leading-[19px] text-muted-foreground">
-              Bajas
-            </span>
-            <span className="size-[34px] rounded-[8px] bg-muted text-muted-foreground flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={UserRemove01Icon} size={18} strokeWidth={1.8} />
-            </span>
-          </div>
-          <span className="text-[28px] font-bold leading-[39px] text-foreground tabular-nums">
-            {metrics.terminated}
-          </span>
-          <span className="text-[12px] font-medium leading-[17px] text-muted-foreground">
-            Historial de bajas
-          </span>
-        </div>
+          return (
+            <div
+              key={card.label}
+              className="bg-card border border-border rounded-xl px-4 py-3 flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">
+                  {card.label}
+                </span>
+                <HugeiconsIcon
+                  icon={card.icon}
+                  size={16}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-muted-foreground shrink-0"
+                />
+              </div>
+              <span className="text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
+                {card.value}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-medium leading-tight ${trendClassName}`}
+              >
+                <TrendIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
+              </span>
+            </div>
+          );
+        })}
       </div>
 
       {/* 3. Directorio Card */}
@@ -1640,7 +1724,7 @@ export function CompanyEmployeesView({
                     ? "No se encontraron empleados"
                     : statusFilter === "Baja"
                     ? "Sin bajas registradas"
-                    : "Plantilla de empleados vacía"}
+                    : "Sin empleados registrados"}
                 </EmptyTitle>
                 <EmptyDescription>
                   {isFiltered

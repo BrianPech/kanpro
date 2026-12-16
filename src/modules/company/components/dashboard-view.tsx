@@ -7,48 +7,18 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Briefcase01Icon,
   Calendar03Icon,
-  Clock01Icon,
-  File02Icon,
   InboxIcon,
-  Invoice01Icon,
-  StarIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
+import { Button } from "@/components/ui/button";
 import { Lock } from "@/components/ui/icons";
+import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 import {
   getLockedModuleBadge,
   isCompanyRouteAllowed,
 } from "@/modules/company/config/demo-rollout";
-import type { CompanyDashboardData } from "../types/dashboard";
+import type { CompanyDashboardData, KpiComparison } from "../types/dashboard";
 import { CompanyDashboardTour } from "./dashboard/company-dashboard-tour";
-
-const QUICK_ACTIONS = [
-  {
-    label: "Registrar empleado",
-    href: "/dashboard/company/employees?action=new",
-    icon: UserGroupIcon,
-  },
-  {
-    label: "Ver asistencia",
-    href: "/dashboard/company/attendance",
-    icon: Clock01Icon,
-  },
-  {
-    label: "Generar contrato",
-    href: "/dashboard/company/contracts",
-    icon: File02Icon,
-  },
-  {
-    label: "Preparar nómina",
-    href: "/dashboard/company/payroll",
-    icon: Invoice01Icon,
-  },
-  {
-    label: "Matriz 9-Box",
-    href: "/dashboard/company/evaluations",
-    icon: StarIcon,
-  },
-] as const;
 
 const PAYROLL_STATUS_LABELS: Record<CompanyDashboardData["payrollSummary"]["status"], string> = {
   preparacion: "En preparación",
@@ -147,7 +117,6 @@ export function DashboardView(props: DashboardViewProps) {
     expiringContracts = [],
     todayAttendance = [],
     payrollSummary,
-    subscriptionSummary,
     enabledModules,
   } = props;
 
@@ -166,43 +135,39 @@ export function DashboardView(props: DashboardViewProps) {
   ];
   const maxStageCount = Math.max(1, ...stageItems.map((item) => item.count));
 
-  const subStatus = subscriptionSummary?.status ?? "free";
-  const isActiveSubscription = subStatus === "active" || subStatus === "trialing";
-  const subscriptionStatusLabel =
-    subStatus === "active"
-      ? "Activa"
-      : subStatus === "trialing"
-        ? "Periodo de prueba"
-        : subStatus === "past_due"
-          ? "Pago pendiente"
-          : "Plan gratuito";
+  const fallbackComparison: KpiComparison = {
+    percentChange: 0,
+    delta: 0,
+    trend: "neutral",
+    label: "Sin cambios vs mes pasado",
+  };
 
   const kpiCards = [
     {
-      label: "Plantilla activa",
+      label: "Empleados activos",
       value: kpis.activeEmployees,
-      subtitle: "Personas activas",
+      comparison: kpis.comparisons?.employees ?? fallbackComparison,
       icon: UserGroupIcon,
       href: "/dashboard/company/employees",
     },
     {
       label: "Asistencia de hoy",
       value: todayAttendanceCount,
-      subtitle: `De ${kpis.activeEmployees} personas`,
+      comparison: kpis.comparisons?.attendance ?? fallbackComparison,
       icon: Calendar03Icon,
       href: "/dashboard/company/attendance",
     },
     {
       label: "Vacantes abiertas",
       value: kpis.openVacanciesCount,
-      subtitle: "En reclutamiento",
+      comparison: kpis.comparisons?.vacancies ?? fallbackComparison,
       icon: Briefcase01Icon,
       href: "/dashboard/company/vacancies",
     },
     {
       label: "Postulaciones",
       value: kpis.totalApplicationsReceived,
-      subtitle: "Recibidas en total",
+      comparison: kpis.comparisons?.applications ?? fallbackComparison,
       icon: InboxIcon,
       href: "/dashboard/company/applications",
     },
@@ -221,50 +186,75 @@ export function DashboardView(props: DashboardViewProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap">
-          <button
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => {
               setIsTourManual(true);
               setIsTourOpen(true);
             }}
-            className="h-[44px] px-3 rounded-[8px] bg-card border border-control-border text-[14px] font-semibold text-foreground inline-flex items-center justify-center hover:bg-accent transition-colors cursor-pointer"
+            className="rounded-lg text-muted-foreground hover:text-foreground"
           >
             Guía del panel
-          </button>
-          <Link
-            href="/dashboard/company/vacancies/new"
-            className="h-[44px] px-3 rounded-[8px] bg-primary text-primary-foreground text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
+          </Button>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/company/vacancies/new" />}
+            className="rounded-lg"
           >
             + Nueva vacante
-          </Link>
+          </Button>
         </div>
       </div>
 
       {/* Indicadores */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {kpiCards.map((card) => (
-          <Link
-            key={card.label}
-            href={card.href}
-            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-2 hover:border-control-border transition-colors"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-[13px] font-medium leading-[18px] text-muted-foreground">
-                {card.label}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {kpiCards.map((card) => {
+          const { trend, label } = card.comparison;
+          const TrendIcon =
+            trend === "up"
+              ? TrendingUp
+              : trend === "down"
+                ? TrendingDown
+                : Minus;
+          const trendClassName =
+            trend === "up"
+              ? "text-success-foreground"
+              : trend === "down"
+                ? "text-error-foreground"
+                : "text-muted-foreground";
+
+          return (
+            <Link
+              key={card.label}
+              href={card.href}
+              className="bg-card border border-border rounded-xl px-4 py-3 flex flex-col gap-1.5 hover:border-foreground/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">
+                  {card.label}
+                </span>
+                <HugeiconsIcon
+                  icon={card.icon}
+                  size={16}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-muted-foreground shrink-0"
+                />
+              </div>
+              <span className="text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
+                {card.value}
               </span>
-              <span className="size-[34px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-                <HugeiconsIcon icon={card.icon} size={18} strokeWidth={1.8} />
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-medium leading-tight ${trendClassName}`}
+              >
+                <TrendIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
               </span>
-            </div>
-            <span className="text-[28px] font-bold leading-[34px] text-foreground tabular-nums">
-              {card.value}
-            </span>
-            <span className="text-[12px] leading-[16px] text-muted-foreground">
-              {card.subtitle}
-            </span>
-          </Link>
-        ))}
+            </Link>
+          );
+        })}
       </div>
 
       {/* Operación y talento */}
@@ -476,88 +466,6 @@ export function DashboardView(props: DashboardViewProps) {
             )}
           </section>
         </div>
-      </div>
-
-      {/* Acciones rápidas */}
-      <section className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3">
-        <h2 className="text-[18px] font-semibold leading-[24px] text-foreground">
-          Acciones rápidas
-        </h2>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {QUICK_ACTIONS.map((action) => {
-            const allowed = isCompanyRouteAllowed(action.href, enabledModules);
-            const lockedBadge = !allowed
-              ? getLockedModuleBadge(action.href, enabledModules)
-              : null;
-
-            if (!allowed) {
-              return (
-                <button
-                  key={action.href}
-                  type="button"
-                  onClick={() =>
-                    toast.info(
-                      lockedBadge ? `${action.label} (${lockedBadge})` : action.label,
-                      {
-                        description:
-                          "Este módulo se habilitará progresivamente en una próxima fase del despliegue.",
-                      }
-                    )
-                  }
-                  className="h-[40px] px-3.5 rounded-[8px] bg-muted/50 border border-border text-[13px] font-semibold text-muted-foreground opacity-75 inline-flex items-center justify-center gap-2 hover:bg-muted transition-colors cursor-not-allowed"
-                >
-                  <HugeiconsIcon
-                    icon={action.icon}
-                    size={16}
-                    strokeWidth={1.8}
-                    className="shrink-0"
-                  />
-                  <span>{action.label}</span>
-                  <Lock className="size-3.5 shrink-0" />
-                </button>
-              );
-            }
-
-            return (
-              <Link
-                key={action.href}
-                href={action.href}
-                className="h-[40px] px-3.5 rounded-[8px] bg-card border border-control-border text-[13px] font-semibold text-foreground inline-flex items-center justify-center gap-2 hover:bg-accent transition-colors"
-              >
-                <HugeiconsIcon
-                  icon={action.icon}
-                  size={16}
-                  strokeWidth={1.8}
-                  className="shrink-0"
-                />
-                <span>{action.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Suscripción */}
-      <div className="bg-muted rounded-[8px] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-[14px] font-semibold text-foreground">
-            Suscripción empresarial
-          </span>
-          <span
-            className={`text-[13px] font-semibold ${
-              isActiveSubscription ? "text-success-foreground" : "text-warning-foreground"
-            }`}
-          >
-            {subscriptionStatusLabel}
-          </span>
-        </div>
-        {subscriptionSummary?.planName && (
-          <span className="text-[12px] text-muted-foreground">
-            {subscriptionSummary.isEarlyAccess
-              ? `${subscriptionSummary.planName} · Acceso Anticipado`
-              : subscriptionSummary.planName}
-          </span>
-        )}
       </div>
 
       <CompanyDashboardTour

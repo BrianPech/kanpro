@@ -5,7 +5,7 @@ import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
 import { combineCompanyEmployees } from "@/modules/company/services/company-service";
 
 export const metadata = {
-  title: "Plantilla de Empleados",
+  title: "Empleados",
   description: "Gestión operativa, estatus laboral y expedientes del personal de la empresa.",
 };
 
@@ -137,6 +137,7 @@ export default async function CompanyEmployeesPage() {
       sat_risk_class: emp.sat_risk_class,
       work_schedule: emp.work_schedule,
       email: emp.email,
+      termination_date: emp.termination_date,
     };
   });
 

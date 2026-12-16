@@ -98,8 +98,8 @@ export default function RootLayout({
               <CookieConsentProvider>
                 {children}
               </CookieConsentProvider>
+              <Toaster position="top-center" richColors />
             </ThemeProvider>
-            <Toaster richColors />
           </TooltipProvider>
         </QueryProvider>
       </body>

@@ -89,6 +89,13 @@ export interface OperationalAlert {
   timestamp: string;
 }
 
+export interface KpiComparison {
+  percentChange: number | null;
+  delta: number;
+  trend: "up" | "down" | "neutral";
+  label: string;
+}
+
 export interface WorkforceKPIs {
   // 1. Trabajadores activos
   totalEmployees: number;
@@ -118,6 +125,14 @@ export interface WorkforceKPIs {
   // 6. Incidencias pendientes
   pendingIncidentsCount: number;
   criticalIncidentsCount: number;
+
+  // 7. Comparaciones reales respecto al mes pasado
+  comparisons?: {
+    employees: KpiComparison;
+    attendance: KpiComparison;
+    vacancies: KpiComparison;
+    applications: KpiComparison;
+  };
 }
 
 export interface SubscriptionSummary {

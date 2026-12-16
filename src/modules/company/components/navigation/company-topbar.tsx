@@ -12,7 +12,7 @@ import type { UserCompanyItem } from "@/modules/company/services/company-tenant.
 
 const companyRouteNames: Record<string, string> = {
   "/dashboard/company": "Inicio",
-  "/dashboard/company/employees": "Plantilla",
+  "/dashboard/company/employees": "Empleados",
   "/dashboard/company/attendance": "Asistencia",
   "/dashboard/company/leaves": "Permisos y vacaciones",
   "/dashboard/company/incidents": "Incidencias",

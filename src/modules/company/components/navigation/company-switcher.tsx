@@ -25,6 +25,7 @@ import { switchCompanyAction } from "@/modules/company/actions/tenant-actions";
 import type { UserCompanyItem } from "@/modules/company/services/company-tenant.service";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "@/components/ui/sidebar";
+import { CreateCompanyModal } from "./create-company-modal";
 
 interface CompanySwitcherProps {
   companies: UserCompanyItem[];
@@ -52,6 +53,7 @@ export function CompanySwitcher({
   const { isMobile } = useSidebar();
   const [isPending, startTransition] = React.useTransition();
   const [targetSwitchingId, setTargetSwitchingId] = React.useState<string | null>(null);
+  const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
 
   const activeCompany =
     companies.find((c) => c.companyId === activeCompanyId) || companies[0] || null;
@@ -85,20 +87,26 @@ export function CompanySwitcher({
   };
 
   const handleCreateNew = () => {
-    router.push("/dashboard/company/new");
+    setIsCreateModalOpen(true);
   };
 
   if (!activeCompany && companies.length === 0) {
     return (
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={handleCreateNew}
-        className={cn("gap-2 font-medium border-dashed text-primary hover:border-primary", className)}
-      >
-        <Plus className="size-4" />
-        <span>Registrar Empresa</span>
-      </Button>
+      <>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleCreateNew}
+          className={cn("gap-2 font-medium border-dashed text-primary hover:border-primary", className)}
+        >
+          <Plus className="size-4" />
+          <span>Registrar Empresa</span>
+        </Button>
+        <CreateCompanyModal
+          open={isCreateModalOpen}
+          onOpenChange={setIsCreateModalOpen}
+        />
+      </>
     );
   }
 
@@ -110,6 +118,7 @@ export function CompanySwitcher({
       : (activeCompany?.companyName || "K").substring(0, 2).toUpperCase();
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
@@ -277,5 +286,11 @@ export function CompanySwitcher({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+
+    <CreateCompanyModal
+      open={isCreateModalOpen}
+      onOpenChange={setIsCreateModalOpen}
+    />
+    </>
   );
 }

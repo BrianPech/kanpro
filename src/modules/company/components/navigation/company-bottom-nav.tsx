@@ -88,14 +88,14 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
               </TooltipContent>
             </Tooltip>
 
-            {/* 2. Plantilla */}
+            {/* 2. Empleados */}
             <Tooltip>
               <TooltipTrigger
                 render={
                   <Link
                     href="/dashboard/company/employees"
                     aria-current={isEmployeesActive ? "page" : undefined}
-                    aria-label="Plantilla de empleados"
+                    aria-label="Empleados"
                     className={cn(
                       "size-12 flex flex-col items-center justify-center rounded-2xl transition-all duration-150 active:scale-90 cursor-pointer gap-0.5",
                       isEmployeesActive
@@ -120,10 +120,10 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
                     </svg>
                   )}
                 </div>
-                <span className="text-[10px] font-semibold leading-none">Plantilla</span>
+                <span className="text-[10px] font-semibold leading-none">Empleados</span>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={8}>
-                Plantilla
+                Empleados
               </TooltipContent>
             </Tooltip>
 
