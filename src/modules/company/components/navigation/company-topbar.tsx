@@ -8,7 +8,6 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { NotificationBell } from "@/modules/notifications/components/notification-bell";
-import { CompanyTopbarUser } from "./company-topbar-user";
 import type { UserCompanyItem } from "@/modules/company/services/company-tenant.service";
 
 const companyRouteNames: Record<string, string> = {
@@ -33,10 +32,7 @@ const companyRouteNames: Record<string, string> = {
   "/dashboard/company/notifications": "Notificaciones",
 };
 
-export function DashboardTopbar({
-  userName,
-  userInitials,
-}: {
+export function DashboardTopbar({}: {
   userName?: string;
   userInitials?: string;
   plan?: string;
@@ -65,13 +61,13 @@ export function DashboardTopbar({
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-2 bg-sidebar px-4 md:px-8">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-2 bg-background px-4 md:px-5">
       {/* Ruta actual + trigger móvil */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <SidebarTrigger className="md:hidden -ml-1 size-9 hover:bg-background/60 shrink-0" />
+      <div className="flex items-center gap-2 min-w-0">
+        <SidebarTrigger className="md:hidden -ml-1 size-9 hover:bg-accent shrink-0" />
         <nav
           aria-label="Ruta actual"
-          className="flex items-center gap-2.5 text-[14px] leading-[19px] min-w-0"
+          className="flex items-center gap-2 text-[13.5px] leading-[19px] min-w-0"
         >
           <Link
             href="/dashboard/company"
@@ -86,8 +82,8 @@ export function DashboardTopbar({
         </nav>
       </div>
 
-      {/* Controles globales: Notificaciones y Menú de cuenta */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Controles globales: Notificaciones */}
+      <div className="ml-auto flex items-center justify-end shrink-0">
         {userId ? (
           <NotificationBell
             userId={userId}
@@ -98,19 +94,11 @@ export function DashboardTopbar({
             variant="ghost"
             size="icon"
             aria-label="Notificaciones"
-            className="relative size-[44px] rounded-[8px] text-foreground hover:bg-background/60 cursor-pointer"
+            className="relative size-9 rounded-[8px] text-foreground hover:bg-accent cursor-pointer"
           >
-            <Bell className="size-5" />
+            <Bell className="size-[18px]" />
           </Button>
         )}
-
-        <div className="h-6 w-px bg-border mx-1" aria-hidden="true" />
-
-        <CompanyTopbarUser
-          initialName={userName}
-          initialInitials={userInitials}
-          showName
-        />
       </div>
     </header>
   );

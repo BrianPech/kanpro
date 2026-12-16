@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/sidebar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CompanySwitcher } from "./company-switcher";
+import { CompanyTopbarUser } from "./company-topbar-user";
 import type { UserCompanyItem } from "@/modules/company/services/company-tenant.service";
 import { cn } from "@/lib/utils";
 
@@ -160,6 +161,8 @@ export interface CompanySidebarProps
   enabledModules?: string[];
   companies?: UserCompanyItem[];
   activeCompanyId?: string;
+  userName?: string;
+  userInitials?: string;
 }
 
 export function CompanySidebar({
@@ -167,6 +170,8 @@ export function CompanySidebar({
   enabledModules,
   companies = [],
   activeCompanyId,
+  userName,
+  userInitials,
   ...props
 }: CompanySidebarProps) {
   const pathname = usePathname();
@@ -188,41 +193,50 @@ export function CompanySidebar({
 
   return (
     <Sidebar
+      variant="sidebar"
       collapsible="offcanvas"
       {...props}
       className={cn(
-        "border-none bg-sidebar text-sidebar-foreground select-none",
+        "bg-sidebar text-sidebar-foreground select-none",
         className
       )}
     >
       {/* Marca y selector de empresa */}
-      <SidebarHeader className="px-5 pt-0 pb-3 gap-3 bg-sidebar">
-        <div className="min-h-[64px] flex items-center pt-[5px]">
+      <SidebarHeader className="px-3 pt-2.5 pb-2.5 gap-2.5 bg-sidebar">
+        <div className="flex min-h-9 items-center">
           <Link
             href="/dashboard/company"
             onClick={handleNavClick}
-            aria-label="K'anPro - Inicio"
-            className="relative h-[43.667px] w-[117.087px] shrink-0"
+            aria-label="K'anPro v1 - Inicio"
+            className="inline-flex min-h-9 items-center gap-2 px-2 py-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
           >
-            <Image
-              src="/images/kanpro-mark-light.svg"
-              alt=""
-              width={34}
-              height={38}
-              priority
-              className="absolute left-0 top-0 h-[38.261px] w-[34.435px] dark:hidden"
-            />
-            <Image
-              src="/images/kanpro-mark-dark.svg"
-              alt=""
-              width={34}
-              height={38}
-              priority
-              className="absolute left-0 top-0 h-[38.261px] w-[34.435px] hidden dark:block"
-            />
-            <span className="absolute left-[42.09px] top-[14.67px] text-[24.232px] font-semibold leading-none whitespace-nowrap">
-              <span className="text-[#0b0b0b] dark:text-white">an </span>
-              <span className="text-link">Pro</span>
+            <span className="inline-flex items-end gap-1" aria-hidden="true">
+              <Image
+                src="/images/kanpro-mark-light.svg"
+                alt=""
+                width={22}
+                height={24}
+                priority
+                className="h-6 w-[22px] shrink-0 dark:hidden"
+              />
+              <Image
+                src="/images/kanpro-mark-dark.svg"
+                alt=""
+                width={22}
+                height={24}
+                priority
+                className="hidden h-6 w-[22px] shrink-0 dark:block"
+              />
+              <span className="text-lg font-semibold leading-none tracking-tight whitespace-nowrap">
+                <span className="text-foreground">an </span>
+                <span className="text-link">Pro</span>
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              className="inline-flex items-center rounded-md border border-border bg-background px-1.5 py-0.5 text-xs font-medium leading-none text-foreground"
+            >
+              v1
             </span>
           </Link>
         </div>
@@ -233,7 +247,7 @@ export function CompanySidebar({
           activeCompanyId={activeCompanyId}
         />
 
-        <div className="h-px w-full bg-border mt-1" />
+        <div className="h-px w-full bg-border mt-0.5" />
       </SidebarHeader>
 
       {/* Navegación principal */}
@@ -262,11 +276,12 @@ export function CompanySidebar({
                           <Link
                             href={item.url}
                             onClick={handleNavClick}
+                            aria-current={active ? "page" : undefined}
                             className={cn(
-                              "flex items-center gap-2 min-h-[36px] w-full pl-2 pr-1.5 py-2 rounded-[8px] text-[13.5px] font-medium leading-[19px] transition-colors",
+                              "flex items-center gap-2 min-h-[36px] w-full px-2 py-2 rounded-[8px] text-[13.5px] leading-[19px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                               active
-                                ? "bg-sidebar-accent text-link"
-                                : "text-foreground hover:bg-background/60 dark:hover:bg-background/30"
+                                ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
+                                : "font-medium text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                             )}
                           >
                             <HugeiconsIcon
@@ -276,12 +291,6 @@ export function CompanySidebar({
                               className="shrink-0"
                             />
                             <span className="flex-1 truncate">{item.title}</span>
-                            {active && (
-                              <span
-                                aria-hidden="true"
-                                className="h-4 w-[2px] rounded-full bg-link shrink-0"
-                              />
-                            )}
                           </Link>
                         ) : (
                           <button
@@ -295,7 +304,7 @@ export function CompanySidebar({
                                 }
                               )
                             }
-                            className="flex items-center gap-2 min-h-[36px] w-full pl-2 pr-1.5 py-2 rounded-[8px] text-[13.5px] font-medium leading-[19px] text-muted-foreground opacity-70 hover:bg-background/40 transition-colors cursor-pointer text-left"
+                            className="flex items-center gap-2 min-h-[36px] w-full px-2 py-2 rounded-[8px] text-[13.5px] font-medium leading-[19px] text-muted-foreground opacity-70 hover:bg-background/40 transition-colors cursor-pointer text-left"
                           >
                             <HugeiconsIcon
                               icon={item.icon}
@@ -317,22 +326,27 @@ export function CompanySidebar({
         </ScrollArea>
       </SidebarContent>
 
-      {/* Pie lateral: Centro de ayuda */}
-      <SidebarFooter className="px-5 pt-2 pb-5 bg-sidebar gap-2">
-        <div className="h-px w-full bg-border" />
+      {/* Pie lateral: Centro de ayuda y cuenta */}
+      <SidebarFooter className="px-3 pt-2 pb-3 bg-sidebar gap-1">
+        <div className="h-px w-full bg-border mb-1" />
         <Link
           href="/contact"
           onClick={handleNavClick}
-          className="flex items-center gap-2 min-h-[36px] w-full pl-2.5 pr-2 py-2 rounded-[8px] text-[14px] font-medium leading-[19px] text-foreground hover:bg-background/60 dark:hover:bg-background/30 transition-colors"
+          className="flex items-center gap-2 min-h-9 w-full px-2 py-1.5 rounded-lg text-[13.5px] font-medium leading-[19px] text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
         >
           <HugeiconsIcon
             icon={HelpCircleIcon}
-            size={20}
+            size={18}
             strokeWidth={1.75}
             className="shrink-0"
           />
           <span className="truncate">Centro de ayuda</span>
         </Link>
+        <CompanyTopbarUser
+          variant="sidebar"
+          initialName={userName}
+          initialInitials={userInitials}
+        />
       </SidebarFooter>
     </Sidebar>
   );

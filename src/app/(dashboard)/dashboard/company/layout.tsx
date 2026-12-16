@@ -43,21 +43,23 @@ export default async function CompanyDashboardLayout({
       style={
         {
           "--sidebar-width": "246px",
-          "--header-height": "4rem",
+          "--header-height": "3rem",
         } as React.CSSProperties
       }
       className={
         isImpersonated
-          ? "h-[calc(100vh-49px)] overflow-hidden flex bg-sidebar"
-          : "h-screen overflow-hidden flex bg-sidebar"
+          ? "h-[calc(100vh-49px)] overflow-hidden flex bg-background"
+          : "h-screen overflow-hidden flex bg-background"
       }
     >
       <CompanySidebar
         enabledModules={enabledCompanyModules}
         companies={userCompanies}
         activeCompanyId={activeCompanyId}
+        userName={userName}
+        userInitials={userInitials}
       />
-      <SidebarInset className="flex flex-1 flex-col overflow-hidden !bg-sidebar">
+      <SidebarInset className="flex flex-1 flex-col overflow-hidden">
         <CompanyTopbar
           userName={userName}
           userInitials={userInitials}
@@ -67,30 +69,25 @@ export default async function CompanyDashboardLayout({
           activeCompanyId={activeCompanyId}
         />
 
-        {/* Marco del área de trabajo */}
-        <div className="flex-1 min-h-0 flex flex-col px-2 sm:px-3 pb-3 bg-sidebar">
-          <div className="flex-1 min-h-0 flex flex-col rounded-[16px] border border-border bg-background overflow-hidden">
-            <ScrollArea
-              className="flex-1 min-h-0 w-full"
-              style={{ WebkitOverflowScrolling: "touch" }}
-            >
-              <main
-                key={activeCompanyId ?? "default"}
-                className="flex-1 flex flex-col p-4 md:p-6 lg:px-5 lg:py-8 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-8 w-full"
-              >
-                {isLegacyOwnerName && activeCompany && (
-                  <LegacyCompanyOwnerPrompt
-                    companyName={activeCompany.companyName}
-                    currentFullName={userName}
-                  />
-                )}
-                <CompanyRouteGuard enabledModules={enabledCompanyModules}>
-                  {children}
-                </CompanyRouteGuard>
-              </main>
-            </ScrollArea>
+        <ScrollArea
+          className="flex-1 min-h-0 w-full"
+          style={{ WebkitOverflowScrolling: "touch" }}
+        >
+          <div
+            key={activeCompanyId ?? "default"}
+            className="flex-1 flex flex-col p-4 md:p-6 lg:px-5 lg:py-8 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-8 w-full"
+          >
+            {isLegacyOwnerName && activeCompany && (
+              <LegacyCompanyOwnerPrompt
+                companyName={activeCompany.companyName}
+                currentFullName={userName}
+              />
+            )}
+            <CompanyRouteGuard enabledModules={enabledCompanyModules}>
+              {children}
+            </CompanyRouteGuard>
           </div>
-        </div>
+        </ScrollArea>
 
         <CompanyBottomNav enabledModules={enabledCompanyModules} />
       </SidebarInset>

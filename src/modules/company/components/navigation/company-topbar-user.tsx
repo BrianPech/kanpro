@@ -13,6 +13,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -21,7 +22,9 @@ import {
   LogOutIcon,
   Building2Icon,
 } from "@/components/ui/icons";
+import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSidebar } from "@/components/ui/sidebar";
 import { CompanySettingsModal } from "../company-settings-dialog";
 
 export interface CompanyTopbarUserProps {
@@ -29,6 +32,7 @@ export interface CompanyTopbarUserProps {
   initialInitials?: string;
   className?: string;
   showName?: boolean;
+  variant?: "topbar" | "sidebar";
 }
 
 export function CompanyTopbarUser({
@@ -36,7 +40,11 @@ export function CompanyTopbarUser({
   initialInitials,
   className,
   showName = false,
+  variant = "topbar",
 }: CompanyTopbarUserProps) {
+  const isSidebar = variant === "sidebar";
+  const usePersonalProfile = showName || isSidebar;
+  const { isMobile } = useSidebar();
   const router = useRouter();
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const [settingsSection, setSettingsSection] = React.useState("appearance");
@@ -84,10 +92,10 @@ export function CompanyTopbarUser({
             .maybeSingle();
 
           if (companyProfile) {
-            if (companyProfile.company_name && !showName) {
+            if (companyProfile.company_name && !usePersonalProfile) {
               name = companyProfile.company_name;
             }
-            if (companyProfile.logo_url && !showName) {
+            if (companyProfile.logo_url && !usePersonalProfile) {
               avatar = companyProfile.logo_url;
             }
             isVerified = companyProfile.verification_status === "approved";
@@ -102,7 +110,7 @@ export function CompanyTopbarUser({
     }
 
     fetchUserData();
-  }, [initialName, showName]);
+  }, [initialName, usePersonalProfile]);
 
   const handleLogout = () => {
     window.location.href = "/auth/logout";
@@ -128,79 +136,110 @@ export function CompanyTopbarUser({
           <button
             type="button"
             className={cn(
-              showName
-                ? "flex items-center gap-2 rounded-[12px] pr-2 hover:bg-background/60 transition-colors cursor-pointer shrink-0 select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                : "relative size-8 rounded-full ring-1.5 ring-border/80 hover:ring-primary/60 focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none transition-all cursor-pointer shrink-0 select-none overflow-hidden",
+              isSidebar
+                ? "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[popup-open]:bg-sidebar-accent data-[popup-open]:text-sidebar-accent-foreground transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
+                : showName
+                  ? "flex items-center gap-2 rounded-[12px] pr-2 hover:bg-accent transition-colors cursor-pointer shrink-0 select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  : "relative size-8 rounded-full ring-1.5 ring-border/80 hover:ring-primary/60 focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none transition-all cursor-pointer shrink-0 select-none overflow-hidden",
               className
             )}
-            aria-label="Abrir menú de usuario"
+            aria-label={`Menú de usuario: ${userData.name}`}
           />
         }
       >
         <Avatar
           className={
-            showName
-              ? "size-[44px] rounded-[12px] shrink-0 after:hidden"
-              : "size-full rounded-full after:hidden"
+            isSidebar
+              ? "size-8 rounded-lg shrink-0 after:hidden"
+              : showName
+                ? "size-[44px] rounded-[12px] shrink-0 after:hidden"
+                : "size-full rounded-full after:hidden"
           }
         >
           <AvatarImage
             src={userData.avatar}
-            alt={userData.name}
-            className={showName ? "rounded-[12px] object-cover" : "object-cover"}
+            alt=""
+            className={
+              isSidebar
+                ? "rounded-lg object-cover"
+                : showName
+                  ? "rounded-[12px] object-cover"
+                  : "object-cover"
+            }
           />
           <AvatarFallback
             className={
-              showName
-                ? "rounded-[12px] bg-sidebar-accent text-link font-bold text-[15px]"
-                : "bg-primary/10 text-primary font-extrabold text-[11px]"
+              isSidebar
+                ? "rounded-lg bg-sidebar-accent text-sidebar-accent-foreground font-semibold text-xs"
+                : showName
+                  ? "rounded-[12px] bg-sidebar-accent text-link font-bold text-[15px]"
+                  : "bg-primary/10 text-primary font-extrabold text-[11px]"
             }
           >
             {initials}
           </AvatarFallback>
         </Avatar>
-        {showName && (
-          <span className="hidden sm:inline text-[14px] font-medium leading-[19px] text-foreground whitespace-nowrap">
-            {userData.name}
-          </span>
+        {isSidebar ? (
+          <>
+            <div className="grid flex-1 text-left leading-tight min-w-0">
+              <span className="truncate text-sm font-medium text-sidebar-foreground">
+                {userData.name}
+              </span>
+              <span className="truncate text-xs text-muted-foreground">
+                {userData.email}
+              </span>
+            </div>
+            <MoreHorizontal
+              aria-hidden="true"
+              className="ml-auto size-4 shrink-0 text-sidebar-foreground/80"
+            />
+          </>
+        ) : (
+          showName && (
+            <span className="hidden sm:inline text-[14px] font-medium leading-[19px] text-foreground whitespace-nowrap">
+              {userData.name}
+            </span>
+          )
         )}
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
-        align="end"
-        side="bottom"
-        sideOffset={8}
-        className="w-[280px] rounded-[16px] p-0 shadow-xl border border-border bg-card overflow-hidden z-50"
+        align={isSidebar ? (isMobile ? "start" : "end") : "end"}
+        side={isSidebar ? (isMobile ? "top" : "right") : "bottom"}
+        sideOffset={4}
+        className="w-(--anchor-width) min-w-56 rounded-lg p-1"
       >
         {/* Header: User Summary */}
-        <div className="px-[16px] py-[14px] border-b border-border flex items-center gap-[12px] text-left">
-          <Avatar className="size-[40px] rounded-[8px] shrink-0 after:hidden">
+        <div className="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
+          <Avatar className="size-8 rounded-lg shrink-0 after:hidden">
             <AvatarImage
               src={userData.avatar}
-              alt={userData.name}
-              className="rounded-[8px] object-cover"
+              alt=""
+              className="rounded-lg object-cover"
             />
-            <AvatarFallback className="rounded-[8px] bg-sidebar-accent text-link font-semibold text-[13px]">
+            <AvatarFallback className="rounded-lg bg-sidebar-accent text-sidebar-accent-foreground font-semibold text-xs">
               {initials}
             </AvatarFallback>
           </Avatar>
-          <div className="min-w-0 flex-1">
-            <span className="truncate font-semibold text-[14px] leading-[20px] text-foreground block">
+          <div className="grid flex-1 text-left text-sm leading-tight min-w-0">
+            <span className="truncate font-medium text-foreground">
               {userData.name}
             </span>
-            <span className="truncate text-[12px] leading-[16px] text-muted-foreground block font-normal">
+            <span className="truncate text-xs text-muted-foreground">
               {userData.email}
             </span>
           </div>
         </div>
 
+        <DropdownMenuSeparator />
+
         {/* Navigation Items */}
-        <DropdownMenuGroup className="p-[8px] flex flex-col gap-[2px]">
+        <DropdownMenuGroup>
           <DropdownMenuItem
             onClick={() => router.push("/dashboard/company/profile")}
-            className="h-[40px] px-[10px] rounded-[8px] flex items-center gap-[10px] text-[14px] font-medium leading-[20px] text-foreground hover:bg-muted/60 focus:bg-muted/60 cursor-pointer outline-none select-none"
+            className="gap-2 p-2 rounded-md cursor-pointer text-sm"
           >
-            <Building2Icon className="size-[16px] text-muted-foreground shrink-0" />
+            <Building2Icon className="size-4 text-muted-foreground shrink-0" />
             <span className="truncate">Perfil de empresa</span>
           </DropdownMenuItem>
 
@@ -209,9 +248,9 @@ export function CompanyTopbarUser({
               setSettingsSection("appearance");
               setIsSettingsOpen(true);
             }}
-            className="h-[40px] px-[10px] rounded-[8px] flex items-center gap-[10px] text-[14px] font-medium leading-[20px] text-foreground hover:bg-muted/60 focus:bg-muted/60 cursor-pointer outline-none select-none"
+            className="gap-2 p-2 rounded-md cursor-pointer text-sm"
           >
-            <SettingsIcon className="size-[16px] text-muted-foreground shrink-0" />
+            <SettingsIcon className="size-4 text-muted-foreground shrink-0" />
             <span className="truncate">Configuración</span>
           </DropdownMenuItem>
 
@@ -220,23 +259,23 @@ export function CompanyTopbarUser({
               setSettingsSection("notifications");
               setIsSettingsOpen(true);
             }}
-            className="h-[40px] px-[10px] rounded-[8px] flex items-center gap-[10px] text-[14px] font-medium leading-[20px] text-foreground hover:bg-muted/60 focus:bg-muted/60 cursor-pointer outline-none select-none"
+            className="gap-2 p-2 rounded-md cursor-pointer text-sm"
           >
-            <BellIcon className="size-[16px] text-muted-foreground shrink-0" />
-            <span className="truncate">Preferencias de notificaciones</span>
+            <BellIcon className="size-4 text-muted-foreground shrink-0" />
+            <span className="truncate">Notificaciones</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
 
+        <DropdownMenuSeparator />
+
         {/* Logout */}
-        <div className="border-t border-border p-[8px]">
-          <DropdownMenuItem
-            onClick={handleLogout}
-            className="h-[40px] px-[10px] rounded-[8px] flex items-center gap-[10px] text-[14px] font-medium leading-[20px] text-destructive hover:bg-destructive/10 focus:bg-destructive/10 cursor-pointer outline-none select-none"
-          >
-            <LogOutIcon className="size-[16px] shrink-0" />
-            <span className="truncate">Cerrar sesión</span>
-          </DropdownMenuItem>
-        </div>
+        <DropdownMenuItem
+          onClick={handleLogout}
+          className="gap-2 p-2 rounded-md cursor-pointer text-sm text-destructive focus:bg-destructive/10 focus:text-destructive"
+        >
+          <LogOutIcon className="size-4 shrink-0" />
+          <span className="truncate">Cerrar sesión</span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
 

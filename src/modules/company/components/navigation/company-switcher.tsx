@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Check,
-  ChevronDown,
   ChevronsUpDown,
   Plus,
   Loader2,
@@ -25,6 +24,7 @@ import {
 import { switchCompanyAction } from "@/modules/company/actions/tenant-actions";
 import type { UserCompanyItem } from "@/modules/company/services/company-tenant.service";
 import { cn } from "@/lib/utils";
+import { useSidebar } from "@/components/ui/sidebar";
 
 interface CompanySwitcherProps {
   companies: UserCompanyItem[];
@@ -49,6 +49,7 @@ export function CompanySwitcher({
   variant = "default",
 }: CompanySwitcherProps) {
   const router = useRouter();
+  const { isMobile } = useSidebar();
   const [isPending, startTransition] = React.useTransition();
   const [targetSwitchingId, setTargetSwitchingId] = React.useState<string | null>(null);
 
@@ -117,7 +118,7 @@ export function CompanySwitcher({
             aria-label="Seleccionar Empresa"
             className={cn(
               isSidebar
-                ? "flex items-center gap-2 w-full p-2 rounded-[8px] border border-input bg-card hover:bg-card/80 transition-colors text-left font-normal select-none cursor-pointer"
+                ? "flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg bg-transparent hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[popup-open]:bg-sidebar-accent data-[popup-open]:text-sidebar-accent-foreground transition-colors text-left font-normal select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
                 : "flex items-center gap-2.5 h-10 px-2.5 rounded-xl border border-border/80 bg-background/50 hover:bg-muted/70 transition-all text-left font-normal select-none shadow-2xs cursor-pointer",
               !isSidebar &&
                 (collapsed
@@ -132,23 +133,23 @@ export function CompanySwitcher({
           className={cn(
             "shrink-0 after:hidden",
             isSidebar
-              ? "size-8 rounded-[8px]"
+              ? "size-8 rounded-lg"
               : "size-6 rounded-md border border-border/60"
           )}
         >
           {activeCompany?.logoUrl ? (
             <AvatarImage
               src={activeCompany.logoUrl}
-              alt={activeCompany.companyName}
-              className={isSidebar ? "rounded-[8px]" : "rounded-md"}
+              alt=""
+              className={isSidebar ? "rounded-lg object-cover" : "rounded-md"}
             />
           ) : null}
           <AvatarFallback
             className={cn(
-              "font-bold",
+              "font-semibold",
               isSidebar
-                ? "rounded-[8px] text-[13px] bg-sidebar-accent text-link"
-                : "rounded-md text-[10px] bg-primary/10 text-primary"
+                ? "rounded-lg text-xs bg-sidebar-primary text-sidebar-primary-foreground"
+                : "rounded-md text-[10px] bg-primary/10 text-primary font-bold"
             )}
           >
             {initials}
@@ -156,12 +157,12 @@ export function CompanySwitcher({
         </Avatar>
 
         {!collapsed && (
-          <div className="flex-1 min-w-0 flex flex-col justify-center leading-tight">
+          <div className="grid flex-1 text-left leading-tight min-w-0">
             <span
               className={cn(
                 "truncate",
                 isSidebar
-                  ? "text-[14px] font-semibold leading-[19px] text-foreground"
+                  ? "text-sm font-medium text-sidebar-foreground"
                   : "text-xs font-semibold text-foreground"
               )}
             >
@@ -171,7 +172,7 @@ export function CompanySwitcher({
               className={cn(
                 "flex items-center gap-1 truncate",
                 isSidebar
-                  ? "text-[12px] font-medium leading-[17px] text-muted-foreground"
+                  ? "text-xs text-muted-foreground"
                   : "text-[10px] text-muted-foreground"
               )}
             >
@@ -186,29 +187,31 @@ export function CompanySwitcher({
         )}
 
         {!collapsed && (
-          <div className="shrink-0 text-muted-foreground/70">
+          <div className="ml-auto shrink-0 text-sidebar-foreground/80">
             {isPending ? (
-              <Loader2 className="size-3.5 animate-spin text-primary" />
-            ) : isSidebar ? (
-              <ChevronDown className="size-4 text-foreground/70" />
+              <Loader2 className="size-4 animate-spin text-primary" />
             ) : (
-              <ChevronsUpDown className="size-3.5" />
+              <ChevronsUpDown
+                aria-hidden="true"
+                className={isSidebar ? "size-4" : "size-3.5 text-muted-foreground/70"}
+              />
             )}
           </div>
         )}
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
+        side={isSidebar ? (isMobile ? "bottom" : "right") : "bottom"}
         align="start"
-        sideOffset={6}
-        className="w-[290px] p-[12px] rounded-[16px] bg-card border border-border shadow-[0px_8px_24px_0px_rgba(0,0,0,0.25)] flex flex-col gap-[8px]"
+        sideOffset={4}
+        className="w-(--anchor-width) min-w-56 rounded-lg p-1"
       >
-        <DropdownMenuGroup className="flex flex-col gap-[8px]">
-          <DropdownMenuLabel className="p-0 text-[13px] font-semibold leading-[19px] text-muted-foreground">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="px-2 py-1.5 text-xs text-muted-foreground">
             Mis empresas
           </DropdownMenuLabel>
 
-          <div className="max-h-60 overflow-y-auto flex flex-col gap-1">
+          <div className="max-h-56 overflow-y-auto">
             {companies.map((comp) => {
               const isSelected = comp.companyId === activeCompany?.companyId;
               const isSwitchingThis = targetSwitchingId === comp.companyId;
@@ -224,57 +227,51 @@ export function CompanySwitcher({
                   disabled={isPending}
                   onClick={() => handleSwitchCompany(comp.companyId)}
                   className={cn(
-                    "flex items-center gap-[12px] p-[10px] rounded-[8px] cursor-pointer transition-colors focus:bg-accent",
-                    isSelected && "bg-sidebar-accent focus:bg-sidebar-accent"
+                    "gap-2 p-2 rounded-md cursor-pointer",
+                    isSelected && "bg-accent"
                   )}
                 >
-                  <Avatar className="h-[35px] min-w-[40px] w-auto rounded-[8px] shrink-0 bg-muted after:hidden">
+                  <Avatar className="size-6 rounded-md border border-border shrink-0 after:hidden">
                     {comp.logoUrl ? (
                       <AvatarImage
                         src={comp.logoUrl}
-                        alt={comp.companyName}
-                        className="rounded-[8px]"
+                        alt=""
+                        className="rounded-md object-cover"
                       />
                     ) : null}
-                    <AvatarFallback className="rounded-[8px] px-[12px] py-[8px] text-[13px] font-semibold leading-[19px] bg-muted text-muted-foreground">
+                    <AvatarFallback className="rounded-md bg-transparent text-[10px] font-semibold text-foreground">
                       {compInitials}
                     </AvatarFallback>
                   </Avatar>
 
-                  <div className="flex-1 min-w-0 flex flex-col">
-                    <p className="text-[14px] font-semibold leading-[20px] truncate text-foreground">
-                      {comp.companyName}
-                    </p>
-                    <p className="text-[12px] font-normal leading-[18px] text-muted-foreground truncate">
-                      {isSelected
-                        ? "Empresa activa"
-                        : comp.industry || roleLabels[comp.role] || "Organización"}
-                    </p>
-                  </div>
+                  <span className="flex-1 truncate text-sm">
+                    {comp.companyName}
+                  </span>
 
-                  <div className="shrink-0 flex items-center justify-center">
-                    {isSwitchingThis ? (
-                      <Loader2 className="size-4 animate-spin text-link" />
-                    ) : isSelected ? (
-                      <Check className="size-4 text-link" strokeWidth={2.25} />
-                    ) : null}
-                  </div>
+                  {isSwitchingThis ? (
+                    <Loader2 className="ml-auto size-3.5 animate-spin text-muted-foreground shrink-0" />
+                  ) : isSelected ? (
+                    <Check
+                      aria-hidden="true"
+                      className="ml-auto size-3.5 text-foreground shrink-0"
+                    />
+                  ) : null}
                 </DropdownMenuItem>
               );
             })}
           </div>
         </DropdownMenuGroup>
 
-        <DropdownMenuSeparator className="my-0 bg-border" />
+        <DropdownMenuSeparator />
 
         <DropdownMenuItem
           onClick={handleCreateNew}
-          className="flex items-center gap-[8px] px-[10px] py-[8px] rounded-[8px] cursor-pointer text-link focus:bg-sidebar-accent/50 focus:text-link"
+          className="gap-2 p-2 rounded-md cursor-pointer"
         >
-          <span aria-hidden className="text-[20px] font-medium leading-[20px]">
-            +
-          </span>
-          <span className="text-[14px] font-semibold leading-[20px]">
+          <div className="flex size-6 items-center justify-center rounded-md border border-border bg-transparent shrink-0">
+            <Plus aria-hidden="true" className="size-4" />
+          </div>
+          <span className="font-medium text-muted-foreground truncate">
             Registrar otra empresa
           </span>
         </DropdownMenuItem>
