@@ -13,7 +13,7 @@ export default async function CompanyVerificationPage() {
   }
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
+    <div className="w-full pb-12 font-sans animate-in fade-in duration-300">
       <CompanyVerificationView
         userId={data.companyId}
         initialData={data.verificationData}

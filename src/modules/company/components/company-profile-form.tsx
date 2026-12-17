@@ -3,17 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { useWatch } from "react-hook-form";
 import {
   Building2,
   MapPin,
   Loader2,
   Image as ImageIcon,
-  Plus,
-  Users,
-  CheckCircle2,
-  XCircle,
-} from "@/components/ui/icons";
+  Upload,
+  RotateCcw,
+  ExternalLink,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,7 +27,6 @@ import {
 } from "@/components/ui/select";
 import { useCompanyProfileForm } from "../hooks/use-company-profile-form";
 import { toast } from "sonner";
-import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { optimizeImageForStorage } from "@/lib/storage/optimize-upload";
 import { GEO_CONFIG, cleanCityName, findNearestCityAndZone } from "@/config/geo";
@@ -39,8 +39,8 @@ const OnboardingLeafletMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[218px] w-full rounded-[12px] border border-border bg-muted/50 flex flex-col items-center justify-center gap-2 text-muted-foreground animate-pulse">
-        <MapPin className="size-5 text-primary/60 animate-bounce" />
+      <div className="h-[220px] w-full rounded-lg border border-border bg-muted/50 flex flex-col items-center justify-center gap-2 text-muted-foreground animate-pulse">
+        <MapPin aria-hidden="true" className="size-5 text-primary/60" />
         <span className="text-xs font-medium">Cargando mapa interactivo...</span>
       </div>
     ),
@@ -93,8 +93,6 @@ const CITIES_LIST = [
   "Otra ciudad del Sureste",
 ];
 
-
-
 const COMPANY_SIZE_LABELS: Record<string, string> = {
   "1-10": "1 - 10 empleados",
   "11-50": "11 - 50 empleados",
@@ -105,16 +103,21 @@ const COMPANY_SIZE_LABELS: Record<string, string> = {
 
 const INDUSTRY_LABELS: Record<string, string> = {
   "Restaurantes / Hotelería": "Restaurantes / Hotelería / Turismo",
-  "Comercial": "Comercio & Ventas al por Menor",
-  "Tecnología": "Tecnología & Software",
-  "Salud": "Salud & Bienestar",
-  "Finanzas": "Finanzas & Contabilidad",
-  "Educación": "Educación & Capacitación",
-  "Administración": "Administración & Operaciones",
-  "Diseño": "Diseño & Medios",
-  "Marketing": "Marketing & Publicidad",
-  "Otro": "Otro Sector",
+  Comercial: "Comercio & Ventas al por Menor",
+  Tecnología: "Tecnología & Software",
+  Salud: "Salud & Bienestar",
+  Finanzas: "Finanzas & Contabilidad",
+  Educación: "Educación & Capacitación",
+  Administración: "Administración & Operaciones",
+  Diseño: "Diseño & Medios",
+  Marketing: "Marketing & Publicidad",
+  Otro: "Otro Sector",
 };
+
+const CONTROL_CLASS =
+  "h-9 w-full rounded-lg border-input bg-background px-3 text-sm font-normal shadow-none";
+
+const LABEL_CLASS = "text-xs font-medium text-foreground";
 
 export function CompanyProfileForm({
   initialProfile,
@@ -133,17 +136,37 @@ export function CompanyProfileForm({
 
   const {
     register,
-    watch,
+    control,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = form;
 
-  const logoUrl = watch("logo_url");
-  const bannerUrl = watch("banner_url");
-  const description = watch("description") || "";
-  const companyName = watch("company_name");
-  const location = watch("location");
+  const [
+    logoUrl,
+    bannerUrl,
+    descriptionValue,
+    companyName,
+    location,
+    industry,
+    companySize,
+    watchedLat,
+    watchedLng,
+  ] = useWatch({
+    control,
+    name: [
+      "logo_url",
+      "banner_url",
+      "description",
+      "company_name",
+      "location",
+      "industry",
+      "company_size",
+      "latitude",
+      "longitude",
+    ],
+  });
 
+  const description = descriptionValue || "";
   const [isUploadingLogo, setIsUploadingLogo] = React.useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = React.useState(false);
 
@@ -158,7 +181,11 @@ export function CompanyProfileForm({
       return;
     }
 
-    if (!["image/jpeg", "image/png", "image/webp", "image/svg+xml"].includes(rawFile.type)) {
+    if (
+      !["image/jpeg", "image/png", "image/webp", "image/svg+xml"].includes(
+        rawFile.type
+      )
+    ) {
       toast.error("Formato no compatible", {
         description: "Usa un archivo JPG, PNG, WEBP o SVG.",
       });
@@ -168,15 +195,19 @@ export function CompanyProfileForm({
     setIsUploadingLogo(true);
 
     try {
-      const { file: optimizedFile, previewUrl } = await optimizeImageForStorage(rawFile, {
-        maxWidth: 400,
-        maxHeight: 400,
-        quality: 0.82,
-      });
-      setValue("logo_url", previewUrl);
+      const { file: optimizedFile, previewUrl } = await optimizeImageForStorage(
+        rawFile,
+        {
+          maxWidth: 400,
+          maxHeight: 400,
+          quality: 0.82,
+        }
+      );
+      setValue("logo_url", previewUrl, { shouldDirty: true });
 
       const supabase = createClient();
-      const fileExt = optimizedFile.name.split(".").pop()?.toLowerCase() || "webp";
+      const fileExt =
+        optimizedFile.name.split(".").pop()?.toLowerCase() || "webp";
       const filePath = `${activeCompanyId}/logo.${fileExt}`;
 
       const { error: uploadErr } = await supabase.storage
@@ -199,12 +230,15 @@ export function CompanyProfileForm({
           shouldDirty: true,
         });
         toast.success("Logotipo actualizado", {
-          description: "La imagen comercial de tu empresa ha sido guardada.",
+          description: "Recuerda guardar el perfil para confirmar los cambios.",
         });
       }
     } catch (err: unknown) {
       console.error("Error uploading logo:", err);
-      const msg = err instanceof Error ? err.message : "No se pudo subir la imagen a la nube.";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "No se pudo subir la imagen a la nube.";
       toast.error("Error al subir logotipo", {
         description: msg,
       });
@@ -234,15 +268,19 @@ export function CompanyProfileForm({
     setIsUploadingBanner(true);
 
     try {
-      const { file: optimizedFile, previewUrl } = await optimizeImageForStorage(rawFile, {
-        maxWidth: 1280,
-        maxHeight: 480,
-        quality: 0.82,
-      });
-      setValue("banner_url", previewUrl);
+      const { file: optimizedFile, previewUrl } = await optimizeImageForStorage(
+        rawFile,
+        {
+          maxWidth: 1280,
+          maxHeight: 480,
+          quality: 0.82,
+        }
+      );
+      setValue("banner_url", previewUrl, { shouldDirty: true });
 
       const supabase = createClient();
-      const fileExt = optimizedFile.name.split(".").pop()?.toLowerCase() || "webp";
+      const fileExt =
+        optimizedFile.name.split(".").pop()?.toLowerCase() || "webp";
       const filePath = `${activeCompanyId}/banner.${fileExt}`;
 
       const { error: uploadErr } = await supabase.storage
@@ -265,12 +303,15 @@ export function CompanyProfileForm({
           shouldDirty: true,
         });
         toast.success("Portada actualizada", {
-          description: "La imagen de portada ha sido guardada.",
+          description: "Recuerda guardar el perfil para confirmar los cambios.",
         });
       }
     } catch (err: unknown) {
       console.error("Error uploading banner:", err);
-      const msg = err instanceof Error ? err.message : "No se pudo subir la imagen a la nube.";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "No se pudo subir la imagen a la nube.";
       toast.error("Error al subir portada", {
         description: msg,
       });
@@ -281,9 +322,6 @@ export function CompanyProfileForm({
 
   const charCount = description.length;
   const isWarningCount = charCount >= 280;
-  const industry = watch("industry");
-  const watchedLat = watch("latitude");
-  const watchedLng = watch("longitude");
   const isVerified = Boolean(
     initialProfile?.is_validated ||
       initialProfile?.is_verified ||
@@ -293,10 +331,14 @@ export function CompanyProfileForm({
   const resolvedCity = React.useMemo(() => {
     const raw = (location || "").trim();
     if (!raw) return "Mérida, Yucatán";
-    const exact = CITIES_LIST.find((c) => c.toLowerCase() === raw.toLowerCase());
+    const exact = CITIES_LIST.find(
+      (c) => c.toLowerCase() === raw.toLowerCase()
+    );
     if (exact) return exact;
     const cleaned = cleanCityName(raw).toLowerCase();
-    const partial = CITIES_LIST.find((c) => c.toLowerCase().startsWith(cleaned));
+    const partial = CITIES_LIST.find((c) =>
+      c.toLowerCase().startsWith(cleaned)
+    );
     return partial || raw;
   }, [location]);
 
@@ -352,7 +394,9 @@ export function CompanyProfileForm({
         const fullCity = cityCfg ? `${cityName}, ${cityCfg.state}` : cityName;
         const matchedCity =
           CITIES_LIST.find((c) => c.toLowerCase() === fullCity.toLowerCase()) ||
-          CITIES_LIST.find((c) => c.toLowerCase().startsWith(cityName.toLowerCase())) ||
+          CITIES_LIST.find((c) =>
+            c.toLowerCase().startsWith(cityName.toLowerCase())
+          ) ||
           fullCity;
 
         if (matchedCity) {
@@ -364,7 +408,8 @@ export function CompanyProfileForm({
 
         const road = addr.road || "";
         const houseNumber = addr.house_number ? `#${addr.house_number}` : "";
-        const suburb = addr.suburb || addr.neighbourhood || addr.quarter || "";
+        const suburb =
+          addr.suburb || addr.neighbourhood || addr.quarter || "";
         const postcode = addr.postcode || "";
         const formatted = [
           [road, houseNumber].filter(Boolean).join(" "),
@@ -425,180 +470,224 @@ export function CompanyProfileForm({
     );
   };
 
+  const handleDiscard = () => {
+    handleReset();
+    toast.info("Cambios descartados", {
+      description:
+        "Se restauraron los valores anteriores de tu perfil corporativo.",
+    });
+  };
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25 }}
-      className="flex flex-col gap-[24px] w-full pb-12 font-sans"
-    >
-      {/* Header */}
-      <div>
-        <h1 className="text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-foreground">
-          Perfil de empresa
-        </h1>
-        <p className="text-[14px] font-normal leading-[20px] text-muted-foreground mt-[4px]">
-          Administra la información que ven las personas al consultar tus vacantes.
-        </p>
+    <form onSubmit={onSubmit} method="POST" className="space-y-5 w-full">
+      {/* Header compacto con acción principal única */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
+              Perfil de empresa
+            </h1>
+            {isDirty && (
+              <Badge
+                variant="outline"
+                className="border-warning-foreground/30 bg-warning text-warning-foreground text-xs font-medium"
+              >
+                Sin guardar
+              </Badge>
+            )}
+          </div>
+          <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
+            Administra la información que ven las personas al consultar tus vacantes.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+          {isDirty && (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={isSaving}
+              onClick={handleDiscard}
+              className="rounded-lg text-muted-foreground hover:text-foreground"
+            >
+              <RotateCcw aria-hidden="true" className="size-4" />
+              <span>Descartar</span>
+            </Button>
+          )}
+          <Button
+            type="submit"
+            disabled={isSaving || !isDirty}
+            className="rounded-lg"
+          >
+            {isSaving ? (
+              <>
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                <span>Guardando...</span>
+              </>
+            ) : (
+              <span>Guardar perfil</span>
+            )}
+          </Button>
+        </div>
       </div>
 
-      <form onSubmit={onSubmit} method="POST" className="flex flex-col gap-[20px]">
-        {/* Top Identity Card */}
-        <div className="bg-card border border-border rounded-[16px] overflow-hidden">
-          {/* Banner */}
-          <div className="relative w-full h-[180px] sm:h-[220px] bg-muted/40 overflow-hidden">
-            {bannerUrl ? (
-              <img
-                src={bannerUrl}
-                alt="Portada de la empresa"
-                className="w-full h-full object-cover object-center block"
-              />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground p-4 text-center bg-muted/40">
-                <ImageIcon className="size-10 stroke-[1.2]" />
-                <span className="text-xs font-semibold uppercase tracking-wider mt-2 text-foreground">
-                  Imagen de portada comercial
-                </span>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Recomendado: 1200 x 400 px
-                </p>
-              </div>
-            )}
-
-            <div className="absolute top-[16px] right-[16px] z-20">
-              <label
-                className={cn(
-                  "relative inline-flex items-center justify-center h-[40px] px-[14px] rounded-[8px] border border-control-border bg-card/95 backdrop-blur-xs text-[14px] font-medium text-foreground hover:bg-card gap-[8px] cursor-pointer shadow-xs",
-                  (isSaving || isUploadingBanner) && "opacity-50 pointer-events-none"
-                )}
-              >
-                {isUploadingBanner ? (
-                  <>
-                    <Loader2 className="size-[16px] animate-spin" />
-                    <span>Subiendo...</span>
-                  </>
-                ) : (
-                  <>
-                    <Plus className="size-[16px]" />
-                    <span>{bannerUrl ? "Cambiar portada" : "Subir portada"}</span>
-                  </>
-                )}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  disabled={isSaving || isUploadingBanner}
-                  onChange={handleBannerChange}
-                  className="sr-only"
-                  aria-label="Subir portada"
-                />
-              </label>
+      {/* Cabecera de identidad compacta (portada + logo, sin card contenedora) */}
+      <div className="space-y-0">
+        <div className="relative w-full h-28 sm:h-36 rounded-xl border border-border bg-muted/40 overflow-hidden">
+          {bannerUrl ? (
+            <img
+              src={bannerUrl}
+              alt="Portada de la empresa"
+              className="w-full h-full object-cover object-center block"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground px-4 text-center">
+              <ImageIcon aria-hidden="true" className="size-6 stroke-[1.5]" />
+              <span className="text-xs font-medium text-foreground mt-1">
+                Imagen de portada comercial
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                Recomendado: 1200 × 400 px
+              </span>
             </div>
-          </div>
+          )}
 
-          {/* Logo + Company Name Row */}
-          <div className="px-[20px] sm:px-[24px] pb-[20px] pt-0 -mt-[40px] flex flex-col lg:flex-row lg:items-end justify-between gap-[16px] relative z-10">
-            <div className="flex flex-col sm:flex-row sm:items-end gap-[16px] min-w-0 flex-1">
-              {/* Rounded Square Logo */}
-              <div className="relative size-[96px] rounded-[16px] bg-card border-4 border-card shadow-md overflow-hidden shrink-0 flex items-center justify-center">
-                {isUploadingLogo ? (
-                  <Loader2 className="size-6 animate-spin text-primary" />
-                ) : logoUrl ? (
-                  <img
-                    src={logoUrl}
-                    alt={companyName || "Logo"}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <Building2 className="size-8 text-muted-foreground/60" />
-                )}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                  disabled={isSaving || isUploadingLogo}
-                  onChange={handleLogoChange}
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                  aria-label="Subir logo"
-                />
-              </div>
-
-              <div className="pb-[4px] min-w-0 flex-1">
-                <div className="flex items-center gap-[10px] flex-wrap">
-                  <h2 className="text-[24px] font-semibold leading-[32px] tracking-[-0.01em] text-foreground break-words">
-                    {companyName && companyName.trim() !== ""
-                      ? companyName
-                      : "Nombre de tu empresa"}
-                  </h2>
-                  {isVerified ? (
-                    <span className="inline-flex items-center rounded-full bg-success text-success-foreground px-[10px] py-[2px] text-[12px] font-medium leading-[16px] shrink-0">
-                      Verificada
-                    </span>
-                  ) : (
-                    <Link
-                      href="/dashboard/company/verification"
-                      className="inline-flex items-center rounded-full bg-warning text-warning-foreground px-[10px] py-[2px] text-[12px] font-medium leading-[16px] shrink-0 hover:opacity-90"
-                    >
-                      Sin verificar
-                    </Link>
-                  )}
-                </div>
-                <p className="text-[14px] font-normal leading-[20px] text-muted-foreground mt-[2px] break-words">
-                  {[
-                    industry ? INDUSTRY_LABELS[industry] || industry : null,
-                    location || null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Completa los datos de tu empresa"}
-                </p>
-              </div>
-            </div>
-
+          <div className="absolute top-3 right-3 z-20">
             <label
               className={cn(
-                "relative inline-flex items-center justify-center h-[40px] px-[14px] rounded-[8px] border border-control-border bg-card text-[14px] font-medium text-foreground hover:bg-muted/50 gap-[8px] cursor-pointer shrink-0 self-start lg:self-auto",
-                (isSaving || isUploadingLogo) && "opacity-50 pointer-events-none"
+                "inline-flex items-center justify-center h-8 px-3 rounded-lg border border-border bg-background/90 backdrop-blur-xs text-xs font-medium text-foreground hover:bg-background gap-1.5 cursor-pointer transition-colors",
+                (isSaving || isUploadingBanner) &&
+                  "opacity-50 pointer-events-none"
               )}
             >
-              {isUploadingLogo ? (
+              {isUploadingBanner ? (
                 <>
-                  <Loader2 className="size-[16px] animate-spin" />
+                  <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
                   <span>Subiendo...</span>
                 </>
               ) : (
                 <>
-                  <Plus className="size-[16px]" />
-                  <span>Cambiar foto de perfil</span>
+                  <Upload aria-hidden="true" className="size-3.5" />
+                  <span>{bannerUrl ? "Cambiar portada" : "Subir portada"}</span>
                 </>
+              )}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={isSaving || isUploadingBanner}
+                onChange={handleBannerChange}
+                className="sr-only"
+                aria-label="Subir portada"
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="px-2 sm:px-4 pt-0 -mt-8 flex flex-col sm:flex-row sm:items-end justify-between gap-3 relative z-10">
+          <div className="flex items-end gap-3.5 min-w-0 flex-1">
+            <div className="relative size-16 sm:size-[72px] rounded-xl bg-background border-2 border-background ring-1 ring-border shadow-xs overflow-hidden shrink-0 flex items-center justify-center">
+              {isUploadingLogo ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="size-5 animate-spin text-primary"
+                />
+              ) : logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt={companyName || "Logo"}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <Building2
+                  aria-hidden="true"
+                  className="size-6 text-muted-foreground/70"
+                />
               )}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/svg+xml"
                 disabled={isSaving || isUploadingLogo}
                 onChange={handleLogoChange}
-                className="sr-only"
-                aria-label="Cambiar foto de perfil"
+                className="absolute inset-0 opacity-0 cursor-pointer"
+                aria-label="Subir logo"
               />
-            </label>
-          </div>
-        </div>
-
-        {/* Middle 2-Column Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-[20px]">
-          {/* Left Card: Información de la empresa */}
-          <div className="lg:col-span-7 bg-card border border-border rounded-[16px] p-[20px] flex flex-col gap-[16px]">
-            <div className="flex items-center gap-[10px]">
-              <div className="size-[32px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-                <Building2 className="size-[16px]" />
-              </div>
-              <h3 className="text-[18px] font-semibold leading-[24px] tracking-[-0.01em] text-foreground">
-                Información de la empresa
-              </h3>
             </div>
 
-            <div className="flex flex-col gap-[6px]">
-              <label
-                htmlFor="company_name"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
+            <div className="pb-0.5 min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg sm:text-xl font-semibold leading-tight text-foreground break-words">
+                  {companyName && companyName.trim() !== ""
+                    ? companyName
+                    : "Nombre de tu empresa"}
+                </h2>
+                {isVerified ? (
+                  <Badge
+                    variant="outline"
+                    className="border-success-foreground/20 bg-success text-success-foreground text-[11px] font-medium"
+                  >
+                    Verificada
+                  </Badge>
+                ) : (
+                  <Link
+                    href="/dashboard/company/verification"
+                    className="inline-flex items-center gap-1 rounded-full bg-warning text-warning-foreground px-2.5 py-0.5 text-[11px] font-medium hover:opacity-90 transition-opacity"
+                  >
+                    <span>Sin verificar</span>
+                    <ExternalLink aria-hidden="true" className="size-3" />
+                  </Link>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                {[
+                  industry ? INDUSTRY_LABELS[industry] || industry : null,
+                  resolvedCity || null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Completa los datos de tu empresa"}
+              </p>
+            </div>
+          </div>
+
+          <label
+            className={cn(
+              "inline-flex items-center justify-center h-8 px-3 rounded-lg border border-input bg-background text-xs font-medium text-foreground hover:bg-accent gap-1.5 cursor-pointer shrink-0 self-start sm:self-auto transition-colors",
+              (isSaving || isUploadingLogo) && "opacity-50 pointer-events-none"
+            )}
+          >
+            {isUploadingLogo ? (
+              <>
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                <span>Subiendo...</span>
+              </>
+            ) : (
+              <>
+                <Upload aria-hidden="true" className="size-3.5" />
+                <span>{logoUrl ? "Cambiar logo" : "Subir logo"}</span>
+              </>
+            )}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              disabled={isSaving || isUploadingLogo}
+              onChange={handleLogoChange}
+              className="sr-only"
+              aria-label="Cambiar foto de perfil"
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Flujo unificado en 1 sola columna centrada (max-w-2xl) con separadores finos */}
+      <div className="w-full max-w-2xl mx-auto divide-y divide-border/60 border-t border-border/60">
+        {/* Sección 1: Información de la empresa */}
+        <section className="py-5 space-y-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Información de la empresa
+          </h3>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="company_name" className={LABEL_CLASS}>
                 Nombre comercial
               </label>
               <Input
@@ -606,7 +695,7 @@ export function CompanyProfileForm({
                 type="text"
                 placeholder="Ej. Hotel Tierra Maya"
                 {...register("company_name")}
-                className="h-[44px] rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal"
+                className={CONTROL_CLASS}
               />
               {errors.company_name && (
                 <p className="text-xs font-medium text-destructive">
@@ -615,18 +704,21 @@ export function CompanyProfileForm({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
-              <div className="flex flex-col gap-[6px]">
-                <span className="text-[14px] font-medium leading-[20px] text-foreground">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label htmlFor="company_industry" className={LABEL_CLASS}>
                   Sector
-                </span>
+                </label>
                 <Select
-                  value={watch("industry") || ""}
+                  value={industry || ""}
                   onValueChange={(val) =>
-                    setValue("industry", val || "", { shouldValidate: true })
+                    setValue("industry", val || "", {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    })
                   }
                 >
-                  <SelectTrigger className="h-[44px] w-full rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal">
+                  <SelectTrigger id="company_industry" className={CONTROL_CLASS}>
                     <SelectValue placeholder="Selecciona un sector">
                       {(val: string | null) =>
                         (val && INDUSTRY_LABELS[val]) ||
@@ -635,31 +727,12 @@ export function CompanyProfileForm({
                       }
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg">
-                    <SelectItem value="Restaurantes / Hotelería">
-                      Restaurantes / Hotelería / Turismo
-                    </SelectItem>
-                    <SelectItem value="Comercial">
-                      Comercio & Ventas al por Menor
-                    </SelectItem>
-                    <SelectItem value="Tecnología">
-                      Tecnología & Software
-                    </SelectItem>
-                    <SelectItem value="Salud">Salud & Bienestar</SelectItem>
-                    <SelectItem value="Finanzas">
-                      Finanzas & Contabilidad
-                    </SelectItem>
-                    <SelectItem value="Educación">
-                      Educación & Capacitación
-                    </SelectItem>
-                    <SelectItem value="Administración">
-                      Administración & Operaciones
-                    </SelectItem>
-                    <SelectItem value="Diseño">Diseño & Medios</SelectItem>
-                    <SelectItem value="Marketing">
-                      Marketing & Publicidad
-                    </SelectItem>
-                    <SelectItem value="Otro">Otro Sector</SelectItem>
+                  <SelectContent>
+                    {Object.entries(INDUSTRY_LABELS).map(([val, label]) => (
+                      <SelectItem key={val} value={val}>
+                        {label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
                 {errors.industry && (
@@ -669,17 +742,20 @@ export function CompanyProfileForm({
                 )}
               </div>
 
-              <div className="flex flex-col gap-[6px]">
-                <span className="text-[14px] font-medium leading-[20px] text-foreground">
+              <div className="space-y-1.5">
+                <label htmlFor="company_size" className={LABEL_CLASS}>
                   Tamaño de la empresa
-                </span>
+                </label>
                 <Select
-                  value={watch("company_size") || ""}
+                  value={companySize || ""}
                   onValueChange={(val) =>
-                    setValue("company_size", val || undefined)
+                    setValue("company_size", val || undefined, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    })
                   }
                 >
-                  <SelectTrigger className="h-[44px] w-full rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal">
+                  <SelectTrigger id="company_size" className={CONTROL_CLASS}>
                     <SelectValue placeholder="Selecciona el tamaño">
                       {(val: string | null) =>
                         (val && COMPANY_SIZE_LABELS[val]) ||
@@ -688,29 +764,28 @@ export function CompanyProfileForm({
                       }
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg">
-                    <SelectItem value="1-10">1 - 10 empleados</SelectItem>
-                    <SelectItem value="11-50">11 - 50 empleados</SelectItem>
-                    <SelectItem value="51-200">51 - 200 empleados</SelectItem>
-                    <SelectItem value="201-500">201 - 500 empleados</SelectItem>
-                    <SelectItem value="500+">Más de 500 empleados</SelectItem>
+                  <SelectContent>
+                    {Object.entries(COMPANY_SIZE_LABELS).map(([val, label]) => (
+                      <SelectItem key={val} value={val}>
+                        {label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
-            <div className="flex flex-col gap-[6px] flex-1">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="company_description"
-                  className="text-[14px] font-medium leading-[20px] text-foreground"
-                >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="company_description" className={LABEL_CLASS}>
                   Acerca de la empresa
                 </label>
                 <span
                   className={cn(
-                    "text-[12px] font-normal tabular-nums",
-                    isWarningCount ? "text-destructive" : "text-muted-foreground"
+                    "text-xs tabular-nums",
+                    isWarningCount
+                      ? "text-destructive font-medium"
+                      : "text-muted-foreground"
                   )}
                 >
                   {charCount} / 300
@@ -719,9 +794,10 @@ export function CompanyProfileForm({
               <Textarea
                 id="company_description"
                 maxLength={300}
+                rows={3}
                 placeholder="Describe brevemente tu empresa, cultura laboral y enfoque..."
                 {...register("description")}
-                className="min-h-[108px] flex-1 rounded-[8px] border-input bg-background p-[12px] text-[14px] font-normal resize-none"
+                className="min-h-[84px] rounded-lg border-input bg-background px-3 py-2 text-sm font-normal resize-none shadow-none"
               />
               {errors.description && (
                 <p className="text-xs font-medium text-destructive">
@@ -730,23 +806,17 @@ export function CompanyProfileForm({
               )}
             </div>
           </div>
+        </section>
 
-          {/* Right Card: Contacto y redes */}
-          <div className="lg:col-span-5 bg-card border border-border rounded-[16px] p-[20px] flex flex-col gap-[16px]">
-            <div className="flex items-center gap-[10px]">
-              <div className="size-[32px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-                <Users className="size-[16px]" />
-              </div>
-              <h3 className="text-[18px] font-semibold leading-[24px] tracking-[-0.01em] text-foreground">
-                Contacto y redes
-              </h3>
-            </div>
+        {/* Sección 2: Contacto y redes */}
+        <section className="py-5 space-y-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Contacto y redes
+          </h3>
 
-            <div className="flex flex-col gap-[6px]">
-              <label
-                htmlFor="company_phone"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="company_phone" className={LABEL_CLASS}>
                 WhatsApp
               </label>
               <Input
@@ -754,7 +824,7 @@ export function CompanyProfileForm({
                 type="tel"
                 placeholder="+52 999 000 0123"
                 {...register("phone")}
-                className="h-[44px] rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal"
+                className={CONTROL_CLASS}
               />
               {errors.phone && (
                 <p className="text-xs font-medium text-destructive">
@@ -763,11 +833,8 @@ export function CompanyProfileForm({
               )}
             </div>
 
-            <div className="flex flex-col gap-[6px]">
-              <label
-                htmlFor="company_website"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
+            <div className="space-y-1.5">
+              <label htmlFor="company_website" className={LABEL_CLASS}>
                 Sitio web
               </label>
               <Input
@@ -775,7 +842,7 @@ export function CompanyProfileForm({
                 type="url"
                 placeholder="https://empresa.com"
                 {...register("website")}
-                className="h-[44px] rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal"
+                className={CONTROL_CLASS}
               />
               {errors.website && (
                 <p className="text-xs font-medium text-destructive">
@@ -784,11 +851,8 @@ export function CompanyProfileForm({
               )}
             </div>
 
-            <div className="flex flex-col gap-[6px]">
-              <label
-                htmlFor="company_instagram"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
+            <div className="space-y-1.5">
+              <label htmlFor="company_instagram" className={LABEL_CLASS}>
                 Instagram
               </label>
               <Input
@@ -796,15 +860,12 @@ export function CompanyProfileForm({
                 type="text"
                 placeholder="instagram.com/empresa"
                 {...register("instagram_url")}
-                className="h-[44px] rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal"
+                className={CONTROL_CLASS}
               />
             </div>
 
-            <div className="flex flex-col gap-[6px]">
-              <label
-                htmlFor="company_facebook"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
+            <div className="space-y-1.5">
+              <label htmlFor="company_facebook" className={LABEL_CLASS}>
                 Facebook
               </label>
               <Input
@@ -812,142 +873,95 @@ export function CompanyProfileForm({
                 type="text"
                 placeholder="facebook.com/empresa"
                 {...register("facebook_url")}
-                className="h-[44px] rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal"
+                className={CONTROL_CLASS}
               />
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Bottom Card: Ubicación de la empresa */}
-        <div className="bg-card border border-border rounded-[16px] p-[20px] flex flex-col gap-[16px]">
-          <div className="flex items-center gap-[10px]">
-            <div className="size-[32px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-              <MapPin className="size-[16px]" />
-            </div>
-            <h3 className="text-[18px] font-semibold leading-[24px] tracking-[-0.01em] text-foreground">
+        {/* Sección 3: Ubicación de la empresa */}
+        <section className="py-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Ubicación de la empresa
             </h3>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleUseCurrentLocation}
+              className="h-7 px-2 rounded-lg text-xs text-muted-foreground hover:text-foreground"
+            >
+              <MapPin aria-hidden="true" className="size-3.5" />
+              <span>Usar mi ubicación actual</span>
+            </Button>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-[20px] items-start">
-            <div className="lg:col-span-6 flex flex-col gap-[16px]">
-              <div className="flex flex-col gap-[6px]">
-                <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                  Ciudad sede
-                </span>
-                <Select
-                  value={resolvedCity}
-                  onValueChange={(val) => {
-                    if (val) {
-                      setValue("location", val, {
-                        shouldValidate: true,
-                        shouldDirty: true,
-                      });
-                      const cleaned = cleanCityName(val);
-                      const cityCfg = GEO_CONFIG[cleaned];
-                      if (cityCfg) {
-                        setValue("latitude", cityCfg.coords.lat, {
-                          shouldValidate: true,
-                          shouldDirty: true,
-                        });
-                        setValue("longitude", cityCfg.coords.lng, {
-                          shouldValidate: true,
-                          shouldDirty: true,
-                        });
-                      }
-                    }
-                  }}
-                >
-                  <SelectTrigger className="h-[44px] w-full rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal">
-                    <SelectValue placeholder="Selecciona la ciudad sede" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg max-h-64">
-                    {CITIES_LIST.map((city) => (
-                      <SelectItem
-                        key={city}
-                        value={city}
-                        className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                      >
-                        {city}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {errors.location && (
-                  <p className="text-xs font-medium text-destructive">
-                    {errors.location.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-[6px]">
-                <label
-                  htmlFor="company_address"
-                  className="text-[14px] font-medium leading-[20px] text-foreground"
-                >
-                  Dirección
-                </label>
-                <Input
-                  id="company_address"
-                  type="text"
-                  placeholder="Centro, Mérida, Yucatán, México"
-                  {...register("address_details")}
-                  className="h-[44px] rounded-[8px] border-input bg-background px-[12px] text-[14px] font-normal"
-                />
-              </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleUseCurrentLocation}
-                className="h-[40px] px-[14px] rounded-[8px] border-control-border bg-card text-[14px] font-medium text-foreground hover:bg-muted/50 gap-[8px] cursor-pointer w-fit"
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="company_city" className={LABEL_CLASS}>
+                Ciudad sede
+              </label>
+              <Select
+                value={resolvedCity}
+                onValueChange={(val) => {
+                  if (!val) return;
+                  setValue("location", val, {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  });
+                  const cleaned = cleanCityName(val);
+                  const cityCfg = GEO_CONFIG[cleaned];
+                  if (cityCfg) {
+                    setValue("latitude", cityCfg.coords.lat, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                    setValue("longitude", cityCfg.coords.lng, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                  }
+                }}
               >
-                <MapPin className="size-[16px] text-muted-foreground" />
-                <span>Usar mi ubicación actual</span>
-              </Button>
+                <SelectTrigger id="company_city" className={CONTROL_CLASS}>
+                  <SelectValue placeholder="Selecciona la ciudad sede" />
+                </SelectTrigger>
+                <SelectContent className="max-h-64">
+                  {CITIES_LIST.map((city) => (
+                    <SelectItem key={city} value={city}>
+                      {city}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {errors.location && (
+                <p className="text-xs font-medium text-destructive">
+                  {errors.location.message}
+                </p>
+              )}
             </div>
 
-            <div className="lg:col-span-6">
-              <OnboardingLeafletMap
-                coordinates={mapCoordinates}
-                onSelectCoordinates={handleMapSelectCoordinates}
+            <div className="space-y-1.5">
+              <label htmlFor="company_address" className={LABEL_CLASS}>
+                Dirección
+              </label>
+              <Input
+                id="company_address"
+                type="text"
+                placeholder="Centro, Mérida, Yucatán, México"
+                {...register("address_details")}
+                className={CONTROL_CLASS}
               />
             </div>
+
+            <OnboardingLeafletMap
+              coordinates={mapCoordinates}
+              onSelectCoordinates={handleMapSelectCoordinates}
+            />
           </div>
-        </div>
-
-        {/* Bottom Action Bar */}
-        <div className="flex items-center justify-end gap-[12px]">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              handleReset();
-              toast.info("Cambios descartados", {
-                description:
-                  "Se han restaurado los valores anteriores de tu perfil corporativo.",
-              });
-            }}
-            className="h-[44px] px-[16px] rounded-[8px] border-control-border bg-card text-[14px] font-medium text-foreground hover:bg-muted/50 gap-[8px] cursor-pointer"
-          >
-            <XCircle className="size-[16px] text-muted-foreground" />
-            <span>Descartar</span>
-          </Button>
-
-          <Button
-            type="submit"
-            disabled={isSaving}
-            className="h-[44px] px-[16px] rounded-[8px] bg-primary text-primary-foreground hover:bg-primary/90 text-[14px] font-medium gap-[8px] cursor-pointer"
-          >
-            {isSaving ? (
-              <Loader2 className="size-[16px] animate-spin" />
-            ) : (
-              <CheckCircle2 className="size-[16px]" />
-            )}
-            <span>{isSaving ? "Guardando perfil..." : "Guardar perfil"}</span>
-          </Button>
-        </div>
-      </form>
-    </motion.div>
+        </section>
+      </div>
+    </form>
   );
 }
