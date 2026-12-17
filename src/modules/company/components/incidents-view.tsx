@@ -613,70 +613,75 @@ export function IncidentsView({
           </div>
         )}
 
-        {/* Content: Impacto en nómina vs Tabla limpia */}
-        {statusFilter === "impacto" ? (
-          <div className="space-y-3 pt-1">
-            <p className="text-xs text-muted-foreground">
-              Regla activa: {workRules.delaysPerAbsence} retardos ={" "}
-              {workRules.delayDeductionDays} día(s) · reinicio{" "}
-              {workRules.resetPeriod} · 7° día {workRules.seventhDayMode}
-            </p>
+        {/* Impacto en nómina (mantenido en DOM para accesibilidad y SSR) */}
+        <div
+          className={
+            statusFilter === "impacto" ? "space-y-3 pt-1" : "hidden"
+          }
+        >
+          <p className="text-xs text-muted-foreground">
+            Regla activa: {workRules.delaysPerAbsence} retardos ={" "}
+            {workRules.delayDeductionDays} día(s) · reinicio{" "}
+            {workRules.resetPeriod} · 7° día {workRules.seventhDayMode}
+          </p>
 
-            {payrollImpactRows.length === 0 ? (
-              <div className="py-12 px-4 text-center space-y-1">
-                <p className="text-sm font-medium text-foreground">
-                  Sin impacto en nómina
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  No hay retardos acumulados ni faltas equivalentes en el periodo vigente.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {payrollImpactRows.map((row) => (
-                  <div
-                    key={row.employeeId}
-                    className="p-3.5 rounded-xl border border-border bg-card flex items-start justify-between gap-3"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {row.employeeName}
+          {payrollImpactRows.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-1">
+              <p className="text-sm font-medium text-foreground">
+                Sin impacto en nómina
+              </p>
+              <p className="text-xs text-muted-foreground">
+                No hay retardos acumulados ni faltas equivalentes en el periodo vigente.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {payrollImpactRows.map((row) => (
+                <div
+                  key={row.employeeId}
+                  className="p-3.5 rounded-xl border border-border bg-card flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {row.employeeName}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {row.delaysCount} retardo(s) → {row.totalAbsenceEquivalents} falta(s) equiv.
+                    </p>
+                    <p className="text-xs font-medium text-foreground tabular-nums">
+                      {row.totalAbsenceEquivalents > 0
+                        ? `Descuento est.: -$${row.estimatedDeductionMxn.toLocaleString("es-MX")} MXN${row.usesSalaryEstimateFallback ? " (base est.)" : ""}`
+                        : "Descuento est.: $0 MXN"}
+                    </p>
+                    {row.bonusImpactNotes.length > 0 && (
+                      <p className="text-xs text-warning-foreground">
+                        {row.bonusImpactNotes.join(" · ")}
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        {row.delaysCount} retardo(s) → {row.totalAbsenceEquivalents} falta(s) equiv.
+                    )}
+                    {row.deferredToNextPeriodCount > 0 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        {row.deferredToNextPeriodCount} incidencia(s) pasan al siguiente periodo por corte
                       </p>
-                      <p className="text-xs font-medium text-foreground tabular-nums">
-                        {row.totalAbsenceEquivalents > 0
-                          ? `Descuento est.: -$${row.estimatedDeductionMxn.toLocaleString("es-MX")} MXN${row.usesSalaryEstimateFallback ? " (base est.)" : ""}`
-                          : "Descuento est.: $0 MXN"}
-                      </p>
-                      {row.bonusImpactNotes.length > 0 && (
-                        <p className="text-xs text-warning-foreground">
-                          {row.bonusImpactNotes.join(" · ")}
-                        </p>
-                      )}
-                      {row.deferredToNextPeriodCount > 0 && (
-                        <p className="text-[11px] text-muted-foreground">
-                          {row.deferredToNextPeriodCount} incidencia(s) pasan al siguiente periodo por corte
-                        </p>
-                      )}
-                    </div>
-                    <Badge
-                      variant={
-                        row.totalAbsenceEquivalents > 0 || row.hasBonusImpact
-                          ? "destructive"
-                          : "outline"
-                      }
-                      className="text-[11px] shrink-0"
-                    >
-                      {row.statusLabel}
-                    </Badge>
+                    )}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : filteredIncidents.length === 0 ? (
+                  <Badge
+                    variant={
+                      row.totalAbsenceEquivalents > 0 || row.hasBonusImpact
+                        ? "destructive"
+                        : "outline"
+                    }
+                    className="text-[11px] shrink-0"
+                  >
+                    {row.statusLabel}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Tabla limpia de incidencias */}
+        {statusFilter !== "impacto" && (filteredIncidents.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-3">
             <div className="size-10 rounded-lg bg-muted text-muted-foreground flex items-center justify-center mx-auto">
               <CheckCircle2 aria-hidden="true" className="size-5" />
@@ -831,7 +836,7 @@ export function IncidentsView({
               </TableBody>
             </Table>
           </div>
-        )}
+        ))}
       </div>
 
       {/* Modal 1: New Incident */}

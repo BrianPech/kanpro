@@ -2,7 +2,6 @@ import * as React from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
-import { CompanyPageHeader } from "@/modules/company/components/shared/company-page-header";
 import { CompanyWorkRulesPanel } from "@/modules/company/components/settings/company-work-rules-panel";
 import type { LeaveApprovalMode } from "@/modules/company/strategies/leave-approval.strategy";
 
@@ -40,12 +39,7 @@ export default async function CompanyRulesPage() {
   const initialLeaveApprovalMode = resolveApprovalMode(profile?.leave_approval_config);
 
   return (
-    <div className="space-y-6 pb-12 font-sans animate-in fade-in duration-300">
-      <CompanyPageHeader
-        title="Reglas de mi empresa"
-        description="Configura puntualidad, faltas, séptimo día, incapacidades IMSS, vacaciones, bonos, fecha de corte y aprobación de permisos."
-      />
-
+    <div className="pb-12 font-sans animate-in fade-in duration-300">
       <CompanyWorkRulesPanel
         companyId={targetCompanyId}
         initialPayrollImpactConfig={initialPayrollImpactConfig}
