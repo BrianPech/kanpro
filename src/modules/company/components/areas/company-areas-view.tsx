@@ -14,13 +14,21 @@ import {
   X,
   Pipette,
 } from "@/components/ui/icons";
+import { RotateCcw } from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Note01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -186,6 +194,10 @@ export function CompanyAreasView({
   const [departments, setDepartments] =
     React.useState<DepartmentWithStats[]>(initialDepartments);
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [tabFilter, setTabFilter] = React.useState<
+    "todas" | "con_personal" | "sin_personal"
+  >("todas");
+  const [sortBy, setSortBy] = React.useState<"name" | "most" | "least">("name");
 
   // Sync state if server re-renders
   React.useEffect(() => {
@@ -228,16 +240,56 @@ export function CompanyAreasView({
     null
   );
 
-  // Filtrado
+  const tabCounts = React.useMemo(() => {
+    const withStaff = departments.filter((d) => d.employee_count > 0).length;
+    return {
+      total: departments.length,
+      withStaff,
+      withoutStaff: departments.length - withStaff,
+    };
+  }, [departments]);
+
+  // Filtrado y ordenamiento
   const filteredDepartments = React.useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return departments;
-    return departments.filter(
-      (d) =>
+    const list = departments.filter((d) => {
+      const matchesTab =
+        tabFilter === "todas" ||
+        (tabFilter === "con_personal"
+          ? d.employee_count > 0
+          : d.employee_count === 0);
+      const matchesQuery =
+        !q ||
         d.name.toLowerCase().includes(q) ||
-        (d.description && d.description.toLowerCase().includes(q))
-    );
-  }, [departments, searchQuery]);
+        Boolean(d.description && d.description.toLowerCase().includes(q));
+      return matchesTab && matchesQuery;
+    });
+
+    if (sortBy === "most") {
+      return [...list].sort(
+        (a, b) => b.employee_count - a.employee_count || a.name.localeCompare(b.name)
+      );
+    }
+    if (sortBy === "least") {
+      return [...list].sort(
+        (a, b) => a.employee_count - b.employee_count || a.name.localeCompare(b.name)
+      );
+    }
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [departments, searchQuery, tabFilter, sortBy]);
+
+  const isFiltered = searchQuery.trim().length > 0 || sortBy !== "name";
+  const tabTotal =
+    tabFilter === "con_personal"
+      ? tabCounts.withStaff
+      : tabFilter === "sin_personal"
+        ? tabCounts.withoutStaff
+        : tabCounts.total;
+
+  const handleClearFilters = () => {
+    setSearchQuery("");
+    setSortBy("name");
+  };
 
   // Handler: Crear Área
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -426,119 +478,238 @@ export function CompanyAreasView({
   }, [existingNamesSet]);
 
   return (
-    <div className="flex flex-col gap-[24px] w-full pb-12 font-sans animate-in fade-in duration-300">
+    <div className="flex flex-col gap-6 w-full pb-12 font-sans animate-in fade-in duration-300">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[16px]">
-        <div>
-          <h1 className="text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-foreground">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
             Áreas
           </h1>
-          <p className="text-[14px] font-normal leading-[20px] text-muted-foreground mt-[4px]">
+          <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
             Organiza los departamentos de tu empresa y consulta quién pertenece a cada uno.
           </p>
         </div>
 
         <Button
+          type="button"
           onClick={() => setIsCreateOpen(true)}
-          className="h-[44px] px-[16px] rounded-[8px] bg-primary text-primary-foreground hover:bg-primary/90 text-[14px] font-medium leading-[20px] gap-[8px] cursor-pointer shrink-0 self-start sm:self-auto"
+          className="rounded-lg self-start sm:self-auto"
         >
-          <Plus className="size-[16px]" />
+          <Plus aria-hidden="true" className="size-4" />
           <span>Nueva área</span>
         </Button>
       </div>
 
-      {/* Search Card */}
-      <div className="bg-card border border-border rounded-[16px] p-[16px] sm:p-[20px]">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-[12px]">
-          <div className="flex flex-col gap-[6px] flex-1 max-w-[480px]">
-            <label
-              htmlFor="areas-search-input"
-              className="text-[14px] font-medium leading-[20px] text-foreground"
+      {/* Sugerencias rápidas */}
+      {availableSuggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground mr-1">
+            <HugeiconsIcon
+              icon={Note01Icon}
+              aria-hidden="true"
+              className="size-3.5 shrink-0"
+              strokeWidth={1.75}
+            />
+            <span>Sugerencias rápidas:</span>
+          </span>
+          {availableSuggestions.slice(0, 4).map((suggestion) => (
+            <Button
+              key={suggestion}
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isAddingPreset === suggestion}
+              onClick={() => handleAddPreset(suggestion)}
+              className="rounded-lg text-xs font-medium"
             >
-              Buscar áreas
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-[12px] top-1/2 -translate-y-1/2 size-[16px] text-muted-foreground" />
-              <Input
-                id="areas-search-input"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Busca por nombre o descripción"
-                className="h-[44px] pl-[36px] pr-[36px] rounded-[8px] border-input bg-card text-[14px] font-normal placeholder:text-muted-foreground"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-[12px] top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                  aria-label="Limpiar búsqueda"
-                >
-                  <X className="size-[16px]" />
-                </button>
-              )}
-            </div>
+              <Plus aria-hidden="true" className="size-3.5 text-muted-foreground" />
+              <span>{suggestion}</span>
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {/* Tabs + búsqueda/orden + tabla limpia sin card */}
+      <div className="flex flex-col gap-3">
+        {/* Fila de Tabs */}
+        <Tabs
+          value={tabFilter}
+          onValueChange={(val) => {
+            if (
+              val === "todas" ||
+              val === "con_personal" ||
+              val === "sin_personal"
+            ) {
+              setTabFilter(val);
+            }
+          }}
+        >
+          <TabsList
+            variant="line"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5"
+          >
+            <TabsTrigger
+              value="todas"
+              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+            >
+              <span>Todas</span>
+              <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {tabCounts.total}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="con_personal"
+              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+            >
+              <span>Con personal</span>
+              <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {tabCounts.withStaff}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="sin_personal"
+              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+            >
+              <span>Sin personal</span>
+              <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {tabCounts.withoutStaff}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {/* Fila de búsqueda, filtro de orden y contador */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
+            />
+            <input
+              id="areas-search-input"
+              type="text"
+              aria-label="Buscar áreas"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar área..."
+              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Limpiar búsqueda"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
 
-          <span className="text-[14px] font-normal leading-[20px] text-muted-foreground shrink-0 self-start sm:self-center tabular-nums">
-            {filteredDepartments.length} de {departments.length}{" "}
-            {departments.length === 1 ? "área" : "áreas"}
+          <Select
+            value={sortBy}
+            onValueChange={(val) => {
+              if (val === "name" || val === "most" || val === "least") {
+                setSortBy(val);
+              }
+            }}
+          >
+            <SelectTrigger
+              aria-label="Ordenar áreas"
+              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            >
+              <SelectValue placeholder="Ordenar">
+                {sortBy === "name"
+                  ? "Orden: A–Z"
+                  : sortBy === "most"
+                    ? "Más empleados"
+                    : "Menos empleados"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="name" className="text-sm cursor-pointer">
+                Nombre (A–Z)
+              </SelectItem>
+              <SelectItem value="most" className="text-sm cursor-pointer">
+                Más empleados
+              </SelectItem>
+              <SelectItem value="least" className="text-sm cursor-pointer">
+                Menos empleados
+              </SelectItem>
+            </SelectContent>
+          </Select>
+
+          {isFiltered && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+            >
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              <span>Limpiar</span>
+            </Button>
+          )}
+
+          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+            Mostrando {filteredDepartments.length} de {tabTotal}
           </span>
         </div>
-      </div>
 
-      {/* Areas Table Card */}
-      <div className="bg-card border border-border rounded-[16px] overflow-hidden">
+        {/* Tabla limpia */}
         {filteredDepartments.length > 0 ? (
           <div className="overflow-x-auto">
             <Table className="w-full">
-              <TableHeader className="bg-muted/30 border-b border-border">
-                <TableRow className="hover:bg-transparent border-border">
-                  <TableHead className="h-[44px] px-[20px] text-[12px] font-medium leading-[16px] text-muted-foreground">
+              <TableHeader className="bg-transparent border-b border-border">
+                <TableRow className="hover:bg-transparent border-none">
+                  <TableHead className="h-10 px-3 pl-1 text-xs font-medium text-muted-foreground">
                     Área
                   </TableHead>
-                  <TableHead className="h-[44px] px-[16px] text-[12px] font-medium leading-[16px] text-muted-foreground text-right">
-                    Colaboradores
+                  <TableHead className="h-10 px-3 text-xs font-medium text-muted-foreground text-right">
+                    Empleados
                   </TableHead>
-                  <TableHead className="h-[44px] w-[96px] px-[20px] text-[12px] font-medium leading-[16px] text-muted-foreground text-right">
+                  <TableHead className="h-10 w-24 px-3 pr-1 text-xs font-medium text-muted-foreground text-right">
                     Acciones
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="divide-y divide-border/60">
                 {filteredDepartments.map((dept) => (
                   <TableRow
                     key={dept.id}
-                    className="border-b border-border last:border-b-0 hover:bg-muted/30 transition-colors"
+                    className="border-border/60 hover:bg-muted/40 transition-colors"
                   >
-                    <TableCell className="px-[20px] py-[14px] align-middle">
+                    <TableCell className="py-2.5 px-3 pl-1 align-middle">
                       <Link
                         href={`/dashboard/company/employees?category=${encodeURIComponent(
                           dept.name
                         )}&from=areas`}
-                        className="flex items-center gap-[12px] group min-w-[220px]"
+                        className="flex items-center gap-2.5 group min-w-[220px]"
                       >
                         <span
-                          className="size-[8px] rounded-full shrink-0"
+                          aria-hidden="true"
+                          className="size-2 rounded-full shrink-0"
                           style={{ backgroundColor: dept.color || "#6366f1" }}
                         />
                         <div className="min-w-0">
-                          <p className="text-[14px] font-semibold leading-[20px] text-link group-hover:underline truncate">
+                          <p className="text-sm font-medium leading-tight text-foreground group-hover:text-link transition-colors truncate">
                             {dept.name}
                           </p>
-                          <p className="text-[12px] font-normal leading-[16px] text-muted-foreground truncate">
-                            {dept.description || "Área operativa sin descripción detallada."}
+                          <p className="text-xs leading-tight text-muted-foreground truncate mt-0.5">
+                            {dept.description || "Sin descripción"}
                           </p>
                         </div>
                       </Link>
                     </TableCell>
 
-                    <TableCell className="px-[16px] py-[14px] align-middle text-right">
-                      <span className="text-[14px] font-semibold leading-[20px] text-foreground tabular-nums">
+                    <TableCell className="py-2.5 px-3 align-middle text-right">
+                      <span className="text-sm font-medium text-foreground tabular-nums">
                         {dept.employee_count}
                       </span>
                     </TableCell>
 
-                    <TableCell className="px-[20px] py-[14px] align-middle text-right">
+                    <TableCell className="py-2.5 px-3 pr-1 align-middle text-right">
                       <div className="flex items-center justify-end">
                         <DropdownMenu>
                           <DropdownMenuTrigger
@@ -547,21 +718,22 @@ export function CompanyAreasView({
                                 variant="ghost"
                                 size="icon-sm"
                                 aria-label={`Acciones para ${dept.name}`}
-                                className="size-[36px] rounded-[8px] bg-muted hover:bg-muted/80 text-foreground cursor-pointer"
+                                className="rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
                               >
-                                <MoreHorizontal className="size-[16px]" />
+                                <MoreHorizontal className="size-4" />
                               </Button>
                             }
                           />
                           <DropdownMenuContent
                             align="end"
-                            className="w-44 rounded-[12px] border-border bg-popover shadow-lg p-1"
+                            sideOffset={4}
+                            className="w-44 rounded-lg p-1"
                           >
                             <DropdownMenuItem
                               onClick={() => handleOpenEdit(dept)}
-                              className="text-[14px] font-normal py-[8px] px-[10px] rounded-[8px] gap-[8px] cursor-pointer"
+                              className="gap-2 p-2 rounded-md text-sm cursor-pointer"
                             >
-                              <Pencil className="size-[15px] text-muted-foreground" />
+                              <Pencil className="size-4 text-muted-foreground" />
                               <span>Editar área</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -569,9 +741,9 @@ export function CompanyAreasView({
                                 setDeletingDept(dept);
                                 setIsDeleteOpen(true);
                               }}
-                              className="text-[14px] font-normal py-[8px] px-[10px] rounded-[8px] gap-[8px] text-destructive focus:text-destructive cursor-pointer"
+                              className="gap-2 p-2 rounded-md text-sm text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer"
                             >
-                              <Trash2 className="size-[15px]" />
+                              <Trash2 className="size-4" />
                               <span>Eliminar área</span>
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -584,66 +756,40 @@ export function CompanyAreasView({
             </Table>
           </div>
         ) : (
-          <Card className="p-8 sm:p-12 border-0 rounded-none text-center space-y-4 shadow-none">
-            <div className="size-14 rounded-2xl bg-muted/60 text-muted-foreground flex items-center justify-center mx-auto">
-              <Layers className="size-7" />
+          <div className="py-12 px-4 text-center space-y-3">
+            <div className="size-10 rounded-lg bg-muted text-muted-foreground flex items-center justify-center mx-auto">
+              <Layers className="size-5" aria-hidden="true" />
             </div>
             <div className="space-y-1 max-w-md mx-auto">
-              <h3 className="text-base font-semibold text-foreground">
-                {searchQuery ? "Sin coincidencias" : "No tienes áreas registradas"}
+              <h3 className="text-sm font-semibold text-foreground">
+                {searchQuery || tabFilter !== "todas"
+                  ? "Sin coincidencias"
+                  : "No tienes áreas registradas"}
               </h3>
               <p className="text-xs text-muted-foreground">
                 {searchQuery
-                  ? `No encontramos áreas que coincidan con "${searchQuery}". Intenta con otro término.`
-                  : "Comienza a estructurar tu empresa agregando áreas operativas como Operaciones, Ventas, Cocina, etc."}
+                  ? `No encontramos áreas que coincidan con "${searchQuery}".`
+                  : tabFilter !== "todas"
+                    ? "No hay áreas en esta categoría."
+                    : "Comienza agregando áreas operativas como Operaciones, Ventas o Cocina."}
               </p>
             </div>
-            {!searchQuery && (
-              <div className="pt-2">
+            {!searchQuery && tabFilter === "todas" && (
+              <div className="pt-1">
                 <Button
                   type="button"
                   onClick={() => setIsCreateOpen(true)}
                   size="sm"
-                  className="font-medium cursor-pointer"
+                  className="rounded-lg"
                 >
-                  <Plus className="size-4 mr-1.5" />
+                  <Plus aria-hidden="true" className="size-4" />
                   <span>Crear mi primera área</span>
                 </Button>
               </div>
             )}
-          </Card>
+          </div>
         )}
       </div>
-
-      {/* Suggested Areas Card */}
-      {availableSuggestions.length > 0 && (
-        <div className="bg-card border border-border rounded-[16px] p-[16px] sm:p-[20px] flex flex-col gap-[12px]">
-          <div className="flex items-center gap-[8px]">
-            <HugeiconsIcon
-              icon={Note01Icon}
-              className="size-[16px] text-link shrink-0"
-              strokeWidth={1.8}
-            />
-            <h3 className="text-[16px] font-semibold leading-[24px] text-foreground">
-              Áreas sugeridas
-            </h3>
-          </div>
-          <div className="flex flex-wrap items-center gap-[8px]">
-            {availableSuggestions.slice(0, 4).map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                disabled={isAddingPreset === suggestion}
-                onClick={() => handleAddPreset(suggestion)}
-                className="h-[36px] px-[14px] rounded-[8px] border border-control-border bg-card hover:bg-muted/50 text-[14px] font-medium leading-[20px] text-foreground inline-flex items-center gap-[8px] transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Plus className="size-[14px] text-muted-foreground" />
-                <span>{suggestion}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* ========================================================================= */}
       {/* MODAL: CREAR ÁREA                                                         */}

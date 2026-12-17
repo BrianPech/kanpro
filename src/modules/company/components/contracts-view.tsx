@@ -1196,302 +1196,264 @@ export function ContractsView({
   const contractRows = contractsTable.getRowModel().rows;
   const terminationRows = terminationsTable.getRowModel().rows;
 
+  const unifiedTabValue =
+    activeTab === "terminations" ? "terminations" : contractStatusFilter;
+
+  const handleUnifiedTabChange = (val: string) => {
+    if (val === "terminations") {
+      setActiveTab("terminations");
+      return;
+    }
+    if (
+      val === "all" ||
+      val === "imminent" ||
+      val === "upcoming" ||
+      val === "vigente"
+    ) {
+      setActiveTab("contracts");
+      setContractStatusFilter(val);
+    }
+  };
+
+  const contractTabTotal =
+    contractStatusFilter === "imminent"
+      ? metrics.imminent
+      : contractStatusFilter === "upcoming"
+        ? metrics.upcoming
+        : contractStatusFilter === "vigente"
+          ? metrics.indefinite
+          : contracts.length;
+
+  const isContractsFiltered =
+    contractSearch.trim().length > 0 || contractTypeFilter !== "all";
+  const isTerminationsFiltered =
+    terminationSearch.trim().length > 0 || terminationReasonFilter !== "all";
+
+  const kpiCards = [
+    {
+      label: "Contratos activos",
+      value: metrics.totalActive,
+      subtitle: "Expedientes vigentes",
+      icon: FileCheck2,
+    },
+    {
+      label: "Críticos (< 7 días)",
+      value: metrics.imminent,
+      subtitle: "Requieren renovación urgente",
+      icon: AlertCircle,
+    },
+    {
+      label: "Indeterminados",
+      value: metrics.indefinite,
+      subtitle: "Plaza permanente",
+      icon: CheckCircle2,
+    },
+    {
+      label: "Bajas registradas",
+      value: metrics.totalBajas,
+      subtitle: "Historial de finiquitos",
+      icon: UserX,
+    },
+  ];
+
   return (
-    <div className="space-y-6 w-full pb-16 font-sans">
-      {/* 1. Header Unificado */}
-      <CompanyPageHeader
-        title="Contratos & Bajas Laborales"
-        description="Plantillas oficiales LFT, firma electrónica digital, alertas de vigencia y registro de finiquitos."
-      >
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => setIsBuilderOpen(true)}
-            className="cursor-pointer font-medium"
-          >
-            <Plus data-icon="inline-start" />
-            <span>Nuevo Contrato con Plantilla</span>
-          </Button>
+    <div className="flex flex-col gap-6 w-full pb-12 font-sans">
+      {/* 1. Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
+            Contratos
+          </h1>
+          <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
+            Plantillas oficiales LFT, firma electrónica digital, alertas de vigencia y registro de finiquitos.
+          </p>
         </div>
-      </CompanyPageHeader>
 
-      {/* 2. KPI Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <Card className="p-4 sm:p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Contratos Activos
-            </span>
-            <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-              <FileCheck2 className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2">
-            <h3 className="text-2xl font-extrabold text-foreground font-mono">
-              {metrics.totalActive}
-            </h3>
-            <p className="text-[10px] font-semibold text-muted-foreground mt-0.5">
-              Expedientes vigentes
-            </p>
-          </div>
-        </Card>
-
-        <Card className="p-4 sm:p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">
-              Críticos (&lt; 7 días)
-            </span>
-            <div className="size-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <AlertCircle className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2">
-            <h3 className="text-2xl font-extrabold text-foreground font-mono">
-              {metrics.imminent}
-            </h3>
-            <p className="text-[10px] font-semibold text-muted-foreground mt-0.5">
-              Requieren renovación urgente
-            </p>
-          </div>
-        </Card>
-
-        <Card className="p-4 sm:p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-              Planta (Indeterminados)
-            </span>
-            <div className="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <CheckCircle2 className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2">
-            <h3 className="text-2xl font-extrabold text-foreground font-mono">
-              {metrics.indefinite}
-            </h3>
-            <p className="text-[10px] font-semibold text-muted-foreground mt-0.5">
-              Plaza permanente
-            </p>
-          </div>
-        </Card>
-
-        <Card className="p-4 sm:p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Bajas Registradas
-            </span>
-            <div className="size-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center">
-              <UserX className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2">
-            <h3 className="text-2xl font-extrabold text-foreground font-mono">
-              {metrics.totalBajas}
-            </h3>
-            <p className="text-[10px] font-semibold text-muted-foreground mt-0.5">
-              Historial de finiquitos
-            </p>
-          </div>
-        </Card>
+        <Button
+          type="button"
+          onClick={() => setIsBuilderOpen(true)}
+          className="rounded-lg self-start sm:self-auto"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          <span>Nuevo contrato</span>
+        </Button>
       </div>
 
-      {/* 3. Main Tabs Structure */}
-      <Tabs
-        value={activeTab}
-        onValueChange={(val) => setActiveTab(val as "contracts" | "terminations")}
-        className="w-full space-y-4"
-      >
-        <TabsList className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex h-11 p-1 rounded-2xl bg-muted/40 border border-border/40">
-          <TabsTrigger
-            value="contracts"
-            className="rounded-xl text-xs font-bold gap-2 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-2xs cursor-pointer px-4"
-          >
-            <FileCheck2 className="size-4 text-primary" />
-            <span>Contratos & Vigencias ({contracts.length})</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="terminations"
-            className="rounded-xl text-xs font-bold gap-2 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-2xs cursor-pointer px-4"
-          >
-            <UserX className="size-4 text-rose-500" />
-            <span>Bajas & Finiquitos ({terminations.length})</span>
-          </TabsTrigger>
-        </TabsList>
+      {/* 2. Compact KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {kpiCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.label}
+              className="bg-card border border-border rounded-xl px-4 py-3 flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">
+                  {card.label}
+                </span>
+                <Icon
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground shrink-0"
+                />
+              </div>
+              <span className="text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
+                {card.value}
+              </span>
+              <span className="text-xs font-medium leading-tight text-muted-foreground truncate">
+                {card.subtitle}
+              </span>
+            </div>
+          );
+        })}
+      </div>
 
-        {/* TAB 1: Contratos y Vigencias */}
-        <TabsContent value="contracts" className="space-y-4 m-0 focus-visible:outline-none">
-          <Card className="bg-card border border-border/50 rounded-3xl overflow-hidden shadow-xs">
-            
-            {/* Toolbar */}
-            <div className="p-4 sm:p-5 border-b border-border/40 space-y-3.5 bg-muted/10">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                {/* Search */}
-                <div className="relative flex-1 max-w-lg">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none" />
-                  <Input
-                    value={contractSearch}
-                    onChange={(e) => setContractSearch(e.target.value)}
-                    placeholder="Buscar por empleado, puesto, departamento o folio..."
-                    className="pl-10 pr-9 text-xs sm:text-sm font-medium"
-                  />
-                  {contractSearch && (
-                    <button
-                      onClick={() => setContractSearch("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      <X className="size-3.5" />
-                    </button>
+      {/* 3. Unified Tabs + filters + clean table (no outer card) */}
+      <div className="flex flex-col gap-3">
+        <Tabs
+          value={unifiedTabValue}
+          onValueChange={(val) => {
+            if (typeof val === "string") handleUnifiedTabChange(val);
+          }}
+        >
+          <TabsList
+            variant="line"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-wrap"
+          >
+            {[
+              { key: "all", label: "Todos", count: contracts.length },
+              {
+                key: "imminent",
+                label: "Críticos",
+                count: metrics.imminent,
+                isAlert: metrics.imminent > 0,
+              },
+              { key: "upcoming", label: "Por vencer", count: metrics.upcoming },
+              { key: "vigente", label: "Vigentes", count: metrics.indefinite },
+              {
+                key: "terminations",
+                label: "Bajas y finiquitos",
+                count: terminations.length,
+              },
+            ].map((tab) => (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    "inline-flex items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums",
+                    tab.isAlert
+                      ? "bg-destructive/15 text-destructive"
+                      : "bg-muted text-muted-foreground"
                   )}
-                </div>
+                >
+                  {tab.count}
+                </span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
 
-                <div className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                  <ArrowUpDown className="size-3.5 text-primary" />
-                  <span>Haz clic en los encabezados para ordenar</span>
-                </div>
+        {activeTab === "contracts" ? (
+          <>
+            {/* Search, modality filter & count */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search
+                  aria-hidden="true"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  aria-label="Buscar contratos"
+                  value={contractSearch}
+                  onChange={(e) => setContractSearch(e.target.value)}
+                  placeholder="Buscar empleado, puesto o folio..."
+                  className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                {contractSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setContractSearch("")}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
               </div>
 
-              {/* Filter Row: Status Segmented Tabs + Modalidad */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1 border-t border-border/30">
-                {/* Status Tabs */}
-                <div className="inline-flex p-1 rounded-xl bg-muted/60 border border-border/40 shrink-0 flex-wrap gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setContractStatusFilter("all")}
-                    className={cn(
-                      "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
-                      contractStatusFilter === "all"
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    Todos ({contracts.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setContractStatusFilter("imminent")}
-                    className={cn(
-                      "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5",
-                      contractStatusFilter === "imminent"
-                        ? "bg-background text-rose-600 dark:text-rose-400 shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <span className="size-1.5 rounded-full bg-rose-500 inline-block" />
-                    <span>Críticos ({metrics.imminent})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setContractStatusFilter("upcoming")}
-                    className={cn(
-                      "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5",
-                      contractStatusFilter === "upcoming"
-                        ? "bg-background text-amber-600 dark:text-amber-400 shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <span className="size-1.5 rounded-full bg-amber-500 inline-block" />
-                    <span>Por Vencer ({metrics.upcoming})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setContractStatusFilter("vigente")}
-                    className={cn(
-                      "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5",
-                      contractStatusFilter === "vigente"
-                        ? "bg-background text-emerald-600 dark:text-emerald-400 shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <span className="size-1.5 rounded-full bg-emerald-500 inline-block" />
-                    <span>Vigentes ({metrics.indefinite})</span>
-                  </button>
-                </div>
-
-                {/* Modalidad Selector */}
-                <div className="flex items-center gap-2">
-                  <div className="w-full sm:w-[220px]">
-                    <Select
-                      value={contractTypeFilter}
-                      onValueChange={(val) =>
-                        setContractTypeFilter(val || "all")
-                      }
-                    >
-                      <SelectTrigger className="h-9 w-full rounded-xl border-border/50 bg-background text-xs font-semibold">
-                        <SelectValue placeholder="Modalidad">
-                          {contractTypeFilter === "all"
-                            ? "Todas las modalidades"
-                            : contractTypeFilter === "indeterminado"
-                            ? "Indeterminado (Planta)"
-                            : contractTypeFilter === "determinado"
-                            ? "Tiempo Determinado"
-                            : contractTypeFilter === "periodo_prueba"
-                            ? "Periodo de Prueba"
+              <Select
+                value={contractTypeFilter}
+                onValueChange={(val) => setContractTypeFilter(val || "all")}
+              >
+                <SelectTrigger
+                  aria-label="Filtrar por modalidad"
+                  className="h-9 w-full sm:w-48 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+                >
+                  <SelectValue placeholder="Modalidad">
+                    {contractTypeFilter === "all"
+                      ? "Modalidad: Todas"
+                      : contractTypeFilter === "indeterminado"
+                        ? "Indeterminado"
+                        : contractTypeFilter === "determinado"
+                          ? "Tiempo determinado"
+                          : contractTypeFilter === "periodo_prueba"
+                            ? "Periodo de prueba"
                             : "Honorarios"}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-border/50 bg-popover shadow-lg">
-                        <SelectItem
-                          value="all"
-                          className="text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Todas las modalidades
-                        </SelectItem>
-                        <SelectItem
-                          value="indeterminado"
-                          className="text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Indeterminado (Planta)
-                        </SelectItem>
-                        <SelectItem
-                          value="determinado"
-                          className="text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Tiempo Determinado
-                        </SelectItem>
-                        <SelectItem
-                          value="periodo_prueba"
-                          className="text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Periodo de Prueba
-                        </SelectItem>
-                        <SelectItem
-                          value="honorarios"
-                          className="text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Honorarios
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-sm cursor-pointer">
+                    Todas las modalidades
+                  </SelectItem>
+                  <SelectItem value="indeterminado" className="text-sm cursor-pointer">
+                    Indeterminado (Planta)
+                  </SelectItem>
+                  <SelectItem value="determinado" className="text-sm cursor-pointer">
+                    Tiempo determinado
+                  </SelectItem>
+                  <SelectItem value="periodo_prueba" className="text-sm cursor-pointer">
+                    Periodo de prueba
+                  </SelectItem>
+                  <SelectItem value="honorarios" className="text-sm cursor-pointer">
+                    Honorarios
+                  </SelectItem>
+                </SelectContent>
+              </Select>
 
-                  {(contractSearch ||
-                    contractStatusFilter !== "all" ||
-                    contractTypeFilter !== "all") && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setContractSearch("");
-                        setContractStatusFilter("all");
-                        setContractTypeFilter("all");
-                      }}
-                      className="h-9 px-2.5 text-xs font-bold text-muted-foreground hover:text-foreground gap-1 cursor-pointer shrink-0"
-                    >
-                      <RotateCcw className="size-3.5" />
-                      <span className="hidden sm:inline">Limpiar</span>
-                    </Button>
-                  )}
-                </div>
-              </div>
+              {isContractsFiltered && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setContractSearch("");
+                    setContractTypeFilter("all");
+                  }}
+                  className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+                >
+                  <RotateCcw aria-hidden="true" className="size-3.5" />
+                  <span>Limpiar</span>
+                </Button>
+              )}
+
+              <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+                Mostrando {contractRows.length} de {contractTabTotal}
+              </span>
             </div>
 
-            {/* Table or Empty */}
-            <div className="relative min-h-[300px]">
+            {/* Contracts Table or Empty */}
+            <div className="relative min-h-[260px]">
               {contractRows.length === 0 ? (
-                <Empty className="py-16">
+                <Empty className="py-14">
                   <EmptyHeader>
                     <EmptyMedia
                       variant="icon"
-                      className="bg-primary/10 text-primary"
+                      className="bg-muted text-muted-foreground"
                     >
                       <FileCheck2 className="size-5" />
                     </EmptyMedia>
@@ -1502,7 +1464,7 @@ export function ContractsView({
                     </EmptyTitle>
                     <EmptyDescription>
                       {contracts.length === 0
-                        ? "Aún no has generado ningún contrato laboral digital para tu plantilla activa."
+                        ? "Aún no has generado ningún contrato laboral digital para tus empleados."
                         : "No hay contratos que coincidan con la búsqueda o los filtros seleccionados."}
                     </EmptyDescription>
                   </EmptyHeader>
@@ -1511,10 +1473,10 @@ export function ContractsView({
                       <Button
                         size="sm"
                         onClick={() => setIsBuilderOpen(true)}
-                        className="font-bold text-xs cursor-pointer gap-1.5"
+                        className="rounded-lg"
                       >
                         <Plus className="size-3.5" />
-                        <span>Nuevo Contrato Laboral</span>
+                        <span>Nuevo contrato</span>
                       </Button>
                     ) : (
                       <Button
@@ -1525,10 +1487,10 @@ export function ContractsView({
                           setContractStatusFilter("all");
                           setContractTypeFilter("all");
                         }}
-                        className="font-bold text-xs cursor-pointer gap-1.5"
+                        className="rounded-lg"
                       >
                         <RotateCcw className="size-3.5" />
-                        <span>Restablecer Filtros</span>
+                        <span>Restablecer filtros</span>
                       </Button>
                     )}
                   </EmptyContent>
@@ -1536,16 +1498,16 @@ export function ContractsView({
               ) : (
                 <div className="overflow-x-auto">
                   <Table className="w-full">
-                    <TableHeader className="bg-muted/30 border-b border-border/40">
+                    <TableHeader className="bg-transparent border-b border-border">
                       {contractsTable.getHeaderGroups().map((headerGroup) => (
                         <TableRow
                           key={headerGroup.id}
-                          className="hover:bg-transparent"
+                          className="hover:bg-transparent border-none"
                         >
                           {headerGroup.headers.map((header) => (
                             <TableHead
                               key={header.id}
-                              className="py-3 px-4 sm:px-6"
+                              className="h-10 px-3 first:pl-1 last:pr-1 text-xs font-medium text-muted-foreground"
                             >
                               {header.isPlaceholder
                                 ? null
@@ -1558,19 +1520,19 @@ export function ContractsView({
                         </TableRow>
                       ))}
                     </TableHeader>
-                    <TableBody className="divide-y divide-border/30">
+                    <TableBody className="divide-y divide-border/60">
                       {contractRows.map((row) => (
                         <TableRow
                           key={row.id}
                           className={cn(
-                            "hover:bg-muted/25 transition-colors group",
-                            row.original.status === "imminent" && "bg-rose-500/5"
+                            "border-border/60 hover:bg-muted/40 transition-colors group",
+                            row.original.status === "imminent" && "bg-destructive/5"
                           )}
                         >
                           {row.getVisibleCells().map((cell) => (
                             <TableCell
                               key={cell.id}
-                              className="py-3 px-4 sm:px-6"
+                              className="py-2.5 px-3 first:pl-1 last:pr-1"
                             >
                               {flexRender(
                                 cell.column.columnDef.cell,
@@ -1582,90 +1544,100 @@ export function ContractsView({
                       ))}
                     </TableBody>
                   </Table>
-
-                  <div className="p-3.5 px-4 sm:px-6 border-t border-border/30 bg-muted/10 flex items-center justify-between text-xs text-muted-foreground font-medium">
-                    <span>
-                      Mostrando <strong>{contractRows.length}</strong> de{" "}
-                      <strong>{contracts.length}</strong> contratos
-                    </span>
-                    <span className="text-[11px] text-muted-foreground/80">
-                      Actualizado en tiempo real
-                    </span>
-                  </div>
                 </div>
               )}
             </div>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 2: Historial de Bajas & Finiquitos */}
-        <TabsContent value="terminations" className="space-y-4 m-0 focus-visible:outline-none">
-          <Card className="bg-card border border-border/50 rounded-3xl overflow-hidden shadow-xs">
-            
-            {/* Toolbar */}
-            <div className="p-4 sm:p-5 border-b border-border/40 space-y-3.5 bg-muted/10">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <div className="relative flex-1 max-w-lg">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none" />
-                  <Input
-                    value={terminationSearch}
-                    onChange={(e) => setTerminationSearch(e.target.value)}
-                    placeholder="Buscar por empleado, puesto o motivo de baja..."
-                    className="pl-10 pr-9 text-xs sm:text-sm font-medium"
-                  />
-                  {terminationSearch && (
-                    <button
-                      onClick={() => setTerminationSearch("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="w-full sm:w-[240px]">
-                  <Select
-                    value={terminationReasonFilter}
-                    onValueChange={(val) =>
-                      setTerminationReasonFilter(val || "all")
-                    }
+          </>
+        ) : (
+          <>
+            {/* Terminations search, reason filter & count */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search
+                  aria-hidden="true"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  aria-label="Buscar bajas"
+                  value={terminationSearch}
+                  onChange={(e) => setTerminationSearch(e.target.value)}
+                  placeholder="Buscar empleado o motivo..."
+                  className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                {terminationSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setTerminationSearch("")}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
                   >
-                    <SelectTrigger className="w-full text-xs font-semibold">
-                      <SelectValue placeholder="Motivo de Baja">
-                        {terminationReasonFilter === "all"
-                          ? "Todos los motivos"
-                          : terminationReasonFilter}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-border/50 bg-popover shadow-lg">
-                      <SelectItem value="all" className="text-xs font-semibold rounded-lg">
-                        Todos los motivos
-                      </SelectItem>
-                      <SelectItem value="Renuncia voluntaria" className="text-xs font-semibold rounded-lg">
-                        Renuncia voluntaria
-                      </SelectItem>
-                      <SelectItem value="Fin de contrato / Proyecto" className="text-xs font-semibold rounded-lg">
-                        Fin de contrato / Proyecto
-                      </SelectItem>
-                      <SelectItem value="Despido justificado" className="text-xs font-semibold rounded-lg">
-                        Despido justificado
-                      </SelectItem>
-                      <SelectItem value="Mutuo acuerdo" className="text-xs font-semibold rounded-lg">
-                        Mutuo acuerdo
-                      </SelectItem>
-                      <SelectItem value="Abandono de empleo" className="text-xs font-semibold rounded-lg">
-                        Abandono de empleo
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <X className="size-3.5" />
+                  </button>
+                )}
               </div>
+
+              <Select
+                value={terminationReasonFilter}
+                onValueChange={(val) => setTerminationReasonFilter(val || "all")}
+              >
+                <SelectTrigger
+                  aria-label="Filtrar por motivo de baja"
+                  className="h-9 w-full sm:w-52 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+                >
+                  <SelectValue placeholder="Motivo de baja">
+                    {terminationReasonFilter === "all"
+                      ? "Motivo: Todos"
+                      : terminationReasonFilter}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-sm cursor-pointer">
+                    Todos los motivos
+                  </SelectItem>
+                  <SelectItem value="Renuncia voluntaria" className="text-sm cursor-pointer">
+                    Renuncia voluntaria
+                  </SelectItem>
+                  <SelectItem value="Fin de contrato / Proyecto" className="text-sm cursor-pointer">
+                    Fin de contrato / Proyecto
+                  </SelectItem>
+                  <SelectItem value="Despido justificado" className="text-sm cursor-pointer">
+                    Despido justificado
+                  </SelectItem>
+                  <SelectItem value="Mutuo acuerdo" className="text-sm cursor-pointer">
+                    Mutuo acuerdo
+                  </SelectItem>
+                  <SelectItem value="Abandono de empleo" className="text-sm cursor-pointer">
+                    Abandono de empleo
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+
+              {isTerminationsFiltered && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setTerminationSearch("");
+                    setTerminationReasonFilter("all");
+                  }}
+                  className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+                >
+                  <RotateCcw aria-hidden="true" className="size-3.5" />
+                  <span>Limpiar</span>
+                </Button>
+              )}
+
+              <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+                Mostrando {terminationRows.length} de {terminations.length}
+              </span>
             </div>
 
             {/* Terminations Table or Empty */}
-            <div className="relative min-h-[300px]">
+            <div className="relative min-h-[260px]">
               {terminations.length === 0 ? (
-                <Empty className="py-16">
+                <Empty className="py-14">
                   <EmptyHeader>
                     <EmptyMedia
                       variant="icon"
@@ -1675,12 +1647,12 @@ export function ContractsView({
                     </EmptyMedia>
                     <EmptyTitle>Sin bajas registradas</EmptyTitle>
                     <EmptyDescription>
-                      No hay registros de desvinculación laboral en la empresa. Todos los empleados se encuentran en plantilla activa.
+                      No hay registros de desvinculación laboral en la empresa.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : terminationRows.length === 0 ? (
-                <Empty className="py-16">
+                <Empty className="py-14">
                   <EmptyHeader>
                     <EmptyMedia
                       variant="icon"
@@ -1688,9 +1660,9 @@ export function ContractsView({
                     >
                       <UserX className="size-5" />
                     </EmptyMedia>
-                    <EmptyTitle>No hay bajas registradas</EmptyTitle>
+                    <EmptyTitle>Sin coincidencias</EmptyTitle>
                     <EmptyDescription>
-                      No se encontraron registros de desvinculación laboral que coincidan con la búsqueda.
+                      No se encontraron bajas que coincidan con la búsqueda.
                     </EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
@@ -1701,28 +1673,28 @@ export function ContractsView({
                         setTerminationSearch("");
                         setTerminationReasonFilter("all");
                       }}
-                      className="font-bold text-xs cursor-pointer gap-1.5"
+                      className="rounded-lg"
                     >
                       <RotateCcw className="size-3.5" />
-                      <span>Limpiar Filtros</span>
+                      <span>Limpiar filtros</span>
                     </Button>
                   </EmptyContent>
                 </Empty>
               ) : (
                 <div className="overflow-x-auto">
                   <Table className="w-full">
-                    <TableHeader className="bg-muted/30 border-b border-border/40">
+                    <TableHeader className="bg-transparent border-b border-border">
                       {terminationsTable
                         .getHeaderGroups()
                         .map((headerGroup) => (
                           <TableRow
                             key={headerGroup.id}
-                            className="hover:bg-transparent"
+                            className="hover:bg-transparent border-none"
                           >
                             {headerGroup.headers.map((header) => (
                               <TableHead
                                 key={header.id}
-                                className="py-3 px-4 sm:px-6"
+                                className="h-10 px-3 first:pl-1 last:pr-1 text-xs font-medium text-muted-foreground"
                               >
                                 {header.isPlaceholder
                                   ? null
@@ -1735,16 +1707,16 @@ export function ContractsView({
                           </TableRow>
                         ))}
                     </TableHeader>
-                    <TableBody className="divide-y divide-border/30">
+                    <TableBody className="divide-y divide-border/60">
                       {terminationRows.map((row) => (
                         <TableRow
                           key={row.id}
-                          className="hover:bg-muted/25 transition-colors group opacity-85"
+                          className="border-border/60 hover:bg-muted/40 transition-colors group opacity-85"
                         >
                           {row.getVisibleCells().map((cell) => (
                             <TableCell
                               key={cell.id}
-                              className="py-3 px-4 sm:px-6"
+                              className="py-2.5 px-3 first:pl-1 last:pr-1"
                             >
                               {flexRender(
                                 cell.column.columnDef.cell,
@@ -1756,22 +1728,12 @@ export function ContractsView({
                       ))}
                     </TableBody>
                   </Table>
-
-                  <div className="p-3.5 px-4 sm:px-6 border-t border-border/30 bg-muted/10 flex items-center justify-between text-xs text-muted-foreground font-medium">
-                    <span>
-                      Mostrando <strong>{terminationRows.length}</strong> de{" "}
-                      <strong>{terminations.length}</strong> registros de baja
-                    </span>
-                    <span className="text-[11px] text-muted-foreground/80">
-                      Historial legal LFT
-                    </span>
-                  </div>
                 </div>
               )}
             </div>
-          </Card>
-        </TabsContent>
-      </Tabs>
+          </>
+        )}
+      </div>
 
       {/* Modal: Renovar Contrato o Pasar a Planta */}
       <Dialog open={isRenewModalOpen} onOpenChange={setIsRenewModalOpen}>

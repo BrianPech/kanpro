@@ -14,7 +14,6 @@ import {
 import {
   Clock,
   Search,
-  Calendar,
   ChevronRight,
   ChevronLeft,
   Plus,
@@ -36,8 +35,9 @@ import {
   UserCheck01Icon,
 } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -723,13 +723,52 @@ export function AttendanceView({
   const pageCount = Math.max(1, table.getPageCount());
   const rangeStart = totalFilteredRows === 0 ? 0 : pageIndex * 10 + 1;
   const rangeEnd = Math.min((pageIndex + 1) * 10, totalFilteredRows);
+  const totalAbsences = stats.unjustifiedAbsences + stats.justifiedAbsences;
+  const overtimeCount = records.filter((r) => (r.overtimeHours || 0) > 0).length;
+  const tabTotal =
+    statusFilter === "presente"
+      ? stats.presentCount
+      : statusFilter === "retardo"
+        ? stats.lateCount
+        : statusFilter === "ausencias"
+          ? totalAbsences
+          : statusFilter === "overtime"
+            ? overtimeCount
+            : records.length;
+
+  const kpiCards = [
+    {
+      label: "Puntualidad",
+      value: `${stats.punctualityRate}%`,
+      subtitle: `Tolerancia de ${toleranceMinutes} ${toleranceMinutes === 1 ? "minuto" : "minutos"}`,
+      icon: Clock01Icon,
+    },
+    {
+      label: "Presentes",
+      value: stats.presentCount,
+      subtitle: "Entradas puntuales",
+      icon: UserCheck01Icon,
+    },
+    {
+      label: "Retardos",
+      value: stats.lateCount,
+      subtitle: "Fuera de tolerancia",
+      icon: Alert02Icon,
+    },
+    {
+      label: "Ausencias",
+      value: totalAbsences,
+      subtitle: `${stats.justifiedAbsences} justificadas · ${stats.unjustifiedAbsences} sin justificar`,
+      icon: CancelCircleIcon,
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-[24px] w-full pb-12 font-sans animate-in fade-in duration-300">
+    <div className="flex flex-col gap-6 w-full pb-12 font-sans animate-in fade-in duration-300">
       {/* 1. Header */}
-      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-        <div className="flex flex-col gap-[8px]">
-          <h1 className="text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-foreground">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
             Asistencia
           </h1>
           <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
@@ -737,343 +776,243 @@ export function AttendanceView({
           </p>
         </div>
 
-        <div className="flex items-center gap-[8px] flex-wrap shrink-0">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Button
-            variant="outline"
+            type="button"
+            variant="ghost"
             onClick={() => setIsQrKioskOpen(true)}
-            className="h-[44px] px-[16px] rounded-[8px] border-control-border bg-card text-foreground text-[14px] font-medium hover:bg-muted/60 gap-[8px] cursor-pointer"
+            className="rounded-lg text-muted-foreground hover:text-foreground"
           >
-            <HugeiconsIcon icon={QrCodeIcon} size={16} strokeWidth={1.8} />
+            <HugeiconsIcon
+              icon={QrCodeIcon}
+              size={16}
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
             <span>QR de sucursal</span>
           </Button>
 
           <Button
-            onClick={() => setIsManualModalOpen(true)}
-            className="h-[44px] px-[16px] rounded-[8px] bg-primary text-primary-foreground text-[14px] font-medium hover:bg-primary/90 gap-[8px] cursor-pointer"
+            type="button"
+            variant="outline"
+            onClick={handleExport}
+            disabled={isExporting}
+            className="rounded-lg"
           >
-            <Plus className="size-[16px]" />
+            <HugeiconsIcon
+              icon={Download01Icon}
+              size={16}
+              strokeWidth={1.8}
+              aria-hidden="true"
+              className="text-muted-foreground"
+            />
+            <span>{isExporting ? "Exportando..." : "Exportar CSV"}</span>
+          </Button>
+
+          <Button
+            type="button"
+            onClick={() => setIsManualModalOpen(true)}
+            className="rounded-lg"
+          >
+            <Plus aria-hidden="true" className="size-4" />
             <span>Registrar entrada manual</span>
           </Button>
         </div>
       </div>
 
-      {/* 2. Top Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[16px]">
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[14px] font-medium leading-[20px] text-muted-foreground">
-              Puntualidad
-            </span>
-            <div className="size-[32px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={Clock01Icon} size={18} strokeWidth={1.8} />
+      {/* 2. Top Summary KPI Cards (compact) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {kpiCards.map((card) => (
+          <div
+            key={card.label}
+            className="bg-card border border-border rounded-xl px-4 py-3 flex flex-col gap-1.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground truncate">
+                {card.label}
+              </span>
+              <HugeiconsIcon
+                icon={card.icon}
+                size={16}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className="text-muted-foreground shrink-0"
+              />
             </div>
-          </div>
-          <span className="text-[24px] font-semibold leading-[32px] text-foreground tabular-nums">
-            {stats.punctualityRate} %
-          </span>
-          <span className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            Tolerancia de {toleranceMinutes} {toleranceMinutes === 1 ? "minuto" : "minutos"}
-          </span>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[14px] font-medium leading-[20px] text-muted-foreground">
-              Presentes
+            <span className="text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
+              {card.value}
             </span>
-            <div className="size-[32px] rounded-[8px] bg-success text-success-foreground flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={UserCheck01Icon} size={18} strokeWidth={1.8} />
-            </div>
-          </div>
-          <span className="text-[24px] font-semibold leading-[32px] text-foreground tabular-nums">
-            {stats.presentCount}
-          </span>
-          <span className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            Entradas puntuales
-          </span>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[14px] font-medium leading-[20px] text-muted-foreground">
-              Retardos
+            <span className="text-xs font-medium leading-tight text-muted-foreground truncate">
+              {card.subtitle}
             </span>
-            <div className="size-[32px] rounded-[8px] bg-warning text-warning-foreground flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={Alert02Icon} size={18} strokeWidth={1.8} />
-            </div>
           </div>
-          <span className="text-[24px] font-semibold leading-[32px] text-foreground tabular-nums">
-            {stats.lateCount}
-          </span>
-          <span className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            Fuera de tolerancia
-          </span>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[14px] font-medium leading-[20px] text-muted-foreground">
-              Ausencias
-            </span>
-            <div className="size-[32px] rounded-[8px] bg-[#fcebe9] text-[#a6302a] dark:bg-[#3e2220] dark:text-[#f29b94] flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={CancelCircleIcon} size={18} strokeWidth={1.8} />
-            </div>
-          </div>
-          <span className="text-[24px] font-semibold leading-[32px] text-foreground tabular-nums">
-            {stats.unjustifiedAbsences + stats.justifiedAbsences}
-          </span>
-          <span className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            {stats.justifiedAbsences} justificadas · {stats.unjustifiedAbsences} sin justificar
-          </span>
-        </div>
+        ))}
       </div>
 
-      {/* 3. Registros de asistencia Card */}
-      <div className="bg-card border border-border rounded-[16px] overflow-hidden flex flex-col">
-        {/* Card Header & Filters */}
-        <div className="p-[20px] flex flex-col gap-[20px] border-b border-border">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-[20px] font-semibold leading-[28px] tracking-[-0.015em] text-foreground">
-              Registros de asistencia
-            </h2>
-
-            <div className="flex items-center gap-[8px]">
-              <Button
-                variant="outline"
-                onClick={handleExport}
-                disabled={isExporting}
-                className="h-[44px] px-[16px] rounded-[8px] border-control-border bg-card text-foreground text-[14px] font-medium hover:bg-muted/60 gap-[8px] cursor-pointer"
+      {/* 3. Tabs + búsqueda/filtros + tabla limpia sin card */}
+      <div className="flex flex-col gap-3">
+        {/* Fila de Tabs */}
+        <Tabs
+          value={statusFilter}
+          onValueChange={(val) => {
+            if (typeof val === "string") setStatusFilter(val);
+          }}
+        >
+          <TabsList
+            variant="line"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-wrap"
+          >
+            {[
+              { key: "all", label: "Todos", count: records.length },
+              { key: "presente", label: "Presentes", count: stats.presentCount },
+              { key: "retardo", label: "Retardos", count: stats.lateCount },
+              { key: "ausencias", label: "Ausencias", count: totalAbsences },
+              { key: "overtime", label: "Horas extra", count: overtimeCount },
+            ].map((tab) => (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
               >
-                <HugeiconsIcon icon={Download01Icon} size={16} strokeWidth={1.8} />
-                <span>{isExporting ? "Exportando..." : "Exportar CSV"}</span>
-              </Button>
-            </div>
-          </div>
+                <span>{tab.label}</span>
+                <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                  {tab.count}
+                </span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
 
-          {/* Filters Row */}
-          <div className="flex flex-col sm:flex-row sm:flex-wrap lg:items-end gap-[12px]">
-            {/* Fecha */}
-            <div className="flex flex-col gap-[6px] w-full sm:w-[190px] shrink-0">
-              <label
-                htmlFor="attendance-work-date"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
+        {/* Fila de búsqueda, filtros y contador */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Buscar registros */}
+          <div className="relative w-full sm:w-56">
+            <Search
+              aria-hidden="true"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none"
+            />
+            <input
+              id="attendance-search-input"
+              type="text"
+              aria-label="Buscar registros de asistencia"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar empleado..."
+              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                Fecha
-              </label>
-              <div className="relative h-[44px] rounded-[8px] border border-input bg-card px-[12px] flex items-center gap-[8px]">
-                <Calendar className="size-[16px] text-muted-foreground shrink-0 pointer-events-none" />
-                <input
-                  id="attendance-work-date"
-                  type="date"
-                  value={workDate}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      router.push(`/dashboard/company/attendance?date=${e.target.value}`);
-                    }
-                  }}
-                  className="w-full bg-transparent text-[14px] font-normal text-foreground outline-none cursor-pointer"
-                />
-              </div>
-            </div>
-
-            {/* Buscar registros */}
-            <div className="flex flex-col gap-[6px] flex-1 min-w-[200px]">
-              <label
-                htmlFor="attendance-search-input"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
-                Buscar registros
-              </label>
-              <div className="relative">
-                <Search className="absolute left-[12px] top-1/2 -translate-y-1/2 text-muted-foreground size-[16px] pointer-events-none" />
-                <Input
-                  id="attendance-search-input"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Empleado, puesto o turno"
-                  className="h-[44px] pl-[36px] pr-[36px] rounded-[8px] border-input bg-card text-[14px] font-normal placeholder:text-muted-foreground"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Limpiar búsqueda"
-                    className="absolute right-[12px] top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <X className="size-[16px]" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Área */}
-            <div className="flex flex-col gap-[6px] w-full sm:w-[210px] shrink-0">
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                Área
-              </span>
-              <Select
-                value={deptFilter}
-                onValueChange={(val) => setDeptFilter(val || "all")}
-              >
-                <SelectTrigger className="h-[44px] w-full rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal">
-                  <SelectValue placeholder="Todas las áreas">
-                    {deptFilter === "all" ? "Todas las áreas" : deptFilter}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg">
-                  <SelectItem
-                    value="all"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    Todas las áreas
-                  </SelectItem>
-                  {departmentsList.map((d) => (
-                    <SelectItem
-                      key={d}
-                      value={d}
-                      className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                    >
-                      {d}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Método */}
-            <div className="flex flex-col gap-[6px] w-full sm:w-[210px] shrink-0">
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                Método
-              </span>
-              <Select
-                value={methodFilter}
-                onValueChange={(val) => setMethodFilter(val || "all")}
-              >
-                <SelectTrigger className="h-[44px] w-full rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal">
-                  <SelectValue placeholder="Todos los métodos">
-                    {methodFilter === "all"
-                      ? "Todos los métodos"
-                      : methodFilter === "gps"
-                      ? "GPS Geocerca"
-                      : methodFilter === "qr"
-                      ? "QR Sucursal"
-                      : "Manual RH"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg">
-                  <SelectItem
-                    value="all"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    Todos los métodos
-                  </SelectItem>
-                  <SelectItem
-                    value="qr"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    QR Sucursal
-                  </SelectItem>
-                  <SelectItem
-                    value="gps"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    GPS Geocerca
-                  </SelectItem>
-                  <SelectItem
-                    value="manual"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    Manual RH
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {isFiltered && (
-              <Button
-                variant="ghost"
-                onClick={handleClearFilters}
-                className="h-[44px] px-[12px] rounded-[8px] text-[13px] font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
-              >
-                <RotateCcw className="size-3.5" />
-                <span>Limpiar</span>
-              </Button>
+                <X className="size-3.5" />
+              </button>
             )}
           </div>
 
-          {/* Status Segmented Tabs */}
-          <div className="flex items-center gap-[4px] flex-wrap">
-            <button
-              type="button"
-              onClick={() => setStatusFilter("all")}
-              className={cn(
-                "h-[36px] px-[12px] rounded-[8px] text-[14px] font-medium leading-[20px] transition-colors cursor-pointer",
-                statusFilter === "all"
-                  ? "bg-sidebar-accent text-link"
-                  : "text-foreground hover:bg-muted"
-              )}
+          {/* Filtro 1: Fecha */}
+          <DatePicker
+            id="attendance-work-date"
+            value={workDate}
+            onChange={(isoDate) => {
+              if (isoDate) {
+                router.push(`/dashboard/company/attendance?date=${isoDate}`);
+              }
+            }}
+            placeholder="Seleccionar fecha"
+            displayFormat="dd/MM/yyyy"
+            captionLayout="dropdown"
+            className="h-9 w-full sm:w-44 rounded-lg border-input bg-background px-3 text-sm"
+          />
+
+          {/* Filtro 2: Área */}
+          <Select
+            value={deptFilter}
+            onValueChange={(val) => setDeptFilter(val || "all")}
+          >
+            <SelectTrigger
+              aria-label="Filtrar por área"
+              className="h-9 w-full sm:w-40 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
             >
-              Todos · {records.length}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter("presente")}
-              className={cn(
-                "h-[36px] px-[12px] rounded-[8px] text-[14px] font-medium leading-[20px] transition-colors cursor-pointer",
-                statusFilter === "presente"
-                  ? "bg-sidebar-accent text-link"
-                  : "text-foreground hover:bg-muted"
-              )}
+              <SelectValue placeholder="Área">
+                {deptFilter === "all" ? "Área: Todas" : deptFilter}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-sm cursor-pointer">
+                Todas las áreas
+              </SelectItem>
+              {departmentsList.map((d) => (
+                <SelectItem key={d} value={d} className="text-sm cursor-pointer">
+                  {d}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Filtro 3: Método */}
+          <Select
+            value={methodFilter}
+            onValueChange={(val) => setMethodFilter(val || "all")}
+          >
+            <SelectTrigger
+              aria-label="Filtrar por método"
+              className="h-9 w-full sm:w-40 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
             >
-              Presentes · {stats.presentCount}
-            </button>
-            <button
+              <SelectValue placeholder="Método">
+                {methodFilter === "all"
+                  ? "Método: Todos"
+                  : methodFilter === "gps"
+                    ? "GPS Geocerca"
+                    : methodFilter === "qr"
+                      ? "QR Sucursal"
+                      : "Manual RH"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-sm cursor-pointer">
+                Todos los métodos
+              </SelectItem>
+              <SelectItem value="qr" className="text-sm cursor-pointer">
+                QR Sucursal
+              </SelectItem>
+              <SelectItem value="gps" className="text-sm cursor-pointer">
+                GPS Geocerca
+              </SelectItem>
+              <SelectItem value="manual" className="text-sm cursor-pointer">
+                Manual RH
+              </SelectItem>
+            </SelectContent>
+          </Select>
+
+          {isFiltered && (
+            <Button
               type="button"
-              onClick={() => setStatusFilter("retardo")}
-              className={cn(
-                "h-[36px] px-[12px] rounded-[8px] text-[14px] font-medium leading-[20px] transition-colors cursor-pointer",
-                statusFilter === "retardo"
-                  ? "bg-sidebar-accent text-link"
-                  : "text-foreground hover:bg-muted"
-              )}
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
             >
-              Retardos · {stats.lateCount}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter("ausencias")}
-              className={cn(
-                "h-[36px] px-[12px] rounded-[8px] text-[14px] font-medium leading-[20px] transition-colors cursor-pointer",
-                statusFilter === "ausencias"
-                  ? "bg-sidebar-accent text-link"
-                  : "text-foreground hover:bg-muted"
-              )}
-            >
-              Ausencias · {stats.unjustifiedAbsences + stats.justifiedAbsences}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter("overtime")}
-              className={cn(
-                "h-[36px] px-[12px] rounded-[8px] text-[14px] font-medium leading-[20px] transition-colors cursor-pointer",
-                statusFilter === "overtime"
-                  ? "bg-sidebar-accent text-link"
-                  : "text-foreground hover:bg-muted"
-              )}
-            >
-              Horas extra
-            </button>
-          </div>
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              <span>Limpiar</span>
+            </Button>
+          )}
+
+          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+            Mostrando {totalFilteredRows} de {tabTotal}
+          </span>
         </div>
 
-        {/* 4. Table Body & Empty State */}
-        <div className="relative min-h-[300px]">
+        {/* Table Body & Empty State */}
+        <div className="relative min-h-[260px]">
           {tableRows.length === 0 ? (
-            <Empty className="py-16">
+            <Empty className="py-14">
               <EmptyHeader>
                 <EmptyMedia
                   variant="icon"
-                  className="bg-primary/10 text-primary"
+                  className="bg-muted text-muted-foreground"
                 >
                   <Clock className="size-5" />
                 </EmptyMedia>
@@ -1094,19 +1033,19 @@ export function AttendanceView({
                     variant="outline"
                     size="sm"
                     onClick={handleClearFilters}
-                    className="font-bold text-xs cursor-pointer gap-1.5"
+                    className="rounded-lg"
                   >
                     <RotateCcw className="size-3.5" />
-                    <span>Restablecer Filtros</span>
+                    <span>Restablecer filtros</span>
                   </Button>
                 ) : (
                   <Button
                     size="sm"
                     onClick={() => setIsManualModalOpen(true)}
-                    className="font-bold text-xs cursor-pointer gap-1.5"
+                    className="rounded-lg"
                   >
                     <Plus className="size-3.5" />
-                    <span>Registrar Entrada Manual</span>
+                    <span>Registrar entrada manual</span>
                   </Button>
                 )}
               </EmptyContent>
@@ -1114,16 +1053,16 @@ export function AttendanceView({
           ) : (
             <div className="overflow-x-auto">
               <Table className="w-full">
-                <TableHeader className="bg-muted border-b border-border">
+                <TableHeader className="bg-transparent border-b border-border">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <TableRow
                       key={headerGroup.id}
-                      className="hover:bg-transparent border-0"
+                      className="hover:bg-transparent border-none"
                     >
                       {headerGroup.headers.map((header) => (
                         <TableHead
                           key={header.id}
-                          className="h-[44px] py-[8px] px-[16px]"
+                          className="h-10 px-3 first:pl-1 last:pr-1 text-xs font-medium text-muted-foreground"
                         >
                           {header.isPlaceholder
                             ? null
@@ -1136,16 +1075,16 @@ export function AttendanceView({
                     </TableRow>
                   ))}
                 </TableHeader>
-                <TableBody>
+                <TableBody className="divide-y divide-border/60">
                   {tableRows.map((row) => (
                     <TableRow
                       key={row.id}
-                      className="border-b border-border hover:bg-muted/40 transition-colors"
+                      className="border-border/60 hover:bg-muted/40 transition-colors"
                     >
                       {row.getVisibleCells().map((cell) => (
                         <TableCell
                           key={cell.id}
-                          className="min-h-[60px] py-[8px] px-[16px]"
+                          className="py-2.5 px-3 first:pl-1 last:pr-1"
                         >
                           {flexRender(
                             cell.column.columnDef.cell,
@@ -1159,33 +1098,37 @@ export function AttendanceView({
               </Table>
 
               {/* Table Footer with Summary and Pagination */}
-              <div className="px-[16px] py-[16px] flex flex-col sm:flex-row items-center justify-between gap-3">
-                <span className="text-[14px] font-normal leading-[20px] text-muted-foreground">
+              <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   {rangeStart}–{rangeEnd} de {totalFilteredRows} registros
                 </span>
 
-                <div className="flex items-center gap-[8px]">
-                  <button
+                <div className="flex items-center gap-1.5">
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon-sm"
                     onClick={() => table.previousPage()}
                     disabled={!table.getCanPreviousPage()}
                     aria-label="Página anterior"
-                    className="size-[36px] rounded-[8px] bg-muted text-foreground flex items-center justify-center hover:bg-muted/80 disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
+                    className="rounded-lg"
                   >
-                    <ChevronLeft className="size-[16px]" />
-                  </button>
-                  <span className="text-[14px] font-normal leading-[20px] text-foreground px-[4px]">
-                    Página {pageIndex + 1} de {pageCount}
+                    <ChevronLeft className="size-4" />
+                  </Button>
+                  <span className="text-xs font-medium text-foreground px-2 tabular-nums">
+                    Página {pageIndex + 1} de {Math.max(1, pageCount)}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon-sm"
                     onClick={() => table.nextPage()}
                     disabled={!table.getCanNextPage()}
                     aria-label="Página siguiente"
-                    className="size-[36px] rounded-[8px] bg-muted text-foreground flex items-center justify-center hover:bg-muted/80 disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
+                    className="rounded-lg"
                   >
-                    <ChevronRight className="size-[16px]" />
-                  </button>
+                    <ChevronRight className="size-4" />
+                  </Button>
                 </div>
               </div>
             </div>

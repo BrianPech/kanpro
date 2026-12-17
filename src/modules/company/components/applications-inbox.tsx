@@ -53,6 +53,7 @@ import {
   Clock,
   MapPin,
 } from "@/components/ui/icons";
+import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Briefcase01Icon,
@@ -122,6 +123,8 @@ import {
 import { HireCandidateWizardModal } from "./recruitment/hire-candidate-wizard-modal";
 import { CandidateCvViewer } from "./candidate-cv-viewer";
 import { DatePicker } from "@/components/ui/date-picker";
+import { getMexicoDateISO } from "@/lib/formatters";
+import { buildMonthlyComparison } from "@/modules/company/utils/kpi-comparison";
 
 const APP_STATUS_PILL: Record<Applicant["status"], string> = {
   Pendiente: "bg-warning text-warning-foreground",
@@ -354,20 +357,59 @@ export function ApplicationsInbox({
     return applicants.filter((a) => a.vacancyId === selectedVacancyId);
   }, [applicants, selectedVacancyId]);
 
-  // Pipeline Metrics (dynamically adapts to selected vacancy!)
+  // Pipeline Metrics + comparaciones reales mes actual vs mes pasado
   const metrics = React.useMemo(() => {
     const total = currentScopeApplicants.length;
-    const pending = currentScopeApplicants.filter(
+    const pendingList = currentScopeApplicants.filter(
       (a) => a.status === "Pendiente" || a.status === "En revisión"
-    ).length;
-    const shortlisted = currentScopeApplicants.filter(
+    );
+    const shortlistedList = currentScopeApplicants.filter(
       (a) => a.status === "Preseleccionado"
-    ).length;
-    const interviews = currentScopeApplicants.filter(
+    );
+    const interviewsList = currentScopeApplicants.filter(
       (a) => a.status === "Entrevista"
-    ).length;
-    const hired = currentScopeApplicants.filter((a) => a.status === "Contratado").length;
-    return { total, pending, shortlisted, interviews, hired };
+    );
+    const hiredList = currentScopeApplicants.filter(
+      (a) => a.status === "Contratado"
+    );
+
+    const todayStr = getMexicoDateISO();
+    const [curYear, curMonth, curDay] = todayStr.split("-").map(Number);
+    const curMonthStartStr = `${curYear}-${String(curMonth).padStart(2, "0")}-01`;
+    const prevMonthDate = new Date(Date.UTC(curYear, curMonth - 2, 1));
+    const prevMonthStartStr = prevMonthDate.toISOString().split("T")[0];
+    const prevMonthLastDay = new Date(Date.UTC(curYear, curMonth - 1, 0)).getUTCDate();
+    const prevMonthSameDayStr = `${prevMonthDate.getUTCFullYear()}-${String(
+      prevMonthDate.getUTCMonth() + 1
+    ).padStart(2, "0")}-${String(Math.min(curDay, prevMonthLastDay)).padStart(2, "0")}`;
+
+    const countInRange = (list: Applicant[], start: string, end: string) =>
+      list.filter((a) => {
+        const d = (a.appliedAt || "").slice(0, 10);
+        return Boolean(d) && d >= start && d <= end;
+      }).length;
+
+    const buildFor = (list: Applicant[], unit: string) =>
+      buildMonthlyComparison(
+        countInRange(list, curMonthStartStr, todayStr),
+        countInRange(list, prevMonthStartStr, prevMonthSameDayStr),
+        unit
+      );
+
+    return {
+      total,
+      pending: pendingList.length,
+      shortlisted: shortlistedList.length,
+      interviews: interviewsList.length,
+      hired: hiredList.length,
+      comparisons: {
+        total: buildFor(currentScopeApplicants, "nuevas"),
+        pending: buildFor(pendingList, "nuevas"),
+        shortlisted: buildFor(shortlistedList, "nuevos"),
+        interviews: buildFor(interviewsList, "nuevas"),
+        hired: buildFor(hiredList, "nuevos"),
+      },
+    };
   }, [currentScopeApplicants]);
 
   const getInitials = (name?: string | null) => {
@@ -850,329 +892,309 @@ export function ApplicationsInbox({
   const rangeStart = totalFilteredRows === 0 ? 0 : pageIndex * pageSize + 1;
   const rangeEnd = Math.min(totalFilteredRows, (pageIndex + 1) * pageSize);
 
+  const tabTotal =
+    statusFilter === "pending"
+      ? metrics.pending
+      : statusFilter === "Preseleccionado"
+        ? metrics.shortlisted
+        : statusFilter === "Entrevista"
+          ? metrics.interviews
+          : statusFilter === "Contratado"
+            ? metrics.hired
+            : currentScopeApplicants.length;
+
+  const kpiCards = [
+    {
+      label: "Postulaciones",
+      value: metrics.total,
+      comparison: metrics.comparisons.total,
+      icon: InboxIcon,
+    },
+    {
+      label: "Por revisar",
+      value: metrics.pending,
+      comparison: metrics.comparisons.pending,
+      icon: Clock01Icon,
+    },
+    {
+      label: "Preseleccionados",
+      value: metrics.shortlisted,
+      comparison: metrics.comparisons.shortlisted,
+      icon: UserCheck01Icon,
+    },
+    {
+      label: "Entrevistas",
+      value: metrics.interviews,
+      comparison: metrics.comparisons.interviews,
+      icon: Calendar03Icon,
+    },
+    {
+      label: "Contratados",
+      value: metrics.hired,
+      comparison: metrics.comparisons.hired,
+      icon: CheckmarkBadge01Icon,
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-[24px] w-full pb-12 font-sans animate-in fade-in duration-300">
+    <div className="flex flex-col gap-6 w-full pb-12 font-sans animate-in fade-in duration-300">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[16px]">
-        <div>
-          <h1 className="text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-foreground">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
             Postulaciones
           </h1>
-          <p className="text-[14px] font-normal leading-[20px] text-muted-foreground mt-[4px]">
+          <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
             Revisa candidatos y da seguimiento a cada etapa de selección.
           </p>
         </div>
 
-        <Link
-          href="/dashboard/company/vacancies"
-          className="inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[8px] border border-control-border bg-card px-[16px] text-[14px] font-medium leading-[20px] text-foreground hover:bg-muted/50 transition-colors shrink-0 self-start sm:self-auto"
-        >
-          <HugeiconsIcon
-            icon={Briefcase01Icon}
-            className="size-[16px] text-muted-foreground"
-            strokeWidth={1.8}
-          />
-          <span>Ver vacantes</span>
-        </Link>
-      </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="ghost"
+            nativeButton={false}
+            render={<Link href="/dashboard/company/vacancies" />}
+            className="rounded-lg text-muted-foreground hover:text-foreground"
+          >
+            <HugeiconsIcon
+              icon={Briefcase01Icon}
+              size={16}
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
+            <span>Ver vacantes</span>
+          </Button>
 
-      {/* 5 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-[16px]">
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-[8px]">
-            <span className="text-[12px] font-medium leading-[16px] text-muted-foreground">
-              Postulaciones
-            </span>
-            <div className="size-[32px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={InboxIcon} className="size-[16px]" strokeWidth={1.8} />
-            </div>
-          </div>
-          <p className="text-[24px] font-semibold leading-[32px] tracking-[-0.01em] text-foreground tabular-nums">
-            {metrics.total}
-          </p>
-          <p className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            {selectedVacancyId === "all" ? "En todas las vacantes" : "En esta vacante"}
-          </p>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-[8px]">
-            <span className="text-[12px] font-medium leading-[16px] text-muted-foreground">
-              Por revisar
-            </span>
-            <div className="size-[32px] rounded-[8px] bg-warning text-warning-foreground flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={Clock01Icon} className="size-[16px]" strokeWidth={1.8} />
-            </div>
-          </div>
-          <p className="text-[24px] font-semibold leading-[32px] tracking-[-0.01em] text-foreground tabular-nums">
-            {metrics.pending}
-          </p>
-          <p className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            Pendientes o en revisión
-          </p>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-[8px]">
-            <span className="text-[12px] font-medium leading-[16px] text-muted-foreground">
-              Preseleccionados
-            </span>
-            <div className="size-[32px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={UserCheck01Icon} className="size-[16px]" strokeWidth={1.8} />
-            </div>
-          </div>
-          <p className="text-[24px] font-semibold leading-[32px] tracking-[-0.01em] text-foreground tabular-nums">
-            {metrics.shortlisted}
-          </p>
-          <p className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            Candidatos por contactar
-          </p>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-[8px]">
-            <span className="text-[12px] font-medium leading-[16px] text-muted-foreground">
-              Entrevistas
-            </span>
-            <div className="size-[32px] rounded-[8px] bg-sidebar-accent text-link flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={Calendar03Icon} className="size-[16px]" strokeWidth={1.8} />
-            </div>
-          </div>
-          <p className="text-[24px] font-semibold leading-[32px] tracking-[-0.01em] text-foreground tabular-nums">
-            {metrics.interviews}
-          </p>
-          <p className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            Candidatos en esta etapa
-          </p>
-        </div>
-
-        <div className="bg-card border border-border rounded-[16px] p-[16px] flex flex-col gap-[8px]">
-          <div className="flex items-center justify-between gap-[8px]">
-            <span className="text-[12px] font-medium leading-[16px] text-muted-foreground">
-              Contratados
-            </span>
-            <div className="size-[32px] rounded-[8px] bg-success text-success-foreground flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={CheckmarkBadge01Icon} className="size-[16px]" strokeWidth={1.8} />
-            </div>
-          </div>
-          <p className="text-[24px] font-semibold leading-[32px] tracking-[-0.01em] text-foreground tabular-nums">
-            {metrics.hired}
-          </p>
-          <p className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-            Procesos concluidos
-          </p>
-        </div>
-      </div>
-
-      {/* Main Card: Bandeja de postulaciones */}
-      <div className="bg-card border border-border rounded-[16px] overflow-hidden">
-        {/* Card Header */}
-        <div className="px-[20px] py-[16px] border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-[12px]">
-          <h2 className="text-[18px] font-semibold leading-[24px] tracking-[-0.01em] text-foreground">
-            Bandeja de postulaciones
-          </h2>
-
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={() => handleExportCSV(filteredApplicants)}
-            className="inline-flex h-[44px] items-center justify-center gap-[8px] rounded-[8px] border border-control-border bg-card px-[16px] text-[14px] font-medium leading-[20px] text-foreground hover:bg-muted/50 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+            className="rounded-lg"
           >
             <HugeiconsIcon
               icon={Download01Icon}
-              className="size-[16px] text-muted-foreground"
+              size={16}
               strokeWidth={1.8}
+              aria-hidden="true"
+              className="text-muted-foreground"
             />
             <span>Exportar CSV</span>
-          </button>
+          </Button>
         </div>
+      </div>
 
-        {/* Filters & Status Tabs */}
-        <div className="px-[20px] py-[16px] border-b border-border flex flex-col gap-[16px]">
-          {/* Filters Row */}
-          <div className="flex flex-col lg:flex-row lg:items-end gap-[12px]">
-            {/* Search */}
-            <div className="flex flex-col gap-[6px] flex-1 min-w-0">
-              <label
-                htmlFor="applications-search"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
-                Buscar candidatos
-              </label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-[12px] top-1/2 -translate-y-1/2 size-[16px] text-muted-foreground" />
-                <Input
-                  id="applications-search"
-                  type="text"
-                  placeholder="Nombre, cargo, teléfono o habilidad"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-[44px] pl-[36px] pr-[36px] rounded-[8px] border-input bg-card text-[14px] font-normal placeholder:text-muted-foreground"
+      {/* 5 Compact KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {kpiCards.map((card) => {
+          const { trend, label } = card.comparison;
+          const TrendIcon =
+            trend === "up"
+              ? TrendingUp
+              : trend === "down"
+                ? TrendingDown
+                : Minus;
+          const trendClassName =
+            trend === "up"
+              ? "text-success-foreground"
+              : trend === "down"
+                ? "text-error-foreground"
+                : "text-muted-foreground";
+
+          return (
+            <div
+              key={card.label}
+              className="bg-card border border-border rounded-xl px-4 py-3 flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">
+                  {card.label}
+                </span>
+                <HugeiconsIcon
+                  icon={card.icon}
+                  size={16}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-muted-foreground shrink-0"
                 />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Limpiar búsqueda"
-                    className="absolute right-[12px] top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <X className="size-[16px]" />
-                  </button>
-                )}
               </div>
-            </div>
-
-            {/* Vacancy Filter */}
-            <div className="flex flex-col gap-[6px] w-full sm:w-[220px] shrink-0">
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                Vacante
+              <span className="text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
+                {card.value}
               </span>
-              <Select
-                value={selectedVacancyId}
-                onValueChange={(val) => setSelectedVacancyId(val || "all")}
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-medium leading-tight ${trendClassName}`}
               >
-                <SelectTrigger
-                  aria-label="Filtrar candidatos por vacante"
-                  className="h-[44px] w-full rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal"
-                >
-                  <SelectValue placeholder="Todas las vacantes">
-                    {selectedVacancyId === "all"
-                      ? "Todas las vacantes"
-                      : vacanciesWithCounts.find((v) => v.id === selectedVacancyId)
-                          ?.title || selectedVacancyId}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg max-h-64">
-                  <SelectItem
-                    value="all"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    Todas las vacantes ({applicants.length})
-                  </SelectItem>
-                  {vacanciesWithCounts.map((vac) => (
-                    <SelectItem
-                      key={vac.id}
-                      value={vac.id}
-                      className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                    >
-                      {vac.title} ({vac.applicantCount})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Rating Filter */}
-            <div className="flex flex-col gap-[6px] w-full sm:w-[220px] shrink-0">
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                Calificación
+                <TrendIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
               </span>
-              <Select
-                value={ratingFilter}
-                onValueChange={(val) => setRatingFilter(val || "all")}
-              >
-                <SelectTrigger
-                  aria-label="Filtrar por calificación"
-                  className="h-[44px] w-full rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal"
-                >
-                  <SelectValue placeholder="Todas las calificaciones">
-                    {ratingFilter === "all"
-                      ? "Todas las calificaciones"
-                      : ratingFilter === "top"
-                      ? "5 estrellas"
-                      : ratingFilter === "high"
-                      ? "4 estrellas o más"
-                      : "Sin calificar"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg">
-                  <SelectItem
-                    value="all"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    Todas las calificaciones
-                  </SelectItem>
-                  <SelectItem
-                    value="top"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    5 estrellas
-                  </SelectItem>
-                  <SelectItem
-                    value="high"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    4 estrellas o más
-                  </SelectItem>
-                  <SelectItem
-                    value="unrated"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
-                    Sin calificar
-                  </SelectItem>
-                </SelectContent>
-              </Select>
             </div>
-          </div>
+          );
+        })}
+      </div>
 
-          {/* 5 Status Tabs */}
-          <div className="flex items-center gap-[8px] flex-wrap">
+      {/* Tabs + búsqueda/filtros + tabla limpia sin card */}
+      <div className="flex flex-col gap-3">
+        {/* Fila de Tabs */}
+        <Tabs
+          value={statusFilter}
+          onValueChange={(val) => {
+            if (typeof val === "string") setStatusFilter(val);
+          }}
+        >
+          <TabsList
+            variant="line"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-wrap"
+          >
             {[
-              {
-                key: "all",
-                label: `Todas · ${currentScopeApplicants.length}`,
-              },
-              {
-                key: "pending",
-                label: `Por revisar · ${metrics.pending}`,
-              },
+              { key: "all", label: "Todas", count: currentScopeApplicants.length },
+              { key: "pending", label: "Por revisar", count: metrics.pending },
               {
                 key: "Preseleccionado",
-                label: `Preseleccionados · ${metrics.shortlisted}`,
+                label: "Preseleccionados",
+                count: metrics.shortlisted,
               },
-              {
-                key: "Entrevista",
-                label: `Entrevistas · ${metrics.interviews}`,
-              },
-              {
-                key: "Contratado",
-                label: `Contratados · ${metrics.hired}`,
-              },
-            ].map((tab) => {
-              const isActive = statusFilter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.key)}
-                  className={cn(
-                    "h-[36px] px-[12px] rounded-[8px] text-[14px] font-medium leading-[20px] transition-colors cursor-pointer inline-flex items-center whitespace-nowrap",
-                    isActive
-                      ? "bg-sidebar-accent text-link"
-                      : "text-foreground hover:bg-muted"
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+              { key: "Entrevista", label: "Entrevistas", count: metrics.interviews },
+              { key: "Contratado", label: "Contratados", count: metrics.hired },
+            ].map((tab) => (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+              >
+                <span>{tab.label}</span>
+                <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                  {tab.count}
+                </span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
+        {/* Fila de búsqueda, filtros y contador */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
+            />
+            <input
+              id="applications-search"
+              type="text"
+              aria-label="Buscar candidatos"
+              placeholder="Buscar candidato..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
+
+          <Select
+            value={selectedVacancyId}
+            onValueChange={(val) => setSelectedVacancyId(val || "all")}
+          >
+            <SelectTrigger
+              aria-label="Filtrar candidatos por vacante"
+              className="h-9 w-full sm:w-48 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            >
+              <SelectValue placeholder="Vacante">
+                {selectedVacancyId === "all"
+                  ? "Vacante: Todas"
+                  : vacanciesWithCounts.find((v) => v.id === selectedVacancyId)
+                      ?.title || selectedVacancyId}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent className="max-h-64">
+              <SelectItem value="all" className="text-sm cursor-pointer">
+                Todas las vacantes ({applicants.length})
+              </SelectItem>
+              {vacanciesWithCounts.map((vac) => (
+                <SelectItem
+                  key={vac.id}
+                  value={vac.id}
+                  className="text-sm cursor-pointer"
+                >
+                  {vac.title} ({vac.applicantCount})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={ratingFilter}
+            onValueChange={(val) => setRatingFilter(val || "all")}
+          >
+            <SelectTrigger
+              aria-label="Filtrar por calificación"
+              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            >
+              <SelectValue placeholder="Calificación">
+                {ratingFilter === "all"
+                  ? "Calificación: Todas"
+                  : ratingFilter === "top"
+                    ? "5 estrellas"
+                    : ratingFilter === "high"
+                      ? "4 estrellas o más"
+                      : "Sin calificar"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-sm cursor-pointer">
+                Todas las calificaciones
+              </SelectItem>
+              <SelectItem value="top" className="text-sm cursor-pointer">
+                5 estrellas
+              </SelectItem>
+              <SelectItem value="high" className="text-sm cursor-pointer">
+                4 estrellas o más
+              </SelectItem>
+              <SelectItem value="unrated" className="text-sm cursor-pointer">
+                Sin calificar
+              </SelectItem>
+            </SelectContent>
+          </Select>
+
+          {isFiltered && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+            >
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              <span>Limpiar</span>
+            </Button>
+          )}
+
+          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+            Mostrando {totalFilteredRows} de {tabTotal}
+          </span>
         </div>
 
         {/* Table Body & Empty State */}
         <div className="relative">
           {isLoading ? (
-            <div className="p-12 text-center flex flex-col items-center justify-center gap-3">
+            <div className="py-12 text-center flex flex-col items-center justify-center gap-3">
               <Loader2 className="size-7 animate-spin text-primary" />
               <p className="text-sm text-muted-foreground font-medium">
                 Cargando postulaciones...
               </p>
             </div>
           ) : tableRows.length === 0 ? (
-            <Empty className="py-16">
+            <Empty className="py-14">
               <EmptyHeader>
                 <EmptyMedia
                   variant="icon"
-                  className="bg-sidebar-accent text-link"
+                  className="bg-muted text-muted-foreground"
                 >
                   <Users className="size-5" />
                 </EmptyMedia>
@@ -1200,7 +1222,7 @@ export function ApplicationsInbox({
                       <Button
                         size="sm"
                         onClick={() => setSelectedVacancyId("all")}
-                        className="font-medium text-xs cursor-pointer gap-1.5"
+                        className="rounded-lg"
                       >
                         <Briefcase className="size-3.5" />
                         <span>Ver todas las vacantes</span>
@@ -1210,7 +1232,7 @@ export function ApplicationsInbox({
                       variant="outline"
                       size="sm"
                       onClick={handleClearFilters}
-                      className="font-medium text-xs cursor-pointer gap-1.5"
+                      className="rounded-lg"
                     >
                       <RotateCcw className="size-3.5" />
                       <span>Restablecer filtros</span>
@@ -1221,7 +1243,7 @@ export function ApplicationsInbox({
                     size="sm"
                     nativeButton={false}
                     render={<Link href="/dashboard/company/vacancies" />}
-                    className="font-medium text-xs cursor-pointer gap-1.5"
+                    className="rounded-lg"
                   >
                     <Briefcase className="size-3.5" />
                     <span>Ver vacantes</span>
@@ -1233,16 +1255,16 @@ export function ApplicationsInbox({
             <>
               <div className="overflow-x-auto">
                 <Table className="w-full">
-                  <TableHeader className="bg-muted/30 border-b border-border">
+                  <TableHeader className="bg-transparent border-b border-border">
                     {table.getHeaderGroups().map((headerGroup) => (
                       <TableRow
                         key={headerGroup.id}
-                        className="hover:bg-transparent border-border"
+                        className="hover:bg-transparent border-none"
                       >
                         {headerGroup.headers.map((header) => (
                           <TableHead
                             key={header.id}
-                            className="h-[44px] px-[16px] text-left align-middle"
+                            className="h-10 px-3 first:pl-1 last:pr-1 text-xs font-medium text-muted-foreground text-left align-middle"
                           >
                             {header.isPlaceholder
                               ? null
@@ -1255,7 +1277,7 @@ export function ApplicationsInbox({
                       </TableRow>
                     ))}
                   </TableHeader>
-                  <TableBody>
+                  <TableBody className="divide-y divide-border/60">
                     {tableRows.map((row) => (
                       <TableRow
                         key={row.id}
@@ -1271,12 +1293,12 @@ export function ApplicationsInbox({
                           }
                           handleOpenDetail(row.original);
                         }}
-                        className="border-b border-border last:border-b-0 hover:bg-muted/30 transition-colors cursor-pointer"
+                        className="border-border/60 hover:bg-muted/40 transition-colors cursor-pointer"
                       >
                         {row.getVisibleCells().map((cell) => (
                           <TableCell
                             key={cell.id}
-                            className="px-[16px] py-[12px] align-middle"
+                            className="py-2.5 px-3 first:pl-1 last:pr-1 align-middle"
                           >
                             {flexRender(
                               cell.column.columnDef.cell,
@@ -1291,33 +1313,37 @@ export function ApplicationsInbox({
               </div>
 
               {/* Pagination Footer */}
-              <div className="px-[20px] py-[14px] border-t border-border flex flex-col sm:flex-row items-center justify-between gap-[12px] text-[14px] text-muted-foreground">
-                <span className="tabular-nums">
+              <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   {rangeStart}–{rangeEnd} de {totalFilteredRows} postulaciones
                 </span>
 
-                <div className="flex items-center gap-[12px]">
-                  <button
+                <div className="flex items-center gap-1.5">
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon-sm"
                     onClick={() => table.previousPage()}
                     disabled={!table.getCanPreviousPage()}
                     aria-label="Página anterior"
-                    className="size-[32px] rounded-[8px] border border-control-border bg-card inline-flex items-center justify-center text-foreground hover:bg-muted/50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
+                    className="rounded-lg"
                   >
-                    <ChevronLeft className="size-[16px]" />
-                  </button>
-                  <span className="text-[14px] font-medium text-foreground tabular-nums">
-                    Página {pageIndex + 1} de {pageCount}
+                    <ChevronLeft className="size-4" />
+                  </Button>
+                  <span className="text-xs font-medium text-foreground px-2 tabular-nums">
+                    Página {pageIndex + 1} de {Math.max(1, pageCount)}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon-sm"
                     onClick={() => table.nextPage()}
                     disabled={!table.getCanNextPage()}
                     aria-label="Página siguiente"
-                    className="size-[32px] rounded-[8px] border border-control-border bg-card inline-flex items-center justify-center text-foreground hover:bg-muted/50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer transition-colors"
+                    className="rounded-lg"
                   >
-                    <ChevronRight className="size-[16px]" />
-                  </button>
+                    <ChevronRight className="size-4" />
+                  </Button>
                 </div>
               </div>
             </>

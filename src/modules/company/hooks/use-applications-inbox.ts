@@ -42,6 +42,7 @@ export interface Applicant {
   avatar: string;
   location: string;
   elapsedTime: string;
+  appliedAt?: string;
   status: "Pendiente" | "En revisión" | "Preseleccionado" | "Entrevista" | "Contratado" | "Descartado";
   interview?: InterviewDetails | null;
   rating: number;
@@ -240,6 +241,7 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
             avatar: profile.avatar_url || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&h=120&fit=crop",
             location: profile.location || "Local",
             elapsedTime,
+            appliedAt: appDateStr || undefined,
             status: normalizeStatus(app.status),
             interview: currentInterview,
             rating: currentRating,

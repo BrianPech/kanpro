@@ -1,23 +1,24 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Plane,
-  Calendar,
   CheckCircle2,
   Plus,
   Search,
   Sparkles,
   Download,
-  FileSpreadsheet,
   Loader2,
   AlertTriangle,
+  Clock,
+  X,
+  RotateCcw,
+  Check,
 } from "@/components/ui/icons";
-import Link from "next/link";
-import { Card } from "@/components/ui/card";
+import { SlidersHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Select,
@@ -26,6 +27,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getMexicoDateISO } from "@/lib/formatters";
@@ -37,9 +53,11 @@ import {
   generateCompanyLeaveCertificateAction,
 } from "../../actions/leaves";
 import { CompanyEmployeeRosterItem } from "../../services/company-dossier";
-import { CompanyPageHeader } from "../shared/company-page-header";
 import { CompanyStatusBadge } from "../shared/company-status-badge";
-import type { LeaveApprovalMode, LeaveApprovalActor } from "../../strategies/leave-approval.strategy";
+import type {
+  LeaveApprovalMode,
+  LeaveApprovalActor,
+} from "../../strategies/leave-approval.strategy";
 
 interface CompanyLeavesViewProps {
   initialRequests: VacationRequest[];
@@ -94,19 +112,20 @@ export function computeDepartmentOverlaps(
   });
 }
 
+type LeavesTab = "todas" | "por_resolver" | "aprobada" | "rechazada" | "solapamientos";
+
 export function CompanyLeavesView({
   initialRequests,
-  companyName,
   initialApprovalMode = "single_step",
   employees = [],
   stats: initialStats,
 }: CompanyLeavesViewProps) {
   const [requests, setRequests] = useState<VacationRequest[]>(initialRequests);
-  const [approvalMode, setApprovalMode] = useState<LeaveApprovalMode>(initialApprovalMode);
-  const [viewTab, setViewTab] = useState<"inbox" | "calendar">("inbox");
+  const [approvalMode, setApprovalMode] =
+    useState<LeaveApprovalMode>(initialApprovalMode);
+  const [activeTab, setActiveTab] = useState<LeavesTab>("todas");
   const [departmentFilter, setDepartmentFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -115,20 +134,31 @@ export function CompanyLeavesView({
     new Set(requests.map((r) => r.department || "Operaciones"))
   );
 
+  const pendingCount = requests.filter(
+    (r) => r.status === "pendiente" || r.status === "visto_bueno"
+  ).length;
+  const approvedCount = requests.filter((r) => r.status === "aprobada").length;
+  const rejectedCount = requests.filter((r) => r.status === "rechazada").length;
+
   const filteredRequests = requests.filter((req) => {
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.toLowerCase().trim();
     const matchesSearch =
+      !query ||
       req.employeeName.toLowerCase().includes(query) ||
       req.department.toLowerCase().includes(query) ||
       req.typeLabel.toLowerCase().includes(query);
 
-    const matchesStatus =
-      statusFilter === "all" ? true : req.status === statusFilter;
+    const matchesTab =
+      activeTab === "todas" || activeTab === "solapamientos"
+        ? true
+        : activeTab === "por_resolver"
+          ? req.status === "pendiente" || req.status === "visto_bueno"
+          : req.status === activeTab;
 
     const matchesDept =
-      departmentFilter === "all" ? true : req.department === departmentFilter;
+      departmentFilter === "all" || req.department === departmentFilter;
 
-    return matchesSearch && matchesStatus && matchesDept;
+    return matchesSearch && matchesTab && matchesDept;
   });
 
   const overlapGroups = computeDepartmentOverlaps(
@@ -138,7 +168,27 @@ export function CompanyLeavesView({
   );
   const conflictDeptsCount = overlapGroups.filter((g) => g.hasConflict).length;
 
+  const isFiltered =
+    searchQuery.trim().length > 0 || departmentFilter !== "all";
+
+  const tabTotal =
+    activeTab === "por_resolver"
+      ? pendingCount
+      : activeTab === "aprobada"
+        ? approvedCount
+        : activeTab === "rechazada"
+          ? rejectedCount
+          : activeTab === "solapamientos"
+            ? overlapGroups.length
+            : requests.length;
+
+  const handleClearFilters = () => {
+    setSearchQuery("");
+    setDepartmentFilter("all");
+  };
+
   const handleModeChange = async (nextMode: LeaveApprovalMode) => {
+    if (nextMode === approvalMode) return;
     const prev = approvalMode;
     setApprovalMode(nextMode);
     const res = await updateCompanyLeaveApprovalModeAction(nextMode);
@@ -272,255 +322,355 @@ export function CompanyLeavesView({
       link.href = encodeURI(csv);
       link.download = `vacaciones_permisos_${getMexicoDateISO()}.csv`;
       link.click();
-      toast.success("Reporte de Vacaciones & Permisos descargado");
+      toast.success("Reporte de Vacaciones y Permisos descargado");
     } finally {
       setIsExporting(false);
     }
   };
 
-  const pendingCount = requests.filter(
-    (r) => r.status === "pendiente" || r.status === "visto_bueno"
-  ).length;
-  const approvedCount = requests.filter((r) => r.status === "aprobada").length;
+  const kpiCards = [
+    {
+      label: "Por resolver",
+      value: pendingCount,
+      subtitle:
+        approvalMode === "two_step"
+          ? "Pendientes de Vo.Bo. o RH"
+          : "En espera de aprobación",
+      icon: Clock,
+    },
+    {
+      label: "Aprobadas",
+      value: approvedCount,
+      subtitle: "Constancia LFT disponible",
+      icon: CheckCircle2,
+    },
+    {
+      label: "Ausentes hoy",
+      value: initialStats.employeesOnLeaveToday,
+      subtitle: "Ausencia justificada",
+      icon: Plane,
+    },
+    {
+      label: "Saldo LFT promedio",
+      value: `${initialStats.averageVacationBalance} días`,
+      subtitle: "Prima vacacional 25% LFT",
+      icon: Sparkles,
+    },
+  ];
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300 font-sans">
-      {/* Header Unificado */}
-      <CompanyPageHeader
-        title={`Vacaciones & Permisos • ${companyName}`}
-        description="Gestión automatizada de vacaciones según LFT (Vacaciones Dignas), calendario corporativo de ausencias y permisos especiales."
-      >
-        <div className="flex items-center gap-2 flex-wrap">
-          <Select
-            value={approvalMode}
-            onValueChange={(val) =>
-              val && handleModeChange(val as LeaveApprovalMode)
-            }
+    <div className="flex flex-col gap-6 w-full pb-12 font-sans animate-in fade-in duration-300">
+      {/* 1. Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
+            Permisos y vacaciones
+          </h1>
+          <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
+            Revisa, aprueba o rechaza solicitudes de vacaciones y permisos conforme a la LFT.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="rounded-lg text-muted-foreground hover:text-foreground"
+                >
+                  <SlidersHorizontal aria-hidden="true" className="size-4" />
+                  <span>
+                    {approvalMode === "two_step" ? "Flujo: 2 pasos" : "Flujo: 1 paso"}
+                  </span>
+                </Button>
+              }
+            />
+            <DropdownMenuContent
+              align="end"
+              sideOffset={4}
+              className="w-64 rounded-lg p-1"
+            >
+              <DropdownMenuItem
+                onClick={() => handleModeChange("single_step")}
+                className="gap-2 p-2 rounded-md text-sm cursor-pointer"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium leading-tight text-foreground">
+                    Flujo 1 paso
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    RH aprueba directamente
+                  </p>
+                </div>
+                {approvalMode === "single_step" && (
+                  <Check aria-hidden="true" className="size-4 text-foreground shrink-0" />
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => handleModeChange("two_step")}
+                className="gap-2 p-2 rounded-md text-sm cursor-pointer"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium leading-tight text-foreground">
+                    Flujo 2 pasos
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Vo.Bo. de líder y aprobación final RH
+                  </p>
+                </div>
+                {approvalMode === "two_step" && (
+                  <Check aria-hidden="true" className="size-4 text-foreground shrink-0" />
+                )}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleExport}
+            disabled={isExporting}
+            className="rounded-lg"
           >
-            <SelectTrigger className="w-56 text-xs font-semibold h-9">
-              <SelectValue placeholder="Flujo de aprobación">
-                {approvalMode === "two_step"
-                  ? "Flujo 2 pasos (Líder → RH)"
-                  : "Flujo 1 paso (RH directo)"}
+            <Download
+              aria-hidden="true"
+              className="size-4 text-muted-foreground"
+            />
+            <span>{isExporting ? "Exportando..." : "Exportar CSV"}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setIsModalOpen(true)}
+            className="rounded-lg"
+          >
+            <Plus aria-hidden="true" className="size-4 text-muted-foreground" />
+            <span>Registrar ausencia manual</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* 2. Compact KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {kpiCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.label}
+              className="bg-card border border-border rounded-xl px-4 py-3 flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground truncate">
+                  {card.label}
+                </span>
+                <Icon
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground shrink-0"
+                />
+              </div>
+              <span className="text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
+                {card.value}
+              </span>
+              <span className="text-xs font-medium leading-tight text-muted-foreground truncate">
+                {card.subtitle}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 3. Unified Tabs + filters + clean table (no outer card) */}
+      <div className="flex flex-col gap-3">
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => {
+            if (
+              val === "todas" ||
+              val === "por_resolver" ||
+              val === "aprobada" ||
+              val === "rechazada" ||
+              val === "solapamientos"
+            ) {
+              setActiveTab(val);
+            }
+          }}
+        >
+          <TabsList
+            variant="line"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-wrap"
+          >
+            {[
+              { key: "todas", label: "Todas", count: requests.length },
+              { key: "por_resolver", label: "Por resolver", count: pendingCount },
+              { key: "aprobada", label: "Aprobadas", count: approvedCount },
+              { key: "rechazada", label: "Rechazadas", count: rejectedCount },
+              {
+                key: "solapamientos",
+                label: "Solapamientos",
+                count: conflictDeptsCount,
+                isAlert: conflictDeptsCount > 0,
+              },
+            ].map((tab) => (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    "inline-flex items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums",
+                    tab.isAlert
+                      ? "bg-destructive/15 text-destructive"
+                      : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  {tab.count}
+                </span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
+        {/* Search, area filter & count */}
+        <div className="flex flex-wrap items-center gap-2">
+          {activeTab !== "solapamientos" && (
+            <div className="relative w-full sm:w-64">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
+              />
+              <input
+                type="text"
+                aria-label="Buscar solicitudes"
+                placeholder="Buscar empleado o tipo..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          <Select
+            value={departmentFilter}
+            onValueChange={(val) => setDepartmentFilter(val || "all")}
+          >
+            <SelectTrigger
+              aria-label="Filtrar por área"
+              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            >
+              <SelectValue placeholder="Área">
+                {departmentFilter === "all" ? "Área: Todas" : departmentFilter}
               </SelectValue>
             </SelectTrigger>
-            <SelectContent className="rounded-xl">
-              <SelectItem value="single_step">
-                Flujo 1 paso (RH aprueba directo)
+            <SelectContent>
+              <SelectItem value="all" className="text-sm cursor-pointer">
+                Todas las áreas
               </SelectItem>
-              <SelectItem value="two_step">
-                Flujo 2 pasos (Vo.Bo. Líder → RH)
-              </SelectItem>
+              {departments.map((dept) => (
+                <SelectItem key={dept} value={dept} className="text-sm cursor-pointer">
+                  {dept}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExport}
-            disabled={isExporting}
-            className="cursor-pointer font-semibold text-xs"
-          >
-            <FileSpreadsheet data-icon="inline-start" />
-            <span>{isExporting ? "Descargando..." : "Descargar Reporte"}</span>
-          </Button>
+          {isFiltered && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+            >
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              <span>Limpiar</span>
+            </Button>
+          )}
 
-          <Button
-            size="sm"
-            onClick={() => setIsModalOpen(true)}
-            className="cursor-pointer font-medium"
-          >
-            <Plus data-icon="inline-start" />
-            <span>Nueva Solicitud</span>
-          </Button>
-        </div>
-      </CompanyPageHeader>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-            <span>Solicitudes por Resolver</span>
-            <Badge className="bg-amber-500 text-white border-none text-[10px]">
-              Por Autorizar
-            </Badge>
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-foreground font-mono">
-            {pendingCount}
-          </div>
-          <p className="text-[11px] text-muted-foreground font-medium">
-            {approvalMode === "two_step"
-              ? "Pendientes de Vo.Bo. o aprobación RH"
-              : "En espera de aprobación de RH"}
-          </p>
-        </Card>
-
-        <Card className="p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-            <span>Aprobadas</span>
-            <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-foreground font-mono">
-            {approvedCount}
-          </div>
-          <p className="text-[11px] text-muted-foreground font-medium">
-            Con constancia oficial LFT disponible
-          </p>
-        </Card>
-
-        <Card className="p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-            <span>En Vacaciones / Permiso Hoy</span>
-            <Plane className="size-4 text-primary" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-foreground font-mono">
-            {initialStats.employeesOnLeaveToday}
-          </div>
-          <p className="text-[11px] text-muted-foreground font-medium">
-            Empleados con ausencia justificada
-          </p>
-        </Card>
-
-        <Card className="p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-            <span>Saldo LFT Promedio</span>
-            <Sparkles className="size-4 text-indigo-600 dark:text-indigo-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-foreground font-mono">
-            {initialStats.averageVacationBalance} días
-          </div>
-          <p className="text-[11px] text-muted-foreground font-medium">
-            Prima vacacional 25% Art. 80 LFT
-          </p>
-        </Card>
-      </div>
-
-      {/* Selector de vista: Bandeja vs Calendario Corporativo */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-border/70 bg-card p-1 gap-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={viewTab === "inbox" ? "default" : "ghost"}
-            onClick={() => setViewTab("inbox")}
-            className="text-xs font-bold cursor-pointer"
-          >
-            Bandeja de Solicitudes ({requests.length})
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={viewTab === "calendar" ? "default" : "ghost"}
-            onClick={() => setViewTab("calendar")}
-            className="text-xs font-bold cursor-pointer gap-1.5"
-          >
-            <Calendar className="size-3.5" />
-            <span>Calendario Corporativo & Solapamientos</span>
-            {conflictDeptsCount > 0 && (
-              <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-                {conflictDeptsCount}
-              </Badge>
-            )}
-          </Button>
+          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+            {activeTab === "solapamientos"
+              ? `${overlapGroups.length} ${overlapGroups.length === 1 ? "área activa" : "áreas activas"}`
+              : `Mostrando ${filteredRequests.length} de ${tabTotal}`}
+          </span>
         </div>
 
-        <Select
-          value={departmentFilter}
-          onValueChange={(val) => val && setDepartmentFilter(val)}
-        >
-          <SelectTrigger className="w-52 text-xs font-medium">
-            <SelectValue placeholder="Filtrar por área">
-              {departmentFilter === "all"
-                ? "Todas las áreas"
-                : departmentFilter}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent className="rounded-xl">
-            <SelectItem value="all">Todas las áreas</SelectItem>
-            {departments.map((dept) => (
-              <SelectItem key={dept} value={dept}>
-                {dept}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {viewTab === "calendar" ? (
-        <Card className="p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <h3 className="text-base font-extrabold text-foreground">
-                Calendario Corporativo de Ausencias por Área
-              </h3>
+        {/* Content: Solapamientos vs Tabla limpia */}
+        {activeTab === "solapamientos" ? (
+          overlapGroups.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-2">
+              <p className="text-sm font-medium text-foreground">
+                Sin ausencias activas
+              </p>
               <p className="text-xs text-muted-foreground">
-                Detecta traslapes de vacaciones y permisos activos entre colaboradores del mismo departamento.
+                No hay vacaciones o permisos activos para detectar traslapes entre áreas.
               </p>
             </div>
-            {conflictDeptsCount > 0 ? (
-              <Badge variant="destructive" className="text-xs font-bold gap-1">
-                <AlertTriangle className="size-3.5" />
-                <span>{conflictDeptsCount} área(s) con solapamiento de fechas</span>
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="text-xs font-bold">
-                Sin traslapes entre áreas
-              </Badge>
-            )}
-          </div>
-
-          {overlapGroups.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground border border-dashed border-border/60 rounded-xl">
-              No hay ausencias activas registradas para mostrar en el calendario.
-            </div>
           ) : (
-            <div className="space-y-4">
+            <div className="flex flex-col gap-3 pt-1">
               {overlapGroups.map((group) => (
                 <div
                   key={group.department}
                   className={cn(
-                    "p-4 rounded-2xl border space-y-3",
+                    "p-4 rounded-xl border space-y-3",
                     group.hasConflict
-                      ? "border-amber-500/50 bg-amber-500/5"
-                      : "border-border/60 bg-card"
+                      ? "border-warning-foreground/30 bg-warning/20"
+                      : "border-border bg-card"
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-extrabold text-foreground">
-                      Área: {group.department}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-sm font-semibold text-foreground">
+                      {group.department}
                     </span>
                     {group.hasConflict ? (
-                      <Badge className="bg-amber-500 text-white border-none text-[10px] font-bold gap-1">
-                        <AlertTriangle className="size-3" />
-                        <span>Solapamiento detectado en el área</span>
+                      <Badge
+                        variant="outline"
+                        className="border-warning-foreground/30 bg-warning text-warning-foreground text-xs font-medium gap-1"
+                      >
+                        <AlertTriangle aria-hidden="true" className="size-3.5" />
+                        <span>Solapamiento detectado</span>
                       </Badge>
                     ) : (
-                      <Badge variant="secondary" className="text-[10px] font-bold">
-                        Cobertura sin traslapes
-                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        Sin traslapes
+                      </span>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {group.requests.map((req) => (
                       <div
                         key={req.id}
-                        className="p-3 rounded-xl bg-background border border-border/60 flex items-center justify-between gap-3 text-xs"
+                        className="px-3 py-2 rounded-lg bg-background border border-border/70 flex items-center justify-between gap-3 text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="font-bold text-foreground truncate">
+                          <p className="font-medium text-foreground truncate">
                             {req.employeeName}
                           </p>
-                          <p className="text-muted-foreground font-medium">
-                            {req.typeLabel} • {req.startDate} al {req.endDate} ({req.totalWorkingDays}d)
+                          <p className="text-muted-foreground truncate">
+                            {req.typeLabel} · {req.startDate} al {req.endDate} (
+                            {req.totalWorkingDays}d)
                           </p>
                         </div>
-                        <Badge variant="outline" className="text-[10px] font-bold shrink-0">
+                        <Badge variant="outline" className="text-[11px] shrink-0">
                           {req.status === "visto_bueno"
                             ? "Vo.Bo. Líder"
                             : req.status === "aprobada"
-                            ? "Aprobada"
-                            : "Pendiente"}
+                              ? "Aprobada"
+                              : "Pendiente"}
                         </Badge>
                       </div>
                     ))}
@@ -528,188 +678,116 @@ export function CompanyLeavesView({
                 </div>
               ))}
             </div>
-          )}
-        </Card>
-      ) : (
-        /* Main Inbox Card */
-        <Card className="p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-            <div className="relative flex-1 max-w-md">
-              <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Buscar por empleado, departamento o tipo..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 text-xs font-medium"
-              />
-            </div>
-
-            <Select
-              value={statusFilter}
-              onValueChange={(val) => val && setStatusFilter(val)}
-            >
-              <SelectTrigger className="w-48 text-xs font-medium">
-                <SelectValue placeholder="Filtrar por estatus">
-                  {statusFilter === "all"
-                    ? "Todas las solicitudes"
-                    : statusFilter === "pendiente"
-                    ? "🟡 Pendientes"
-                    : statusFilter === "visto_bueno"
-                    ? "🔵 Con Vo.Bo. Líder"
-                    : statusFilter === "aprobada"
-                    ? "🟢 Aprobadas"
-                    : statusFilter === "rechazada"
-                    ? "🔴 Rechazadas"
-                    : statusFilter}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="rounded-xl">
-                <SelectItem value="all">Todas las solicitudes</SelectItem>
-                <SelectItem value="pendiente">🟡 Pendientes</SelectItem>
-                <SelectItem value="visto_bueno">🔵 Con Vo.Bo. Líder</SelectItem>
-                <SelectItem value="aprobada">🟢 Aprobadas</SelectItem>
-                <SelectItem value="rechazada">🔴 Rechazadas</SelectItem>
-              </SelectContent>
-            </Select>
+          )
+        ) : filteredRequests.length === 0 ? (
+          <div className="py-12 px-4 text-center space-y-2">
+            <p className="text-sm font-medium text-foreground">
+              {isFiltered
+                ? "No se encontraron solicitudes"
+                : "Sin solicitudes en esta vista"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {isFiltered
+                ? "Intenta ajustar tu búsqueda o quitar el filtro de área."
+                : "Cuando tus empleados envíen solicitudes de vacaciones o permisos aparecerán aquí."}
+            </p>
           </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table className="w-full">
+              <TableHeader className="bg-transparent border-b border-border">
+                <TableRow className="hover:bg-transparent border-none">
+                  <TableHead className="h-10 px-3 pl-1 text-xs font-medium text-muted-foreground">
+                    Empleado
+                  </TableHead>
+                  <TableHead className="h-10 px-3 text-xs font-medium text-muted-foreground">
+                    Tipo y motivo
+                  </TableHead>
+                  <TableHead className="h-10 px-3 text-xs font-medium text-muted-foreground">
+                    Periodo
+                  </TableHead>
+                  <TableHead className="h-10 px-3 text-xs font-medium text-muted-foreground">
+                    Estatus
+                  </TableHead>
+                  <TableHead className="h-10 px-3 pr-1 text-xs font-medium text-muted-foreground text-right">
+                    Acciones
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-border/60">
+                {filteredRequests.map((req) => {
+                  const isPending = req.status === "pendiente";
+                  const isVistoBueno = req.status === "visto_bueno";
+                  const isOpen = isPending || isVistoBueno;
 
-          {filteredRequests.length === 0 ? (
-            <div className="p-8 text-center bg-muted/20 rounded-xl border border-dashed border-border/60 space-y-2">
-              <p className="text-xs text-muted-foreground">
-                No se encontraron solicitudes que coincidan con la búsqueda.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredRequests.map((req) => {
-                const isPending = req.status === "pendiente";
-                const isVistoBueno = req.status === "visto_bueno";
-                const isOpen = isPending || isVistoBueno;
-
-                return (
-                  <div
-                    key={req.id}
-                    className={cn(
-                      "p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4",
-                      isOpen
-                        ? "bg-background border-border/60 hover:border-border shadow-xs"
-                        : "bg-muted/20 border-border/30 opacity-90"
-                    )}
-                  >
-                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                      <Avatar className="size-11 rounded-xl shrink-0 border border-border/40">
-                        <AvatarImage src={req.avatarUrl || ""} />
-                        <AvatarFallback className="rounded-xl text-xs font-bold bg-muted text-muted-foreground">
-                          {req.employeeName.slice(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="text-sm font-extrabold text-foreground break-words">
-                            {req.employeeName}
-                          </h4>
-                          <span className="text-xs text-muted-foreground font-medium">
-                            • {req.department}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] font-bold px-2 py-0.5 rounded-full border-border/60"
-                          >
-                            {req.typeLabel}
-                          </Badge>
-                          {isVistoBueno && (
-                            <Badge className="bg-blue-600 text-white border-none text-[10px] font-bold">
-                              Vo.Bo. Líder otorgado
-                            </Badge>
-                          )}
+                  return (
+                    <TableRow
+                      key={req.id}
+                      className="border-border/60 hover:bg-muted/40 transition-colors"
+                    >
+                      <TableCell className="py-2.5 px-3 pl-1 align-middle">
+                        <div className="flex items-center gap-2.5 min-w-[180px]">
+                          <Avatar className="size-8 rounded-lg shrink-0 after:hidden">
+                            <AvatarImage
+                              src={req.avatarUrl || ""}
+                              alt=""
+                              className="rounded-lg object-cover"
+                            />
+                            <AvatarFallback className="rounded-lg text-xs font-semibold bg-muted text-foreground">
+                              {req.employeeName.slice(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <Link
+                              href={`/dashboard/company/employees/${req.employeeId}`}
+                              className="text-sm font-medium leading-tight text-foreground hover:text-link transition-colors truncate block"
+                            >
+                              {req.employeeName}
+                            </Link>
+                            <p className="text-xs leading-tight text-muted-foreground truncate mt-0.5">
+                              {req.department}
+                            </p>
+                          </div>
                         </div>
+                      </TableCell>
 
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-semibold flex-wrap">
-                          <span>
-                            Periodo:{" "}
-                            <strong className="text-foreground">
-                              {req.startDate} al {req.endDate}
-                            </strong>
-                          </span>
-                          <span>•</span>
-                          <span className="text-primary font-bold">
-                            {req.totalWorkingDays} días hábiles
-                          </span>
-                        </div>
-
+                      <TableCell className="py-2.5 px-3 align-middle max-w-[240px]">
+                        <p className="text-sm font-medium leading-tight text-foreground truncate">
+                          {req.typeLabel}
+                        </p>
                         {req.reason && (
-                          <p className="text-[11px] text-muted-foreground font-medium line-clamp-1">
-                            Motivo: &quot;{req.reason}&quot;
+                          <p className="text-xs leading-tight text-muted-foreground truncate mt-0.5">
+                            {req.reason}
                           </p>
                         )}
-                      </div>
-                    </div>
+                      </TableCell>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0 flex-wrap">
-                      {isOpen ? (
-                        <>
-                          <Button
-                            size="sm"
+                      <TableCell className="py-2.5 px-3 align-middle whitespace-nowrap">
+                        <p className="text-sm font-medium leading-tight text-foreground tabular-nums">
+                          {req.startDate} – {req.endDate}
+                        </p>
+                        <p className="text-xs leading-tight text-muted-foreground tabular-nums mt-0.5">
+                          {req.totalWorkingDays}{" "}
+                          {req.totalWorkingDays === 1 ? "día hábil" : "días hábiles"}
+                        </p>
+                      </TableCell>
+
+                      <TableCell className="py-2.5 px-3 align-middle whitespace-nowrap">
+                        {isVistoBueno ? (
+                          <Badge
                             variant="outline"
-                            onClick={() =>
-                              handleDecision(
-                                req.id,
-                                "rechazada",
-                                approvalMode === "two_step" && isPending
-                                  ? "area_leader"
-                                  : "hr"
-                              )
-                            }
-                            disabled={processingId === req.id}
-                            className="h-9 px-3 rounded-xl text-xs font-bold text-destructive hover:bg-destructive/10 hover:border-destructive/30 cursor-pointer"
+                            className="border-info-foreground/30 bg-info text-info-foreground text-xs font-medium"
                           >
-                            {processingId === req.id ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              "Rechazar"
-                            )}
-                          </Button>
-
-                          {approvalMode === "two_step" && isPending ? (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                handleDecision(req.id, "aprobada", "area_leader")
-                              }
-                              disabled={processingId === req.id}
-                              className="h-9 px-4 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer gap-1.5"
-                            >
-                              {processingId === req.id ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                "Dar Vo.Bo. (Líder)"
-                              )}
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                handleDecision(req.id, "aprobada", "hr")
-                              }
-                              disabled={processingId === req.id}
-                              className="h-9 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer gap-1.5"
-                            >
-                              {processingId === req.id ? (
-                                <>
-                                  <Loader2 className="size-3.5 animate-spin" />
-                                  <span>Aprobando...</span>
-                                </>
-                              ) : approvalMode === "two_step" ? (
-                                "Aprobación Final RH"
-                              ) : (
-                                "Aprobar Solicitud"
-                              )}
-                            </Button>
-                          )}
-                        </>
-                      ) : (
-                        <>
+                            Vo.Bo. Líder
+                          </Badge>
+                        ) : isPending ? (
+                          <Badge
+                            variant="outline"
+                            className="border-warning-foreground/30 bg-warning text-warning-foreground text-xs font-medium"
+                          >
+                            Pendiente
+                          </Badge>
+                        ) : (
                           <CompanyStatusBadge
                             status={
                               req.status === "aprobada" ? "activo" : "inactivo"
@@ -720,44 +798,106 @@ export function CompanyLeavesView({
                                 : "Rechazada"
                             }
                           />
-                          {req.status === "aprobada" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleDownloadCertificate(req.id)}
-                              disabled={processingId === req.id}
-                              className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 cursor-pointer"
-                            >
-                              <Download className="size-3.5" />
-                              <span>Constancia PDF</span>
-                            </Button>
+                        )}
+                      </TableCell>
+
+                      <TableCell className="py-2.5 px-3 pr-1 align-middle text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {isOpen ? (
+                            <>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  handleDecision(
+                                    req.id,
+                                    "rechazada",
+                                    approvalMode === "two_step" && isPending
+                                      ? "area_leader"
+                                      : "hr"
+                                  )
+                                }
+                                disabled={processingId === req.id}
+                                className="rounded-lg text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              >
+                                {processingId === req.id ? (
+                                  <Loader2 className="size-3.5 animate-spin" />
+                                ) : (
+                                  "Rechazar"
+                                )}
+                              </Button>
+
+                              {approvalMode === "two_step" && isPending ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() =>
+                                    handleDecision(
+                                      req.id,
+                                      "aprobada",
+                                      "area_leader"
+                                    )
+                                  }
+                                  disabled={processingId === req.id}
+                                  className="rounded-lg text-xs"
+                                >
+                                  {processingId === req.id ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : (
+                                    "Dar Vo.Bo."
+                                  )}
+                                </Button>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() =>
+                                    handleDecision(req.id, "aprobada", "hr")
+                                  }
+                                  disabled={processingId === req.id}
+                                  className="rounded-lg text-xs"
+                                >
+                                  {processingId === req.id ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : approvalMode === "two_step" ? (
+                                    "Aprobar RH"
+                                  ) : (
+                                    "Aprobar"
+                                  )}
+                                </Button>
+                              )}
+                            </>
+                          ) : (
+                            req.status === "aprobada" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleDownloadCertificate(req.id)}
+                                disabled={processingId === req.id}
+                                className="rounded-lg text-xs"
+                              >
+                                <Download
+                                  aria-hidden="true"
+                                  className="size-3.5 text-muted-foreground"
+                                />
+                                <span>Constancia PDF</span>
+                              </Button>
+                            )
                           )}
-                        </>
-                      )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
 
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={`/dashboard/company/employees/${req.employeeId}`}
-                          />
-                        }
-                        className="h-9 px-3 text-xs font-bold text-muted-foreground hover:text-foreground rounded-xl cursor-pointer"
-                      >
-                        <span>Ver Expediente</span>
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* Modal: Nueva Solicitud */}
+      {/* Modal: Registrar ausencia manual */}
       <VacationRequestModal
         isOpen={isModalOpen}
         onOpenChange={setIsModalOpen}

@@ -13,21 +13,8 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  HelpCircleIcon,
-  Mail01Icon,
-  UserCheck01Icon,
-  UserGroupIcon,
-  UserRemove01Icon,
-} from "@hugeicons/core-free-icons";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Minus,
-  Plus,
-  TrendingDown,
-  TrendingUp,
-} from "lucide-react";
+import { HelpCircleIcon } from "@hugeicons/core-free-icons";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import {
   Users,
   Search,
@@ -102,6 +89,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import {
   formatMexicoDateShort,
@@ -130,7 +118,6 @@ import { EmployeeDossierModal } from "@/modules/company/components/dossier/emplo
 import { RegisterEmployeeModal } from "@/modules/company/components/employees/register-employee-modal";
 import { EmployeeFiscalModal } from "@/modules/company/components/payroll/employee-fiscal-modal";
 import { EmployeeModuleTour } from "@/modules/company/components/employees/employee-module-tour";
-import { buildMonthlyComparison } from "@/modules/company/utils/kpi-comparison";
 
 export interface EmployeeInvitationItem {
   id: string;
@@ -203,8 +190,10 @@ export function CompanyEmployeesView({
     React.useState<CompanyDepartmentItem[]>(companyDepartments);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [categoryFilter, setCategoryFilter] = React.useState<string>("all");
+  const [frequencyFilter, setFrequencyFilter] = React.useState<string>("all");
+  const [fiscalFilter, setFiscalFilter] = React.useState<string>("all");
   const [cameFromAreas, setCameFromAreas] = React.useState(false);
-  const [statusFilter, setStatusFilter] = React.useState<"Contratado" | "Baja" | "invitaciones">("Contratado");
+  const [statusFilter, setStatusFilter] = React.useState<"todos" | "Baja" | "invitaciones">("todos");
   const [sorting, setSorting] = React.useState<SortingState>([
     { id: "hired_date", desc: true },
   ]);
@@ -423,92 +412,15 @@ export function CompanyEmployeesView({
   const [editDepartment, setEditDepartment] = React.useState<string>("none");
   const [isSavingLabor, setIsSavingLabor] = React.useState(false);
 
-  // Metrics + comparaciones reales mes actual vs mes pasado
+  // Contadores para las tabs
   const metrics = React.useMemo(() => {
     const total = employees.length;
-    const activeEmployees = employees.filter((e) => e.status === "Contratado");
-    const terminatedEmployees = employees.filter((e) => e.status === "Baja");
-    const pendingInvitesList = invitations.filter(
+    const terminated = employees.filter((e) => e.status === "Baja").length;
+    const pendingInvitations = invitations.filter(
       (i) => i.status === "pending" || i.status === "sent"
-    );
+    ).length;
 
-    const active = activeEmployees.length;
-    const terminated = terminatedEmployees.length;
-    const pendingInvitations = pendingInvitesList.length;
-
-    const todayStr = getMexicoDateISO();
-    const [curYear, curMonth, curDay] = todayStr.split("-").map(Number);
-    const curMonthStartStr = `${curYear}-${String(curMonth).padStart(2, "0")}-01`;
-    const prevMonthDate = new Date(Date.UTC(curYear, curMonth - 2, 1));
-    const prevMonthStartStr = prevMonthDate.toISOString().split("T")[0];
-    const prevMonthLastDay = new Date(Date.UTC(curYear, curMonth - 1, 0)).getUTCDate();
-    const prevMonthSameDayStr = `${prevMonthDate.getUTCFullYear()}-${String(
-      prevMonthDate.getUTCMonth() + 1
-    ).padStart(2, "0")}-${String(Math.min(curDay, prevMonthLastDay)).padStart(2, "0")}`;
-
-    const prevMonthTotal = employees.filter((e) => {
-      const refDate = (e.hired_date || "").slice(0, 10);
-      return Boolean(refDate) && refDate < curMonthStartStr;
-    }).length;
-
-    const prevMonthActive = activeEmployees.filter((e) => {
-      const refDate = (e.hired_date || "").slice(0, 10);
-      return Boolean(refDate) && refDate < curMonthStartStr;
-    }).length;
-
-    const curMonthInvites = pendingInvitesList.filter((i) => {
-      const created = (i.created_at || "").slice(0, 10);
-      return Boolean(created) && created >= curMonthStartStr && created <= todayStr;
-    }).length;
-
-    const prevMonthInvites = pendingInvitesList.filter((i) => {
-      const created = (i.created_at || "").slice(0, 10);
-      return (
-        Boolean(created) &&
-        created >= prevMonthStartStr &&
-        created <= prevMonthSameDayStr
-      );
-    }).length;
-
-    const curMonthTerminated = terminatedEmployees.filter((e) => {
-      const refDate = (e.termination_date || e.hired_date || "").slice(0, 10);
-      return Boolean(refDate) && refDate >= curMonthStartStr && refDate <= todayStr;
-    }).length;
-
-    const prevMonthTerminated = terminatedEmployees.filter((e) => {
-      const refDate = (e.termination_date || e.hired_date || "").slice(0, 10);
-      return (
-        Boolean(refDate) &&
-        refDate >= prevMonthStartStr &&
-        refDate <= prevMonthSameDayStr
-      );
-    }).length;
-
-    const categoriesSet = new Set(
-      employees.map((e) => e.vacancy_category || "General")
-    );
-
-    return {
-      total,
-      active,
-      terminated,
-      pendingInvitations,
-      categoriesCount: categoriesSet.size,
-      comparisons: {
-        total: buildMonthlyComparison(total, prevMonthTotal, "nuevos"),
-        active: buildMonthlyComparison(active, prevMonthActive, "nuevos"),
-        invitations: buildMonthlyComparison(
-          curMonthInvites,
-          prevMonthInvites,
-          "nuevas"
-        ),
-        terminated: buildMonthlyComparison(
-          curMonthTerminated,
-          prevMonthTerminated,
-          "bajas"
-        ),
-      },
-    };
+    return { total, terminated, pendingInvitations };
   }, [employees, invitations]);
 
   const categories = React.useMemo(() => {
@@ -528,10 +440,19 @@ export function CompanyEmployeesView({
     return employees.filter((emp) => {
       const matchesCategory =
         categoryFilter === "all" || emp.vacancy_category === categoryFilter;
-      const matchesStatus = emp.status === statusFilter;
-      return matchesCategory && matchesStatus;
+      const matchesStatus =
+        statusFilter === "todos" || emp.status === statusFilter;
+      const matchesFrequency =
+        frequencyFilter === "all" ||
+        (emp.payment_frequency || "quincenal").toLowerCase() === frequencyFilter;
+      const hasCompleteFiscal = Boolean(emp.rfc && emp.curp && emp.nss);
+      const matchesFiscal =
+        fiscalFilter === "all" ||
+        (fiscalFilter === "completo" ? hasCompleteFiscal : !hasCompleteFiscal);
+
+      return matchesCategory && matchesStatus && matchesFrequency && matchesFiscal;
     });
-  }, [employees, categoryFilter, statusFilter]);
+  }, [employees, categoryFilter, statusFilter, frequencyFilter, fiscalFilter]);
 
   const filteredInvitations = React.useMemo(() => {
     return invitations.filter((inv) => {
@@ -547,12 +468,15 @@ export function CompanyEmployeesView({
 
   const isFiltered =
     searchQuery.trim().length > 0 ||
-    categoryFilter !== "all";
+    categoryFilter !== "all" ||
+    frequencyFilter !== "all" ||
+    fiscalFilter !== "all";
 
   const handleClearFilters = () => {
     setSearchQuery("");
     setCategoryFilter("all");
-    setStatusFilter("Contratado");
+    setFrequencyFilter("all");
+    setFiscalFilter("all");
     setSorting([{ id: "hired_date", desc: true }]);
   };
 
@@ -893,45 +817,45 @@ export function CompanyEmployeesView({
         header: ({ column }) => (
           <button
             type="button"
-            className="flex items-center gap-[8px] text-[14px] font-semibold leading-[19px] text-foreground hover:opacity-80 transition-opacity cursor-pointer select-none"
+            className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none"
             onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
           >
             <span>Empleado</span>
             {column.getIsSorted() === "asc" ? (
-              <span className="text-link">↑</span>
+              <span className="text-foreground">↑</span>
             ) : column.getIsSorted() === "desc" ? (
-              <span className="text-link">↓</span>
+              <span className="text-foreground">↓</span>
             ) : (
-              <ArrowUpDown className="size-3.5 opacity-40" />
+              <ArrowUpDown className="size-3.5 opacity-50" />
             )}
           </button>
         ),
         cell: ({ row }) => {
           const emp = row.original;
           return (
-            <div className="flex items-center gap-[10px] py-1 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <Avatar
                 onClick={() => handleOpenDossier(emp)}
-                className="size-[36px] rounded-[12px] bg-sidebar-accent shrink-0 cursor-pointer after:hidden"
+                className="size-8 rounded-lg bg-muted shrink-0 cursor-pointer after:hidden"
               >
                 <AvatarImage
                   src={emp.avatar_url || undefined}
                   alt={emp.full_name}
-                  className="rounded-[12px] object-cover"
+                  className="rounded-lg object-cover"
                 />
-                <AvatarFallback className="rounded-[12px] font-semibold text-[12px] leading-[16px] bg-sidebar-accent text-link">
+                <AvatarFallback className="rounded-lg font-semibold text-xs bg-muted text-foreground">
                   {getInitials(emp.full_name)}
                 </AvatarFallback>
               </Avatar>
-              <div className="min-w-0 flex flex-col gap-px">
+              <div className="min-w-0 flex flex-col">
                 <button
                   type="button"
                   onClick={() => handleOpenDossier(emp)}
-                  className="text-[14px] font-semibold leading-[20px] text-foreground hover:text-link transition-colors truncate block text-left cursor-pointer"
+                  className="text-sm font-medium leading-tight text-foreground hover:text-link transition-colors truncate block text-left cursor-pointer"
                 >
                   {emp.full_name}
                 </button>
-                <p className="text-[12px] font-normal leading-[16px] text-muted-foreground truncate">
+                <p className="text-xs leading-tight text-muted-foreground truncate mt-0.5">
                   {emp.email || emp.phone || "Sin contacto"}
                 </p>
               </div>
@@ -945,14 +869,14 @@ export function CompanyEmployeesView({
         header: ({ column }) => (
           <button
             type="button"
-            className="flex items-center gap-1.5 text-[13px] font-semibold leading-[18px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none"
+            className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none"
             onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
           >
             <span>Puesto y área</span>
             {column.getIsSorted() === "asc" ? (
-              <span className="text-link">↑</span>
+              <span className="text-foreground">↑</span>
             ) : column.getIsSorted() === "desc" ? (
-              <span className="text-link">↓</span>
+              <span className="text-foreground">↓</span>
             ) : null}
           </button>
         ),
@@ -985,7 +909,7 @@ export function CompanyEmployeesView({
         accessorKey: "location",
         id: "location",
         header: () => (
-          <span className="text-[13px] font-semibold leading-[18px] text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             Ubicación
           </span>
         ),
@@ -1002,7 +926,7 @@ export function CompanyEmployeesView({
         accessorKey: "hired_date",
         id: "hired_date",
         header: () => (
-          <span className="text-[13px] font-semibold leading-[18px] text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             Ingreso y antigüedad
           </span>
         ),
@@ -1290,11 +1214,11 @@ export function CompanyEmployeesView({
 
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             onClick={handleExportCSV}
-            className="rounded-lg text-muted-foreground hover:text-foreground"
+            className="rounded-lg"
           >
-            <Download className="size-4" aria-hidden="true" />
+            <Download className="size-4 text-muted-foreground" aria-hidden="true" />
             <span>Exportar CSV</span>
           </Button>
 
@@ -1312,208 +1236,190 @@ export function CompanyEmployeesView({
         </div>
       </div>
 
-      {/* 2. Top Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {[
-          {
-            label: "Total empleados",
-            value: metrics.total,
-            comparison: metrics.comparisons.total,
-            icon: UserGroupIcon,
-            invertTrendColor: false,
-          },
-          {
-            label: "Activos",
-            value: metrics.active,
-            comparison: metrics.comparisons.active,
-            icon: UserCheck01Icon,
-            invertTrendColor: false,
-          },
-          {
-            label: "Invitaciones",
-            value: metrics.pendingInvitations,
-            comparison: metrics.comparisons.invitations,
-            icon: Mail01Icon,
-            invertTrendColor: false,
-          },
-          {
-            label: "Bajas",
-            value: metrics.terminated,
-            comparison: metrics.comparisons.terminated,
-            icon: UserRemove01Icon,
-            invertTrendColor: true,
-          },
-        ].map((card) => {
-          const { trend, label } = card.comparison;
-          const TrendIcon =
-            trend === "up"
-              ? TrendingUp
-              : trend === "down"
-                ? TrendingDown
-                : Minus;
-          const trendClassName =
-            trend === "neutral"
-              ? "text-muted-foreground"
-              : (trend === "up") !== card.invertTrendColor
-                ? "text-success-foreground"
-                : "text-error-foreground";
-
-          return (
-            <div
-              key={card.label}
-              className="bg-card border border-border rounded-xl px-4 py-3 flex flex-col gap-1.5"
+      {/* 2. Directorio sin card: Tabs + búsqueda/filtros + tabla */}
+      <div className="flex flex-col gap-3">
+        {/* Fila de Tabs */}
+        <Tabs
+          value={statusFilter}
+          onValueChange={(val) => {
+            if (val === "todos" || val === "Baja" || val === "invitaciones") {
+              setStatusFilter(val);
+            }
+          }}
+        >
+          <TabsList
+            variant="line"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5"
+          >
+            <TabsTrigger
+              value="todos"
+              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground truncate">
-                  {card.label}
-                </span>
-                <HugeiconsIcon
-                  icon={card.icon}
-                  size={16}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                  className="text-muted-foreground shrink-0"
-                />
-              </div>
-              <span className="text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
-                {card.value}
+              <span>Todos</span>
+              <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {metrics.total}
               </span>
-              <span
-                className={`inline-flex items-center gap-1 text-xs font-medium leading-tight ${trendClassName}`}
-              >
-                <TrendIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                <span className="truncate">{label}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="Baja"
+              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+            >
+              <span>Bajas</span>
+              <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {metrics.terminated}
               </span>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* 3. Directorio Card */}
-      <div className="bg-card border border-border rounded-[16px] overflow-hidden">
-        {/* Controls */}
-        <div className="p-4 flex flex-col gap-[12px]">
-          <h2 className="text-[20px] font-semibold leading-[28px] text-foreground">
-            Directorio
-          </h2>
-
-          {/* Tabs */}
-          <div className="flex items-center gap-[8px] flex-wrap">
-            <button
-              type="button"
-              onClick={() => setStatusFilter("Contratado")}
-              className={cn(
-                "px-[14px] py-[8px] rounded-[8px] text-[14px] font-semibold leading-[20px] transition-colors cursor-pointer",
-                statusFilter === "Contratado"
-                  ? "bg-sidebar-accent text-link"
-                  : "bg-muted text-foreground hover:bg-muted/80"
-              )}
+            </TabsTrigger>
+            <TabsTrigger
+              value="invitaciones"
+              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
             >
-              Activos · {metrics.active}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter("invitaciones")}
-              className={cn(
-                "px-[14px] py-[8px] rounded-[8px] text-[14px] font-semibold leading-[20px] transition-colors cursor-pointer",
-                statusFilter === "invitaciones"
-                  ? "bg-sidebar-accent text-link"
-                  : "bg-muted text-foreground hover:bg-muted/80"
-              )}
-            >
-              Invitaciones · {metrics.pendingInvitations}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter("Baja")}
-              className={cn(
-                "px-[14px] py-[8px] rounded-[8px] text-[14px] font-semibold leading-[20px] transition-colors cursor-pointer",
-                statusFilter === "Baja"
-                  ? "bg-sidebar-accent text-link"
-                  : "bg-muted text-foreground hover:bg-muted/80"
-              )}
-            >
-              Bajas · {metrics.terminated}
-            </button>
-          </div>
-
-          {/* Search & Area Filter */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-[12px]">
-            <div className="flex flex-col gap-[4px] flex-1 max-w-[504px]">
-              <label
-                htmlFor="employees-search"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
-                Buscar empleados
-              </label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none" />
-                <input
-                  id="employees-search"
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Nombre, puesto, ubicación o teléfono"
-                  className="h-[44px] w-full rounded-[8px] border border-input bg-card pl-[36px] pr-[34px] text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                    aria-label="Limpiar búsqueda"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-[4px] w-full sm:w-[234px]">
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                Área
+              <span>Invitaciones</span>
+              <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {metrics.pendingInvitations}
               </span>
-              <Select
-                value={categoryFilter}
-                onValueChange={(val) => setCategoryFilter(val || "all")}
-              >
-                <SelectTrigger className="w-full h-[44px] rounded-[8px] border border-input bg-card px-3 text-[14px] font-normal text-foreground">
-                  <SelectValue placeholder="Todas las áreas">
-                    {categoryFilter === "all" ? "Todas las áreas" : categoryFilter}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    value="all"
-                    className="text-[13px] font-medium cursor-pointer"
-                  >
-                    Todas las áreas ({employees.length})
-                  </SelectItem>
-                  {categories.map((cat) => (
-                    <SelectItem
-                      key={cat}
-                      value={cat}
-                      className="text-[13px] font-medium cursor-pointer"
-                    >
-                      {cat}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-            {isFiltered && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleClearFilters}
-                className="h-[44px] px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+        {/* Fila de búsqueda, 3 filtros y contador */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Input Search */}
+          <div className="relative w-full sm:w-64">
+            <Search
+              aria-hidden="true"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none"
+            />
+            <input
+              id="employees-search"
+              type="text"
+              aria-label="Buscar empleados"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar empleado..."
+              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Limpiar búsqueda"
               >
-                <RotateCcw className="size-3.5" />
-                <span>Limpiar</span>
-              </Button>
+                <X className="size-3.5" />
+              </button>
             )}
           </div>
+
+          {/* Filtro 1: Área */}
+          <Select
+            value={categoryFilter}
+            onValueChange={(val) => setCategoryFilter(val || "all")}
+          >
+            <SelectTrigger
+              aria-label="Filtrar por área"
+              className="h-9 w-full sm:w-40 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            >
+              <SelectValue placeholder="Área">
+                {categoryFilter === "all" ? "Área: Todas" : categoryFilter}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-sm cursor-pointer">
+                Todas las áreas
+              </SelectItem>
+              {categories.map((cat) => (
+                <SelectItem key={cat} value={cat} className="text-sm cursor-pointer">
+                  {cat}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Filtro 2: Frecuencia de pago */}
+          <Select
+            value={frequencyFilter}
+            onValueChange={(val) => setFrequencyFilter(val || "all")}
+          >
+            <SelectTrigger
+              aria-label="Filtrar por frecuencia de pago"
+              className="h-9 w-full sm:w-40 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            >
+              <SelectValue placeholder="Pago">
+                {frequencyFilter === "all"
+                  ? "Pago: Todos"
+                  : frequencyFilter === "semanal"
+                    ? "Semanal"
+                    : frequencyFilter === "quincenal"
+                      ? "Quincenal"
+                      : "Mensual"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-sm cursor-pointer">
+                Todas las frecuencias
+              </SelectItem>
+              <SelectItem value="semanal" className="text-sm cursor-pointer">
+                Semanal
+              </SelectItem>
+              <SelectItem value="quincenal" className="text-sm cursor-pointer">
+                Quincenal
+              </SelectItem>
+              <SelectItem value="mensual" className="text-sm cursor-pointer">
+                Mensual
+              </SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Filtro 3: Expediente fiscal */}
+          <Select
+            value={fiscalFilter}
+            onValueChange={(val) => setFiscalFilter(val || "all")}
+          >
+            <SelectTrigger
+              aria-label="Filtrar por expediente fiscal"
+              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            >
+              <SelectValue placeholder="Fiscal">
+                {fiscalFilter === "all"
+                  ? "Fiscal: Todos"
+                  : fiscalFilter === "completo"
+                    ? "Fiscal completo"
+                    : "Fiscal pendiente"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-sm cursor-pointer">
+                Todos los expedientes
+              </SelectItem>
+              <SelectItem value="completo" className="text-sm cursor-pointer">
+                Expediente completo
+              </SelectItem>
+              <SelectItem value="incompleto" className="text-sm cursor-pointer">
+                Pendiente de datos
+              </SelectItem>
+            </SelectContent>
+          </Select>
+
+          {isFiltered && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+            >
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              <span>Limpiar</span>
+            </Button>
+          )}
+
+          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+            {statusFilter === "invitaciones"
+              ? `Mostrando ${filteredInvitations.length} de ${invitations.length}`
+              : `Mostrando ${totalFilteredRows} de ${
+                  statusFilter === "Baja" ? metrics.terminated : metrics.total
+                }`}
+          </span>
         </div>
 
         {/* 3. DataTable Body & Empty State */}
@@ -1550,28 +1456,28 @@ export function CompanyEmployeesView({
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-muted/40 hover:bg-muted/40 border-b border-border/40">
-                      <TableHead className="py-3 px-4 text-[11px] font-bold text-muted-foreground uppercase">
-                        Empleado Invitado
+                    <TableRow className="bg-transparent hover:bg-transparent border-b border-border">
+                      <TableHead className="h-10 px-3 pl-1 text-xs font-medium text-muted-foreground">
+                        Empleado invitado
                       </TableHead>
-                      <TableHead className="py-3 px-4 text-[11px] font-bold text-muted-foreground uppercase">
-                        Puesto / Cargo
+                      <TableHead className="h-10 px-3 text-xs font-medium text-muted-foreground">
+                        Puesto
                       </TableHead>
-                      <TableHead className="py-3 px-4 text-[11px] font-bold text-muted-foreground uppercase">
+                      <TableHead className="h-10 px-3 text-xs font-medium text-muted-foreground">
                         Condiciones
                       </TableHead>
-                      <TableHead className="py-3 px-4 text-[11px] font-bold text-muted-foreground uppercase">
+                      <TableHead className="h-10 px-3 text-xs font-medium text-muted-foreground">
                         Vigencia
                       </TableHead>
-                      <TableHead className="py-3 px-4 text-[11px] font-bold text-muted-foreground uppercase">
+                      <TableHead className="h-10 px-3 text-xs font-medium text-muted-foreground">
                         Estatus
                       </TableHead>
-                      <TableHead className="py-3 px-4 text-[11px] font-bold text-muted-foreground uppercase text-right">
+                      <TableHead className="h-10 px-3 pr-1 text-xs font-medium text-muted-foreground text-right">
                         Acciones
                       </TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody className="divide-y divide-border/30">
+                  <TableBody className="divide-y divide-border/60">
                     {filteredInvitations.map((inv) => {
                       const isExpired =
                         inv.status === "expired" ||
@@ -2002,13 +1908,13 @@ export function CompanyEmployeesView({
               {/* Desktop Full TanStack Table View (>= md) */}
               <div className="hidden md:block overflow-x-auto">
                 <Table className="w-full">
-                  <TableHeader className="bg-muted border-b border-border">
+                  <TableHeader className="bg-transparent border-b border-border">
                     {table.getHeaderGroups().map((headerGroup) => (
                       <TableRow key={headerGroup.id} className="hover:bg-transparent border-none">
                         {headerGroup.headers.map((header) => (
                           <TableHead
                             key={header.id}
-                            className="py-3 px-4 h-auto"
+                            className="h-10 px-3 first:pl-1 last:pr-1 text-xs font-medium text-muted-foreground"
                           >
                             {header.isPlaceholder
                               ? null
@@ -2021,18 +1927,21 @@ export function CompanyEmployeesView({
                       </TableRow>
                     ))}
                   </TableHeader>
-                  <TableBody className="divide-y divide-border">
+                  <TableBody className="divide-y divide-border/60">
                     {tableRows.map((row) => (
                       <TableRow
                         key={row.id}
                         onClick={() => handleOpenDossier(row.original)}
                         className={cn(
-                          "hover:bg-muted/40 transition-colors cursor-pointer min-h-[60px] border-border",
+                          "hover:bg-muted/40 transition-colors cursor-pointer border-border/60",
                           row.original.status === "Baja" && "opacity-75"
                         )}
                       >
                         {row.getVisibleCells().map((cell) => (
-                          <TableCell key={cell.id} className="py-[9px] px-4">
+                          <TableCell
+                            key={cell.id}
+                            className="py-2.5 px-3 first:pl-1 last:pr-1"
+                          >
                             {flexRender(
                               cell.column.columnDef.cell,
                               cell.getContext()
@@ -2046,34 +1955,38 @@ export function CompanyEmployeesView({
               </div>
 
               {/* Pagination Footer */}
-              <div className="p-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[13px] font-normal leading-[18px] text-muted-foreground">
+              <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   {rangeStart}–{rangeEnd} de {totalFilteredRows}{" "}
-                  {statusFilter === "Contratado" ? "empleados activos" : "bajas"}
+                  {statusFilter === "Baja" ? "bajas" : "empleados"}
                 </span>
 
-                <div className="flex items-center gap-[8px]">
-                  <button
+                <div className="flex items-center gap-1.5">
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon-sm"
                     onClick={() => table.previousPage()}
                     disabled={!table.getCanPreviousPage()}
                     aria-label="Página anterior"
-                    className="size-[36px] rounded-[8px] bg-muted text-foreground inline-flex items-center justify-center hover:bg-muted/80 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="rounded-lg"
                   >
                     <ChevronLeft className="size-4" />
-                  </button>
-                  <span className="text-[13px] font-medium leading-[18px] text-foreground px-1">
+                  </Button>
+                  <span className="text-xs font-medium text-foreground px-2 tabular-nums">
                     Página {pageIndex + 1} de {Math.max(1, pageCount)}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon-sm"
                     onClick={() => table.nextPage()}
                     disabled={!table.getCanNextPage()}
                     aria-label="Página siguiente"
-                    className="size-[36px] rounded-[8px] bg-muted text-foreground inline-flex items-center justify-center hover:bg-muted/80 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="rounded-lg"
                   >
                     <ChevronRight className="size-4" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             </>
