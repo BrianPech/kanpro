@@ -22,7 +22,7 @@ import {
   LogOutIcon,
   Building2Icon,
 } from "@/components/ui/icons";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "@/components/ui/sidebar";
 import { CompanySettingsModal } from "../company-settings-dialog";
@@ -110,6 +110,25 @@ export function CompanyTopbarUser({
     }
 
     fetchUserData();
+
+    const handleProfileUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ name?: string; avatar?: string }>)
+        .detail;
+      if (!detail) return;
+      setUserData((prev) => ({
+        ...prev,
+        name: detail.name ? detail.name : prev.name,
+        avatar: detail.avatar !== undefined ? detail.avatar : prev.avatar,
+      }));
+    };
+
+    window.addEventListener("kanpro:user-profile-updated", handleProfileUpdated);
+    return () => {
+      window.removeEventListener(
+        "kanpro:user-profile-updated",
+        handleProfileUpdated
+      );
+    };
   }, [initialName, usePersonalProfile]);
 
   const handleLogout = () => {
@@ -156,17 +175,19 @@ export function CompanyTopbarUser({
                 : "size-full rounded-full after:hidden"
           }
         >
-          <AvatarImage
-            src={userData.avatar}
-            alt=""
-            className={
-              isSidebar
-                ? "rounded-lg object-cover"
-                : showName
-                  ? "rounded-[12px] object-cover"
-                  : "object-cover"
-            }
-          />
+          {userData.avatar && (
+            <AvatarImage
+              src={userData.avatar}
+              alt=""
+              className={
+                isSidebar
+                  ? "rounded-lg object-cover"
+                  : showName
+                    ? "rounded-[12px] object-cover"
+                    : "object-cover"
+              }
+            />
+          )}
           <AvatarFallback
             className={
               isSidebar
@@ -212,11 +233,13 @@ export function CompanyTopbarUser({
         {/* Header: User Summary */}
         <div className="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
           <Avatar className="size-8 rounded-lg shrink-0 after:hidden">
-            <AvatarImage
-              src={userData.avatar}
-              alt=""
-              className="rounded-lg object-cover"
-            />
+            {userData.avatar && (
+              <AvatarImage
+                src={userData.avatar}
+                alt=""
+                className="rounded-lg object-cover"
+              />
+            )}
             <AvatarFallback className="rounded-lg bg-sidebar-accent text-sidebar-accent-foreground font-semibold text-xs">
               {initials}
             </AvatarFallback>
@@ -235,6 +258,14 @@ export function CompanyTopbarUser({
 
         {/* Navigation Items */}
         <DropdownMenuGroup>
+          <DropdownMenuItem
+            onClick={() => router.push("/dashboard/company/account")}
+            className="gap-2 p-2 rounded-md cursor-pointer text-sm"
+          >
+            <User className="size-4 text-muted-foreground shrink-0" />
+            <span className="truncate">Mi perfil</span>
+          </DropdownMenuItem>
+
           <DropdownMenuItem
             onClick={() => router.push("/dashboard/company/profile")}
             className="gap-2 p-2 rounded-md cursor-pointer text-sm"
