@@ -47,7 +47,7 @@ export function CandidateLeavesView({ initialData }: CandidateLeavesViewProps) {
     try {
       setDownloadingId(requestId);
       const res = await generateCandidateLeaveCertificateAction(requestId);
-      if (!res.success || !res.data) {
+      if (!res.success) {
         toast.error("No se pudo descargar la constancia", {
           description: res.error,
         });
@@ -112,356 +112,315 @@ export function CandidateLeavesView({ initialData }: CandidateLeavesViewProps) {
     );
   }
 
-  const { balance, companyName, companyLogoUrl, jobTitle, department, requests } = initialData;
+  const { balance, companyName, requests } = initialData;
+
+  const pendingDaysCount = requests
+    .filter((r) => r.status === "pendiente" || r.status === "visto_bueno")
+    .reduce((acc, r) => acc + (Number(r.totalWorkingDays) || 0), 0);
+
+  const pendingReqCount = requests.filter(
+    (r) => r.status === "pendiente" || r.status === "visto_bueno"
+  ).length;
+  const resolvedReqCount = requests.filter(
+    (r) => r.status === "aprobada" || r.status === "rechazada"
+  ).length;
 
   const filteredRequests = requests.filter((req) => {
     if (statusFilter === "all") return true;
+    if (statusFilter === "in_progress") {
+      return req.status === "pendiente" || req.status === "visto_bueno";
+    }
+    if (statusFilter === "resolved") {
+      return req.status === "aprobada" || req.status === "rechazada";
+    }
     return req.status === statusFilter;
   });
 
+  const totalEntitled = balance?.totalDaysAccruedLFT ?? 12;
+  const daysTaken = balance?.daysTaken ?? 0;
+  const usedPercent =
+    totalEntitled > 0 ? Math.min(100, Math.round((daysTaken / totalEntitled) * 100)) : 0;
+
   return (
-    <div className="flex-grow min-h-full px-6 sm:px-10 lg:px-14 pt-6 pb-28 md:pb-8 max-w-5xl mx-auto w-full space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      {/* 1. Header with Company Badge & Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/40">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Autoservicio del Colaborador
-            </span>
-            <Badge variant="outline" className="text-[10px] font-bold border-primary/30 text-primary bg-primary/10 rounded-3xl">
-              Art. 76 LFT
-            </Badge>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight flex items-center gap-2.5">
-            <Plane className="size-7 text-primary" />
-            <span>Mis Vacaciones & Permisos</span>
+    <div className="flex-grow min-h-full max-w-4xl mx-auto w-full space-y-5 pb-28 md:pb-8">
+      {/* 1. Header M3 ligero (en móvil sin duplicar título de la Top App Bar) */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h1 className="hidden md:block text-2xl font-bold tracking-tight text-foreground">
+            Vacaciones y Permisos
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground font-semibold flex items-center gap-1.5">
-            <span>{jobTitle}</span>
-            <span>•</span>
-            <span>{companyName}</span>
-            <span>•</span>
-            <span>Antigüedad: {balance?.formattedSeniority || "1er Año"}</span>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Consulta tu saldo LFT y solicita días de descanso o permisos.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
-            variant="outline"
-            size="sm"
+            type="button"
+            variant="ghost"
+            size="icon"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="rounded-4xl size-12 md:size-9 p-0 flex items-center justify-center border-border/70 cursor-pointer"
             aria-label="Actualizar solicitudes"
+            className="size-12 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
           >
-            <RotateCw className={cn("size-4", isRefreshing && "animate-spin")} />
+            <RotateCw className={cn("size-5", isRefreshing && "animate-spin")} />
           </Button>
 
           <Button
+            type="button"
             onClick={() => setIsModalOpen(true)}
-            className="rounded-4xl text-xs font-semibold min-h-12 md:min-h-9 px-4 gap-1.5 bg-primary text-primary-foreground shadow-2xs cursor-pointer active:scale-95 transition-all"
+            className="hidden md:inline-flex rounded-full text-sm font-semibold min-h-12 px-5 gap-2 bg-primary text-primary-foreground cursor-pointer"
           >
             <Plus className="size-4" />
-            <span>Solicitar Vacaciones o Permiso</span>
+            <span>Solicitar Permiso</span>
           </Button>
         </div>
       </div>
 
-      {/* 2. 4 Metrics Cards (LFT Dignas Balance) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Card 1: Saldo Disponible (Hero) */}
-        <Card className="p-4 sm:p-5 rounded-4xl bg-primary/5 dark:bg-primary/10 border border-primary/20 space-y-2 relative overflow-hidden shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground">Saldo Disponible</span>
-            <div className="size-7 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <Plane className="size-3.5" />
-            </div>
-          </div>
-          <div className="space-y-0.5">
-            <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-              {balance?.daysAvailable ?? 0}
-              <span className="text-xs font-semibold text-muted-foreground ml-1">días hábiles</span>
-            </div>
-            <p className="text-[11px] text-muted-foreground font-medium">Listos para solicitar</p>
-          </div>
-        </Card>
-
-        {/* Card 2: Días por Antigüedad LFT */}
-        <Card className="p-4 sm:p-5 rounded-4xl bg-card border-border/70 space-y-2 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground">Derecho LFT</span>
-            <div className="size-7 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <Sparkles className="size-3.5" />
-            </div>
-          </div>
-          <div className="space-y-0.5">
-            <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-              {balance?.totalDaysAccruedLFT ?? 12}
-              <span className="text-xs font-semibold text-muted-foreground ml-1">días/año</span>
-            </div>
-            <p className="text-[11px] text-muted-foreground font-medium">Vacaciones Dignas Art. 76</p>
-          </div>
-        </Card>
-
-        {/* Card 3: Días en Revisión */}
-        <Card className="p-4 sm:p-5 rounded-4xl bg-card border-border/70 space-y-2 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground">En Revisión</span>
-            <div className="size-7 rounded-2xl bg-muted text-foreground flex items-center justify-center">
-              <Clock className="size-3.5" />
-            </div>
-          </div>
-          <div className="space-y-0.5">
-            <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-              {requests
-                .filter((r) => r.status === "pendiente" || r.status === "visto_bueno")
-                .reduce((acc, r) => acc + (Number(r.totalWorkingDays) || 0), 0)}
-              <span className="text-xs font-semibold text-muted-foreground ml-1">días</span>
-            </div>
-            <p className="text-[11px] text-muted-foreground font-medium">Pendientes de RH</p>
-          </div>
-        </Card>
-
-        {/* Card 4: Días Gozados / Aprobados */}
-        <Card className="p-4 sm:p-5 rounded-4xl bg-card border-border/70 space-y-2 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground">Días Gozados</span>
-            <div className="size-7 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <CheckCircle2 className="size-3.5" />
-            </div>
-          </div>
-          <div className="space-y-0.5">
-            <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-              {balance?.daysTaken ?? 0}
-              <span className="text-xs font-semibold text-muted-foreground ml-1">días</span>
-            </div>
-            <p className="text-[11px] text-muted-foreground font-medium">Aprobados este periodo</p>
-          </div>
-        </Card>
-      </div>
-
-      {/* 3. Prima Vacacional & Vencimiento Art. 80 / Art. 81 LFT */}
-      {balance && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-          <Card className="p-4 sm:p-5 rounded-4xl bg-card border-border/70 space-y-1.5 shadow-xs">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Prima Vacacional (Art. 80 LFT)
+      {/* 2. Tarjeta Única de Saldo Vacacional M3 + Detalle LFT integrado */}
+      <Card className="p-4 sm:p-5 rounded-2xl bg-card border-border space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Saldo Vacacional LFT
             </span>
-            <p className="text-base sm:text-lg font-extrabold text-foreground">
-              {Math.round((balance.vacationPremiumRate ?? 0.25) * 100)}% mínimo legal
-              {balance.vacationPremiumEstimatedAmount > 0 && (
-                <span className="text-primary ml-2">
-                  • Est. ${balance.vacationPremiumEstimatedAmount.toLocaleString("es-MX", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })} MXN
-                </span>
-              )}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Derecho aplicable sobre los días de vacaciones disfrutados en el ciclo vigente.
-            </p>
-          </Card>
-
-          <Card className="p-4 sm:p-5 rounded-4xl bg-card border-border/70 space-y-1.5 shadow-xs">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Vigencia y Vencimiento (Art. 81 y 516 LFT)
-            </span>
-            <p className="text-sm font-extrabold text-foreground">
-              Ventana de concesión (6 meses):{" "}
-              <span className="text-primary">
-                {formatMexicoDateShort(balance.enjoymentWindowEndDate)}
+            <div className="flex items-baseline gap-2">
+              <span className="text-3xl font-bold text-foreground tabular-nums">
+                {balance?.daysAvailable ?? 0}
               </span>
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Fecha límite antes de prescripción:{" "}
-              <strong className="text-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
+                días disponibles
+              </span>
+            </div>
+          </div>
+          <div className="size-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Palmtree className="size-5" aria-hidden="true" />
+          </div>
+        </div>
+
+        {/* Barra de progreso tonal */}
+        <div className="space-y-2">
+          <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${usedPercent}%` }}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
+            <div>
+              <span className="text-muted-foreground block">Derecho LFT</span>
+              <span className="font-semibold text-foreground">{totalEntitled} días/año</span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block">Gozados</span>
+              <span className="font-semibold text-foreground">{daysTaken} días</span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block">En trámite</span>
+              <span className="font-semibold text-foreground">{pendingDaysCount} días</span>
+            </div>
+          </div>
+        </div>
+
+        {balance && (
+          <details className="pt-3 border-t border-border">
+            <summary className="min-h-12 -my-2 flex items-center justify-between gap-2 text-xs font-semibold text-primary cursor-pointer select-none list-none">
+              <span className="flex items-center gap-1.5">
+                <Info className="size-4 shrink-0" aria-hidden="true" />
+                <span>Ver prima vacacional y vigencia LFT</span>
+              </span>
+              <span className="text-muted-foreground">Detalle</span>
+            </summary>
+            <div className="pt-3 space-y-2 text-xs text-muted-foreground">
+              <p>
+                <strong className="text-foreground">Prima Vacacional (Art. 80 LFT):</strong>{" "}
+                {Math.round((balance.vacationPremiumRate ?? 0.25) * 100)}% mínimo legal
+                {balance.vacationPremiumEstimatedAmount > 0 && (
+                  <span className="text-primary font-semibold">
+                    {" "}· Est. $
+                    {balance.vacationPremiumEstimatedAmount.toLocaleString("es-MX", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}{" "}
+                    MXN
+                  </span>
+                )}
+              </p>
+              <p>
+                <strong className="text-foreground">Ventana 6 meses:</strong>{" "}
+                {formatMexicoDateShort(balance.enjoymentWindowEndDate)} ·{" "}
+                <strong className="text-foreground">Prescripción:</strong>{" "}
                 {formatMexicoDateShort(balance.prescriptionEndDate)}
-              </strong>{" "}
-              • Próximo aniversario: {formatMexicoDateShort(balance.nextAnniversaryDate)}
-            </p>
-          </Card>
-        </div>
-      )}
+              </p>
+            </div>
+          </details>
+        )}
+      </Card>
 
-      {/* 3b. LFT Legal Information Banner */}
-      <div className="p-4 rounded-3xl bg-primary/5 border border-primary/20 flex items-start gap-3 text-xs leading-relaxed text-muted-foreground">
-        <Info className="size-4.5 text-primary shrink-0 mt-0.5" />
-        <div>
-          <span className="font-extrabold text-foreground mr-1">
-            Conforme a la Ley Federal del Trabajo (Reforma de Vacaciones Dignas):
-          </span>
-          Los colaboradores disfrutan de un mínimo de 12 días laborables pagados al cumplir el primer año de servicios, aumentando en dos días laborables por cada año subsecuente hasta llegar a veinte, y dos días por cada cinco años a partir del sexto año. Los domingos y días de descanso reglamentarios no se computan como días de vacaciones.
-        </div>
-      </div>
-
-      {/* 4. Filter Chips & History Section */}
+      {/* 3. M3 Segmented Button (3 pestañas sin scrollbar horizontal) */}
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-lg sm:text-xl font-extrabold text-foreground tracking-tight flex items-center gap-2">
-            <CalendarDays className="size-5 text-primary" />
-            <span>Historial de Solicitudes ({requests.length})</span>
-          </h2>
-
-          <div className="flex flex-wrap items-center gap-2 max-w-full">
-            {[
-              { id: "all", label: "Todas" },
-              { id: "pendiente", label: "En Revisión" },
-              { id: "visto_bueno", label: "Con Vo.Bo. Líder" },
-              { id: "aprobada", label: "Aprobadas" },
-              { id: "rechazada", label: "Rechazadas" },
-            ].map((chip) => (
+        <div
+          role="tablist"
+          aria-label="Filtrar solicitudes de permisos"
+          className="grid grid-cols-3 gap-1 p-1 rounded-full bg-muted/50 border border-border"
+        >
+          {(
+            [
+              { id: "all", label: "Todas", count: requests.length },
+              { id: "in_progress", label: "En trámite", count: pendingReqCount },
+              { id: "resolved", label: "Resueltas", count: resolvedReqCount },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
               <button
-                key={chip.id}
+                key={tab.id}
                 type="button"
-                onClick={() => setStatusFilter(chip.id)}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setStatusFilter(tab.id)}
                 className={cn(
-                  "min-h-12 md:min-h-9 px-3.5 py-2 rounded-3xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer",
-                  statusFilter === chip.id
+                  "min-h-12 px-2 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap",
+                  active
                     ? "bg-primary text-primary-foreground shadow-xs"
-                    : "bg-card hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-border/70"
+                    : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                {chip.label}
+                <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    "text-[11px] font-bold px-1.5 py-0.5 rounded-full leading-none",
+                    active
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-background text-muted-foreground"
+                  )}
+                >
+                  {tab.count}
+                </span>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
 
+        {/* 4. Lista de Solicitudes o Estado Vacío sobre el fondo */}
         {filteredRequests.length === 0 ? (
-          <div className="py-14 px-6 flex flex-col items-center justify-center text-center space-y-3 bg-card border border-border/80 rounded-4xl p-8">
-            <div className="size-14 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
-              <Calendar className="size-7 stroke-[1.5]" />
+          <div className="py-10 px-4 flex flex-col items-center justify-center text-center space-y-3">
+            <div className="size-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+              <Calendar className="size-7 stroke-[1.75]" aria-hidden="true" />
             </div>
-            <h4 className="text-base font-bold text-foreground">
-              {statusFilter === "all" ? "Aún no tienes solicitudes registradas" : "Sin solicitudes en esta categoría"}
-            </h4>
-            <p className="text-xs text-muted-foreground max-w-sm">
-              Programa tus periodos de descanso con anticipación para facilitar la coordinación con tu equipo de trabajo.
+            <h2 className="text-base font-bold text-foreground">
+              {statusFilter === "all"
+                ? "Aún no tienes solicitudes"
+                : "Sin solicitudes en esta categoría"}
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground max-w-sm leading-relaxed">
+              Programa tus vacaciones o permisos con anticipación para coordinar con tu equipo.
             </p>
-            <Button
-              size="sm"
-              onClick={() => setIsModalOpen(true)}
-              className="mt-2 rounded-4xl text-xs font-semibold h-9 px-4 bg-primary text-primary-foreground shadow-2xs cursor-pointer"
-            >
-              Crear Solicitud
-            </Button>
           </div>
         ) : (
           <div className="space-y-3">
             {filteredRequests.map((req) => (
-              <div
+              <article
                 key={req.id}
-                className="p-4 sm:p-5 rounded-4xl bg-card border border-border/70 shadow-xs hover:border-border transition-all space-y-3"
+                className="p-4 sm:p-5 rounded-2xl bg-card border border-border space-y-3"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-3">
-                    <div className={cn(
-                      "size-10 rounded-3xl flex items-center justify-center shrink-0",
-                      req.status === "aprobada"
-                        ? "bg-primary/10 text-primary"
-                        : req.status === "rechazada"
-                        ? "bg-destructive/10 text-destructive"
-                        : "bg-muted text-foreground"
-                    )}>
-                      {req.status === "aprobada" ? (
-                        <CheckCircle2 className="size-5" />
-                      ) : req.status === "rechazada" ? (
-                        <XCircle className="size-5" />
-                      ) : (
-                        <Clock className="size-5" />
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-sm text-foreground">
-                          {req.typeLabel}
-                        </span>
-                        <Badge variant="outline" className="text-[10px] font-bold px-2 py-0 border-border/80 rounded-3xl">
-                          {req.totalWorkingDays} día{req.totalWorkingDays !== 1 ? "s" : ""} hábiles
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground font-medium flex items-center gap-1.5 mt-0.5">
-                        <Calendar className="size-3.5" />
-                        <span>
-                          {req.startDate} al {req.endDate}
-                        </span>
-                      </p>
-                    </div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="font-bold text-sm sm:text-base text-foreground leading-snug">
+                      {req.typeLabel}
+                    </h3>
+                    <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="size-3.5 shrink-0" aria-hidden="true" />
+                        {req.startDate} al {req.endDate}
+                      </span>
+                      <span>·</span>
+                      <span className="font-semibold text-foreground">
+                        {req.totalWorkingDays} día{req.totalWorkingDays !== 1 ? "s" : ""} hábiles
+                      </span>
+                    </p>
                   </div>
 
-                  {/* Status badge */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {req.status === "aprobada" ? (
-                      <>
-                        <Badge variant="outline" className="bg-primary/10 text-primary border border-primary/20 text-xs font-semibold gap-1 px-2.5 py-1 rounded-3xl">
-                          <CheckCircle2 className="size-3.5" />
-                          <span>Aprobada por RH</span>
-                        </Badge>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={downloadingId === req.id}
-                          onClick={() => handleDownloadCertificate(req.id)}
-                          className="rounded-3xl min-h-12 px-3.5 text-xs font-bold gap-1.5 cursor-pointer"
-                        >
-                          <Download className="size-3.5" />
-                          <span>
-                            {downloadingId === req.id
-                              ? "Generando..."
-                              : "Constancia Oficial PDF"}
-                          </span>
-                        </Button>
-                      </>
-                    ) : req.status === "visto_bueno" ? (
-                      <Badge variant="outline" className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-xs font-semibold gap-1 px-2.5 py-1 rounded-3xl">
-                        <CheckCircle2 className="size-3.5" />
-                        <span>Vo.Bo. Líder • Por aprobar RH</span>
-                      </Badge>
-                    ) : req.status === "rechazada" ? (
-                      <Badge variant="outline" className="bg-destructive/10 text-destructive border border-destructive/20 text-xs font-semibold gap-1 px-2.5 py-1 rounded-3xl">
-                        <XCircle className="size-3.5" />
-                        <span>Rechazada</span>
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="bg-muted text-foreground border border-border/80 text-xs font-semibold gap-1 px-2.5 py-1 rounded-3xl">
-                        <Clock className="size-3.5" />
-                        <span>En Revisión</span>
-                      </Badge>
-                    )}
-                  </div>
+                  {req.status === "aprobada" ? (
+                    <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs font-semibold gap-1 px-2.5 py-1 rounded-full shrink-0">
+                      <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                      <span>Aprobada</span>
+                    </Badge>
+                  ) : req.status === "visto_bueno" ? (
+                    <Badge variant="outline" className="bg-blue-500/10 text-blue-600 dark:text-blue-300 border-blue-500/30 text-xs font-semibold gap-1 px-2.5 py-1 rounded-full shrink-0">
+                      <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                      <span>Vo.Bo. Líder</span>
+                    </Badge>
+                  ) : req.status === "rechazada" ? (
+                    <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/20 text-xs font-semibold gap-1 px-2.5 py-1 rounded-full shrink-0">
+                      <XCircle className="size-3.5" aria-hidden="true" />
+                      <span>Rechazada</span>
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="bg-muted text-foreground border-border text-xs font-semibold gap-1 px-2.5 py-1 rounded-full shrink-0">
+                      <Clock className="size-3.5" aria-hidden="true" />
+                      <span>En revisión</span>
+                    </Badge>
+                  )}
                 </div>
 
-                {/* Reason / Notes */}
                 {req.reason && (
-                  <p className="text-xs text-muted-foreground bg-muted/40 p-2.5 rounded-2xl border border-border/40">
-                    <span className="font-bold text-foreground mr-1">Observaciones:</span>
+                  <p className="text-xs text-muted-foreground bg-muted/40 px-3 py-2 rounded-xl">
+                    <span className="font-semibold text-foreground mr-1">Motivo:</span>
                     {req.reason}
                   </p>
                 )}
 
-                {/* Rejection Feedback Note */}
                 {req.status === "rechazada" && req.rejectionReason && (
-                  <div className="p-3 rounded-2xl bg-destructive/10 border border-destructive/20 text-xs text-destructive space-y-1">
-                    <span className="font-bold block">Motivo de resolución de RH:</span>
-                    <p className="text-[11px] leading-relaxed">
-                      &ldquo;{req.rejectionReason}&rdquo;
-                    </p>
+                  <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-xs text-destructive space-y-1">
+                    <span className="font-semibold block">Motivo de resolución:</span>
+                    <p className="leading-relaxed">&ldquo;{req.rejectionReason}&rdquo;</p>
                   </div>
                 )}
 
-                {/* Footer details */}
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground/80 pt-1 border-t border-border/30">
+                {req.status === "aprobada" && req.requestType === "vacaciones" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={downloadingId === req.id}
+                    onClick={() => handleDownloadCertificate(req.id)}
+                    className="w-full sm:w-auto rounded-full min-h-12 px-5 text-sm font-semibold gap-2 cursor-pointer"
+                  >
+                    <Download className="size-4" aria-hidden="true" />
+                    <span>
+                      {downloadingId === req.id
+                        ? "Generando PDF..."
+                        : "Descargar Constancia PDF"}
+                    </span>
+                  </Button>
+                )}
+
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2 border-t border-border">
                   <span>Solicitada el {req.requestedAt}</span>
                   {req.reviewedAt && (
-                    <span>Revisada el {req.reviewedAt} {req.reviewedBy ? `por ${req.reviewedBy}` : ""}</span>
+                    <span>
+                      Revisada {req.reviewedAt}
+                      {req.reviewedBy ? ` · ${req.reviewedBy}` : ""}
+                    </span>
                   )}
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
+      </div>
+
+      {/* M3 Extended FAB al alcance del pulgar en móvil (encima de la cápsula inferior) */}
+      <div className="md:hidden fixed bottom-[96px] right-5 z-40">
+        <Button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="min-h-[56px] px-5 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 transition-transform"
+        >
+          <Plus className="size-5" aria-hidden="true" />
+          <span>Solicitar</span>
+        </Button>
       </div>
 
       {/* Leave Request Modal */}

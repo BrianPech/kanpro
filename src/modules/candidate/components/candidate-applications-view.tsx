@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowRight01Icon,
@@ -16,6 +18,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { respondToInterviewAction } from "../actions/interviews";
+import { withdrawApplicationAction } from "../actions/applications";
+import { RescheduleInterviewModal } from "./interviews/reschedule-interview-modal";
 import type {
   CandidateApplication,
   CandidateDashboardData,
@@ -93,6 +98,135 @@ function ApplicationCard({
         </span>
       </button>
     </article>
+  );
+}
+
+function InterviewResponseActions({
+  app,
+  onCompleted,
+}: {
+  app: CandidateApplication;
+  onCompleted: () => void;
+}) {
+  const router = useRouter();
+  const [isConfirming, setIsConfirming] = React.useState(false);
+  const [isRescheduleOpen, setIsRescheduleOpen] = React.useState(false);
+
+  const handleConfirm = async () => {
+    setIsConfirming(true);
+    try {
+      const res = await respondToInterviewAction({
+        applicationId: app.id,
+        response: "confirm",
+      });
+      if (!res.success) {
+        toast.error(res.error || "No se pudo confirmar la entrevista.");
+        return;
+      }
+      toast.success("Asistencia confirmada");
+      router.refresh();
+      onCompleted();
+    } catch {
+      toast.error("Error inesperado al confirmar la entrevista.");
+    } finally {
+      setIsConfirming(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        onClick={handleConfirm}
+        disabled={isConfirming}
+        className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-50"
+      >
+        {isConfirming ? "Confirmando..." : "Confirmar asistencia"}
+      </button>
+      <button
+        type="button"
+        onClick={() => setIsRescheduleOpen(true)}
+        className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-[8px] border border-border bg-background text-[14px] font-semibold text-foreground transition-colors hover:bg-muted"
+      >
+        Solicitar reprogramación
+      </button>
+      <RescheduleInterviewModal
+        isOpen={isRescheduleOpen}
+        onOpenChange={setIsRescheduleOpen}
+        applicationId={app.id}
+        currentDate={app.interviewDetails?.date}
+        currentTime={app.interviewDetails?.time}
+        companyName={app.company}
+        vacancyTitle={app.position}
+        onSuccess={() => {
+          router.refresh();
+          onCompleted();
+        }}
+      />
+    </div>
+  );
+}
+
+function WithdrawApplicationButton({
+  applicationId,
+  onWithdrawn,
+}: {
+  applicationId: string;
+  onWithdrawn: () => void;
+}) {
+  const router = useRouter();
+  const [confirming, setConfirming] = React.useState(false);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  const handleWithdraw = async () => {
+    setIsSubmitting(true);
+    try {
+      const res = await withdrawApplicationAction({ applicationId });
+      if (!res.success) {
+        toast.error(res.error || "No se pudo retirar la postulación.");
+        return;
+      }
+      toast.success("Postulación retirada");
+      router.refresh();
+      onWithdrawn();
+    } catch {
+      toast.error("Error inesperado al retirar la postulación.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-[8px] text-[13px] font-medium text-destructive transition-colors hover:bg-destructive/10"
+      >
+        Retirar postulación
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex gap-2">
+      <button
+        type="button"
+        onClick={() => setConfirming(false)}
+        disabled={isSubmitting}
+        className="inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center rounded-[8px] border border-border text-[13px] font-medium text-foreground"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        onClick={handleWithdraw}
+        disabled={isSubmitting}
+        className="inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center rounded-[8px] bg-destructive text-[13px] font-semibold text-destructive-foreground disabled:opacity-50"
+      >
+        {isSubmitting ? "Retirando..." : "Confirmar retiro"}
+      </button>
+    </div>
   );
 }
 
@@ -201,6 +335,36 @@ function ApplicationDetailSheet({
                   <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
                     {selected.stage.nextStepSubtitle}
                   </p>
+                  {selected.app.interviewDetails?.locationOrLink && (
+                    <div className="mt-1 rounded-[8px] border border-border bg-muted/40 p-3 text-[13px]">
+                      <p className="font-medium text-foreground">
+                        {selected.app.interviewDetails.modality === "virtual"
+                          ? "Enlace de videollamada"
+                          : "Ubicación / Detalles"}
+                      </p>
+                      {/^https?:\/\//i.test(
+                        selected.app.interviewDetails.locationOrLink
+                      ) ? (
+                        <a
+                          href={selected.app.interviewDetails.locationOrLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-block break-all font-medium text-primary underline"
+                        >
+                          {selected.app.interviewDetails.locationOrLink}
+                        </a>
+                      ) : (
+                        <p className="mt-1 text-muted-foreground">
+                          {selected.app.interviewDetails.locationOrLink}
+                        </p>
+                      )}
+                      {selected.app.interviewDetails.notes && (
+                        <p className="mt-2 text-muted-foreground">
+                          {selected.app.interviewDetails.notes}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-2">
@@ -302,23 +466,52 @@ function ApplicationDetailSheet({
               </div>
             </div>
 
-            {selected.stage.isRejected ? (
-              <Link
-                href="/dashboard/candidate"
-                onClick={onClose}
-                className="mt-2 inline-flex min-h-[56px] w-full items-center justify-center rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                Explorar vacantes
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={onClose}
-                className="mt-2 inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                Entendido
-              </button>
-            )}
+            {selected.stage.step === 3 &&
+              !selected.stage.isRejected &&
+              selected.app.interviewDetails &&
+              selected.app.interviewDetails.status !== "confirmed" && (
+                <InterviewResponseActions
+                  app={selected.app}
+                  onCompleted={onClose}
+                />
+              )}
+
+            <div className="flex flex-col gap-2">
+              {selected.app.vacancy_id && (
+                <Link
+                  href={`/dashboard/candidate/vacancies/${selected.app.vacancy_id}`}
+                  onClick={onClose}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center rounded-[8px] border border-border bg-background text-[14px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Ver detalle de la vacante
+                </Link>
+              )}
+
+              {selected.stage.isRejected ? (
+                <Link
+                  href="/dashboard/candidate"
+                  onClick={onClose}
+                  className="inline-flex min-h-[56px] w-full items-center justify-center rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Explorar vacantes
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Entendido
+                </button>
+              )}
+
+              {!selected.stage.isFinished && !selected.stage.isRejected && (
+                <WithdrawApplicationButton
+                  applicationId={selected.app.id}
+                  onWithdrawn={onClose}
+                />
+              )}
+            </div>
           </div>
         )}
       </SheetContent>

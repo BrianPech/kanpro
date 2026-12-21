@@ -9,6 +9,7 @@ import {
   ArrowRight01Icon,
   CallIcon,
   Camera01Icon,
+  File01Icon,
   Loading03Icon,
   Location01Icon,
   Mail01Icon,
@@ -19,6 +20,7 @@ import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createClient } from "@/lib/supabase/client";
+import { navigateBackWithFallback } from "../lib/navigation";
 import {
   candidateProfileService,
   getCandidateInitials,
@@ -49,11 +51,18 @@ export function EditPublicProfileView({ onBack }: EditPublicProfileViewProps) {
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [city, setCity] = React.useState("");
+  const [birthDate, setBirthDate] = React.useState("");
+  const [curp, setCurp] = React.useState("");
+  const [rfc, setRfc] = React.useState("");
   const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isSaving, setIsSaving] = React.useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = React.useState<{
+    curp?: string;
+    rfc?: string;
+  }>({});
 
   React.useEffect(() => {
     let active = true;
@@ -79,6 +88,9 @@ export function EditPublicProfileView({ onBack }: EditPublicProfileViewProps) {
         setEmail(profile.email || user.email || "");
         setPhone(profile.whatsapp_number || "");
         setCity(profile.location || "");
+        setBirthDate(profile.birth_date || "");
+        setCurp(profile.curp || "");
+        setRfc(profile.rfc || "");
         setAvatarUrl(profile.avatar_url || null);
       } catch (err) {
         console.error("Error loading personal data:", err);
@@ -131,15 +143,42 @@ export function EditPublicProfileView({ onBack }: EditPublicProfileViewProps) {
       return;
     }
 
+    const curpNormalized = curp.trim().toUpperCase();
+    const rfcNormalized = rfc.trim().toUpperCase();
+    const nextFieldErrors: { curp?: string; rfc?: string } = {};
+
+    if (curpNormalized && curpNormalized.length !== 18) {
+      nextFieldErrors.curp = "La CURP debe tener exactamente 18 caracteres.";
+    }
+    if (
+      rfcNormalized &&
+      rfcNormalized.length !== 12 &&
+      rfcNormalized.length !== 13
+    ) {
+      nextFieldErrors.rfc = "El RFC debe tener 12 o 13 caracteres.";
+    }
+
+    if (nextFieldErrors.curp || nextFieldErrors.rfc) {
+      setFieldErrors(nextFieldErrors);
+      setFormError("Revisa los datos fiscales marcados antes de guardar.");
+      return;
+    }
+
     setIsSaving(true);
     setFormError(null);
+    setFieldErrors({});
     try {
       await candidateProfileService.updateProfile(userId, {
         full_name: fullNameCombined,
         whatsapp_number: phone.trim(),
         location: city.trim(),
+        birth_date: birthDate || null,
+        curp: curpNormalized || null,
+        rfc: rfcNormalized || null,
         avatar_url: avatarUrl,
       });
+      setCurp(curpNormalized);
+      setRfc(rfcNormalized);
       toast.success("Cambios guardados");
       router.refresh();
     } catch (err) {
@@ -155,7 +194,7 @@ export function EditPublicProfileView({ onBack }: EditPublicProfileViewProps) {
       onBack();
       return;
     }
-    router.push("/dashboard/candidate/profile");
+    navigateBackWithFallback(router);
   };
 
   return (
@@ -165,7 +204,7 @@ export function EditPublicProfileView({ onBack }: EditPublicProfileViewProps) {
           <button
             type="button"
             onClick={handleBack}
-            aria-label="Volver a Mi perfil"
+            aria-label="Volver"
             className="-ml-2 inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <HugeiconsIcon
@@ -180,7 +219,7 @@ export function EditPublicProfileView({ onBack }: EditPublicProfileViewProps) {
           </h1>
         </div>
         <p className="text-[16px] font-normal leading-[22px] text-muted-foreground">
-          Actualiza cómo podemos contactarte.
+          Actualiza tu información de contacto y datos fiscales.
         </p>
       </header>
 
@@ -387,6 +426,144 @@ export function EditPublicProfileView({ onBack }: EditPublicProfileViewProps) {
             </div>
           </div>
 
+          {/* Fecha de nacimiento */}
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="personal-birth-date"
+              className="text-[12px] font-semibold leading-[17px] text-foreground"
+            >
+              Fecha de nacimiento
+            </label>
+            <div className="flex h-[56px] w-full items-center gap-3 rounded-[8px] border border-input bg-background px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring">
+              <input
+                id="personal-birth-date"
+                type="date"
+                autoComplete="bday"
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-[14px] text-foreground focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Datos fiscales */}
+          <section
+            aria-labelledby="personal-fiscal-heading"
+            className="flex flex-col gap-4 border-t border-border pt-5"
+          >
+            <div className="flex flex-col gap-1">
+              <h2
+                id="personal-fiscal-heading"
+                className="text-[16px] font-semibold leading-[22px] text-foreground"
+              >
+                Datos fiscales
+              </h2>
+              <p className="text-[13px] leading-[18px] text-muted-foreground">
+                Se usan para tu nómina y accesos rápidos en Inicio.
+              </p>
+            </div>
+
+            {/* CURP */}
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="personal-curp"
+                className="text-[12px] font-semibold leading-[17px] text-foreground"
+              >
+                CURP
+              </label>
+              <div
+                className={`flex h-[56px] w-full items-center gap-3 rounded-[8px] border bg-background px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring ${
+                  fieldErrors.curp ? "border-destructive" : "border-input"
+                }`}
+              >
+                <HugeiconsIcon
+                  icon={File01Icon}
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="shrink-0 text-muted-foreground"
+                />
+                <input
+                  id="personal-curp"
+                  type="text"
+                  maxLength={18}
+                  value={curp}
+                  onChange={(e) => {
+                    setCurp(e.target.value.toUpperCase());
+                    if (fieldErrors.curp) {
+                      setFieldErrors((prev) => ({ ...prev, curp: undefined }));
+                    }
+                  }}
+                  aria-invalid={Boolean(fieldErrors.curp)}
+                  aria-describedby={
+                    fieldErrors.curp ? "personal-curp-error" : undefined
+                  }
+                  placeholder="AAAA000000HXXXXX00"
+                  className="min-w-0 flex-1 bg-transparent font-mono text-[14px] uppercase tracking-wide text-foreground placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground focus:outline-none"
+                />
+              </div>
+              {fieldErrors.curp && (
+                <p
+                  id="personal-curp-error"
+                  role="alert"
+                  className="text-[12px] leading-[17px] text-destructive"
+                >
+                  {fieldErrors.curp}
+                </p>
+              )}
+            </div>
+
+            {/* RFC */}
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="personal-rfc"
+                className="text-[12px] font-semibold leading-[17px] text-foreground"
+              >
+                RFC
+              </label>
+              <div
+                className={`flex h-[56px] w-full items-center gap-3 rounded-[8px] border bg-background px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring ${
+                  fieldErrors.rfc ? "border-destructive" : "border-input"
+                }`}
+              >
+                <HugeiconsIcon
+                  icon={File01Icon}
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="shrink-0 text-muted-foreground"
+                />
+                <input
+                  id="personal-rfc"
+                  type="text"
+                  maxLength={13}
+                  value={rfc}
+                  onChange={(e) => {
+                    setRfc(e.target.value.toUpperCase());
+                    if (fieldErrors.rfc) {
+                      setFieldErrors((prev) => ({ ...prev, rfc: undefined }));
+                    }
+                  }}
+                  aria-invalid={Boolean(fieldErrors.rfc)}
+                  aria-describedby={
+                    fieldErrors.rfc ? "personal-rfc-error" : undefined
+                  }
+                  placeholder="AAAA000000XXX"
+                  className="min-w-0 flex-1 bg-transparent font-mono text-[14px] uppercase tracking-wide text-foreground placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground focus:outline-none"
+                />
+              </div>
+              {fieldErrors.rfc && (
+                <p
+                  id="personal-rfc-error"
+                  role="alert"
+                  className="text-[12px] leading-[17px] text-destructive"
+                >
+                  {fieldErrors.rfc}
+                </p>
+              )}
+            </div>
+          </section>
+
           {formError && (
             <p role="alert" className="text-[14px] leading-[19px] text-destructive">
               {formError}
@@ -399,7 +576,7 @@ export function EditPublicProfileView({ onBack }: EditPublicProfileViewProps) {
               type="submit"
               disabled={isSaving}
               aria-busy={isSaving}
-              className="inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-3 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-3 rounded-full bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <HugeiconsIcon
                 icon={isSaving ? Loading03Icon : PencilEdit02Icon}

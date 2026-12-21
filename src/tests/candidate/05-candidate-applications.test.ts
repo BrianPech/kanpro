@@ -21,6 +21,37 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
+vi.mock("@/modules/company/services/company-tenant.service", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/modules/company/services/company-tenant.service")>();
+  return {
+    ...actual,
+    companyTenantService: {
+      ...actual.companyTenantService,
+      resolveAuthorizedCompanyScope: vi.fn(async () => ({
+        companyId: "user-cand-123",
+        role: "owner",
+        organizationId: "org-1",
+      })),
+    },
+  };
+});
+
+vi.mock("@/modules/company/actions/_shared/action-guard", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/modules/company/actions/_shared/action-guard")>();
+  return {
+    ...actual,
+    requireCompanyActionScope: vi.fn(async () => ({
+      ok: true,
+      supabase: { auth: { getUser: mockGetUser }, from: mockFrom },
+      user: { id: "user-cand-123" },
+      companyId: "user-cand-123",
+      role: "owner",
+    })),
+  };
+});
+
 describe("Fase 3: Estandarización de Arquitectura Modular (Schema ➔ Handler ➔ Service)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -145,6 +176,8 @@ describe("Fase 3: Estandarización de Arquitectura Modular (Schema ➔ Handler �
 
   describe("3. inviteCandidateToVacancyAction", () => {
     test("Envía notificación formal al candidato", async () => {
+      const validCandId = "11111111-1111-4111-8111-111111111111";
+      const validVacId = "22222222-2222-4222-8222-222222222222";
       mockFrom.mockImplementation((table: string) => {
         if (table === "company_profiles") {
           return {
@@ -160,7 +193,7 @@ describe("Fase 3: Estandarización de Arquitectura Modular (Schema ➔ Handler �
             select: vi.fn(() => ({
               eq: vi.fn(() => ({
                 eq: vi.fn(() => ({
-                  maybeSingle: vi.fn().mockResolvedValue({ data: { id: "vac-1", title: "Bartender", company_id: "user-cand-123" } }),
+                  maybeSingle: vi.fn().mockResolvedValue({ data: { id: validVacId, title: "Bartender", company_id: "user-cand-123" } }),
                 })),
               })),
             })),
@@ -174,7 +207,7 @@ describe("Fase 3: Estandarización de Arquitectura Modular (Schema ➔ Handler �
         return {};
       });
 
-      const res = await inviteCandidateToVacancyAction("cand-target-uuid", "vac-1");
+      const res = await inviteCandidateToVacancyAction(validCandId, validVacId);
       expect(res.success).toBe(true);
       if (res.success) {
         expect(res.message).toContain("Bartender");

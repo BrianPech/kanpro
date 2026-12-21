@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCandidateOnboardingDraft } from "@/modules/auth/services/candidate-ine.service";
 import { CandidateIneReviewForm } from "@/modules/auth/components/candidate-ine-review-form";
@@ -14,10 +15,9 @@ export default async function CandidateIneReviewPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
 
-  const draft = user
-    ? await getCandidateOnboardingDraft(supabase, user.id)
-    : null;
+  const draft = await getCandidateOnboardingDraft(supabase, user.id);
 
   return <CandidateIneReviewForm defaultValues={draft?.personal} />;
 }

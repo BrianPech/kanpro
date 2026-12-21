@@ -197,7 +197,11 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
             return {
               select: vi.fn(() => ({
                 eq: vi.fn(() => ({
-                  maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+                  order: vi.fn(() => ({
+                    limit: vi.fn(() => ({
+                      maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+                    })),
+                  })),
                 })),
               })),
             };
@@ -361,12 +365,7 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
           status: "vigente",
         })
       );
-      expect(insertNotificationFn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          user_id: "comp-1",
-          type: "contract_signed",
-        })
-      );
+      expect(insertNotificationFn).not.toHaveBeenCalled();
     });
   });
 
@@ -392,16 +391,38 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
     test("submitLeaveRequest: Rechaza si excede el saldo de vacaciones LFT", async () => {
       const supabaseMock = {
         from: vi.fn((table: string) => {
+          if (table === "company_employees") {
+            return {
+              select: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  eq: vi.fn(() => ({
+                    eq: vi.fn(() => ({
+                      order: vi.fn(() => ({
+                        limit: vi.fn(() => ({
+                          maybeSingle: vi.fn(async () => ({
+                            data: { id: "emp-1", company_id: "comp-1", hire_date: "2026-01-01" },
+                            error: null,
+                          })),
+                        })),
+                      })),
+                    })),
+                  })),
+                })),
+              })),
+            };
+          }
           if (table === "company_contracts") {
             return {
               select: vi.fn(() => ({
                 eq: vi.fn(() => ({
                   eq: vi.fn(() => ({
                     neq: vi.fn(() => ({
-                      maybeSingle: vi.fn(async () => ({
-                        // Ingresó hace menos de 1 año -> Saldo LFT = 12 días
-                        data: { start_date: "2026-01-01" },
-                        error: null,
+                      limit: vi.fn(() => ({
+                        maybeSingle: vi.fn(async () => ({
+                          // Ingresó hace menos de 1 año -> Saldo LFT = 12 días
+                          data: { start_date: "2026-01-01" },
+                          error: null,
+                        })),
                       })),
                     })),
                   })),
@@ -419,6 +440,11 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
                         // Ya tomó 10 días
                         data: [{ total_working_days: 10, status: "aprobada" }],
                         error: null,
+                      })),
+                    })),
+                    lte: vi.fn(() => ({
+                      gte: vi.fn(() => ({
+                        order: vi.fn(async () => ({ data: [], error: null })),
                       })),
                     })),
                   })),
@@ -456,15 +482,37 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
 
       const supabaseMock = {
         from: vi.fn((table: string) => {
+          if (table === "company_employees") {
+            return {
+              select: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  eq: vi.fn(() => ({
+                    eq: vi.fn(() => ({
+                      order: vi.fn(() => ({
+                        limit: vi.fn(() => ({
+                          maybeSingle: vi.fn(async () => ({
+                            data: { id: "emp-1", company_id: "comp-1", hire_date: "2024-01-01" },
+                            error: null,
+                          })),
+                        })),
+                      })),
+                    })),
+                  })),
+                })),
+              })),
+            };
+          }
           if (table === "company_contracts") {
             return {
               select: vi.fn(() => ({
                 eq: vi.fn(() => ({
                   eq: vi.fn(() => ({
                     neq: vi.fn(() => ({
-                      maybeSingle: vi.fn(async () => ({
-                        data: { start_date: "2024-01-01" }, // >2 años de antigüedad -> 14 días
-                        error: null,
+                      limit: vi.fn(() => ({
+                        maybeSingle: vi.fn(async () => ({
+                          data: { start_date: "2024-01-01" }, // >2 años de antigüedad -> 14 días
+                          error: null,
+                        })),
                       })),
                     })),
                   })),
@@ -481,6 +529,11 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
                       or: vi.fn(async () => ({
                         data: [], // 0 días tomados
                         error: null,
+                      })),
+                    })),
+                    lte: vi.fn(() => ({
+                      gte: vi.fn(() => ({
+                        order: vi.fn(async () => ({ data: [], error: null })),
                       })),
                     })),
                   })),
@@ -532,12 +585,7 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
           status: "pendiente",
         })
       );
-      expect(insertNotificationFn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          user_id: "comp-1",
-          type: "leave_requested",
-        })
-      );
+      expect(insertNotificationFn).not.toHaveBeenCalled();
     });
 
     test("submitLeaveRequest: Permisos especiales (paternidad, luto) no restan del saldo de vacaciones", async () => {
@@ -552,8 +600,39 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
 
       const supabaseMock = {
         from: vi.fn((table: string) => {
+          if (table === "company_employees") {
+            return {
+              select: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  eq: vi.fn(() => ({
+                    eq: vi.fn(() => ({
+                      order: vi.fn(() => ({
+                        limit: vi.fn(() => ({
+                          maybeSingle: vi.fn(async () => ({
+                            data: { id: "emp-1", company_id: "comp-1", hire_date: "2024-01-01" },
+                            error: null,
+                          })),
+                        })),
+                      })),
+                    })),
+                  })),
+                })),
+              })),
+            };
+          }
           if (table === "company_leaves") {
             return {
+              select: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  eq: vi.fn(() => ({
+                    lte: vi.fn(() => ({
+                      gte: vi.fn(() => ({
+                        order: vi.fn(async () => ({ data: [], error: null })),
+                      })),
+                    })),
+                  })),
+                })),
+              })),
               insert: insertLeaveFn,
             };
           }
@@ -690,12 +769,7 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
           interview_status: "confirmed",
         })
       );
-      expect(insertNotificationFn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          user_id: "comp-1",
-          type: "interview_confirmed",
-        })
-      );
+      expect(insertNotificationFn).not.toHaveBeenCalled();
     });
 
     test("respondToInterview: Reagenda entrevista con fecha sugerida y notas", async () => {
@@ -770,12 +844,7 @@ describe("Flujos de Candidato: Contratos, Vacaciones/Permisos y Entrevistas (Sch
           interview_status: "rescheduled",
         })
       );
-      expect(insertNotificationFn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          user_id: "comp-2",
-          type: "interview_rescheduled",
-        })
-      );
+      expect(insertNotificationFn).not.toHaveBeenCalled();
     });
   });
 });

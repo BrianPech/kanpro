@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { createClient } from "@/lib/supabase/client";
+import { navigateBackWithFallback } from "../lib/navigation";
 import { cn } from "@/lib/utils";
 import type { Json } from "@/types/supabase";
 
@@ -366,7 +367,7 @@ export function JobAlertPreferencesView({
       onBack();
       return;
     }
-    router.push("/dashboard/candidate/profile");
+    navigateBackWithFallback(router);
   };
 
   const salaryModalitySummary = `$${minSalary.toLocaleString("es-MX")} MXN/mes · ${selectedModalities.join(", ")}`;
@@ -524,7 +525,7 @@ export function JobAlertPreferencesView({
           disabled={isSaving}
           aria-busy={isSaving}
           onClick={() => void handleSaveAll()}
-          className="inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-3 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-3 rounded-full bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <HugeiconsIcon
             icon={isSaving ? Loading03Icon : CheckmarkCircle02Icon}

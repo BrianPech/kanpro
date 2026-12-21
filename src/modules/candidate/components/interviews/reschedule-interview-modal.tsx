@@ -78,10 +78,13 @@ export function RescheduleInterviewModal({
       if (onSuccess) {
         onSuccess();
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error al solicitar reagendar entrevista:", err);
       toast.error("Error al enviar solicitud", {
-        description: err.message || "No se pudo registrar la solicitud. Intenta nuevamente.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "No se pudo registrar la solicitud. Intenta nuevamente.",
       });
     } finally {
       setIsSubmitting(false);

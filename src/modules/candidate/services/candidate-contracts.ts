@@ -122,6 +122,8 @@ export class CandidateContractsService {
       .from("company_employees")
       .select("id")
       .eq("employee_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     let query = supabase
@@ -302,6 +304,10 @@ export class CandidateContractsService {
       throw new Error("No tienes permisos para firmar este contrato.");
     }
 
+    if (contract.status === "cancelado") {
+      throw new Error("Este contrato fue cancelado y no puede firmarse.");
+    }
+
     if (contract.employee_signed) {
       return {
         success: true,
@@ -359,27 +365,7 @@ export class CandidateContractsService {
       );
     }
 
-    // 3. Obtener nombre del colaborador para notificar a la empresa
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", userId)
-      .maybeSingle();
-
-    const candidateName = profile?.full_name || "El colaborador";
-
-    // 4. Enviar notificación in-app a la empresa empleadora
-    try {
-      await supabase.from("notifications").insert({
-        user_id: contract.company_id,
-        title: "¡Contrato firmado por el colaborador!",
-        description: `${candidateName} ha firmado electrónicamente su contrato laboral (Folio: ${contract.folio}) para el puesto de "${contract.job_title}". El contrato está ahora formalizado al 100%.`,
-        type: "contract_signed",
-      });
-    } catch (notifErr) {
-      console.error("Error creating company notification:", notifErr);
-    }
-
+    // La notificación multi-tenant a la empresa se emite en PostgreSQL mediante trg_notify_company_on_contract_signed.
     return {
       success: true,
       folio: contract.folio,

@@ -5,3 +5,9 @@ export const applyToVacancySchema = z.object({
 });
 
 export type ApplyToVacancyInput = z.infer<typeof applyToVacancySchema>;
+
+export const withdrawApplicationSchema = z.object({
+  applicationId: z.string().uuid("Identificador de postulación inválido"),
+});
+
+export type WithdrawApplicationInput = z.infer<typeof withdrawApplicationSchema>;

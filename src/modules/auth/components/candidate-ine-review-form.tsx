@@ -48,11 +48,12 @@ function formatIsoToDisplayDate(iso?: string): string {
 
 export function CandidateIneReviewForm({
   defaultValues,
-  backHref = "/register/candidate/ine/scan?step=back-review",
+  backHref = "/register/candidate/ine/scan",
   nextHref = "/register/candidate/address",
   onConfirm,
 }: CandidateIneReviewFormProps) {
   const router = useRouter();
+  const [ocrFailed, setOcrFailed] = React.useState(false);
   const {
     register,
     handleSubmit,
@@ -82,6 +83,9 @@ export function CandidateIneReviewForm({
       const raw = sessionStorage.getItem(INE_EXTRACTED_STORAGE_KEY);
       if (!raw) return;
       const extracted = JSON.parse(raw) as ExtractedIneData;
+      if (extracted.extractionSource === "none") {
+        setOcrFailed(true);
+      }
       if (extracted.fullName && !getValues("fullName")) {
         setValue("fullName", extracted.fullName);
       }
@@ -220,19 +224,19 @@ export function CandidateIneReviewForm({
               aria-hidden="true"
             />
             <span className="text-[12px] font-medium leading-[17px]">
-              Datos de tu INE
+              {ocrFailed ? "Captura manual de datos" : "Datos de tu INE"}
             </span>
           </div>
 
           {/* Presentación */}
           <header className="mt-3 flex flex-col items-start gap-2 w-full">
             <h1 className="text-[28px] md:text-[32px] font-bold leading-[39px] md:leading-[40px] tracking-normal text-foreground">
-              Revisa tus datos
+              {ocrFailed ? "Completa tus datos" : "Revisa tus datos"}
             </h1>
             <p className="text-[16px] font-normal leading-[22px] md:leading-[24px] text-muted-foreground">
-              Leímos estos datos de tu INE.
-              <br className="md:hidden" />{" "}
-              Revísalos y corrige lo necesario.
+              {ocrFailed
+                ? "No pudimos leer automáticamente tu INE. Ingresa tus datos tal como aparecen en tu identificación."
+                : "Leímos estos datos de tu INE. Revísalos y corrige lo necesario."}
             </p>
           </header>
 
@@ -389,6 +393,40 @@ export function CandidateIneReviewForm({
                       aria-hidden="true"
                     />
                     <span>{errors.whatsappNumber.message}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* CURP */}
+              <div className="flex flex-col gap-2 w-full">
+                <Label
+                  htmlFor="curp"
+                  className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground"
+                >
+                  CURP <span className="text-muted-foreground font-normal">(18 caracteres)</span>
+                </Label>
+                <Input
+                  id="curp"
+                  type="text"
+                  maxLength={18}
+                  autoCapitalize="characters"
+                  placeholder="ABCD990101HDFRNN01"
+                  aria-invalid={Boolean(errors.curp)}
+                  aria-describedby={errors.curp ? "curp-error" : undefined}
+                  className="h-[56px] w-full rounded-[8px] border border-input bg-background px-4 uppercase font-mono text-[14px] text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                  {...register("curp")}
+                />
+                {errors.curp?.message && (
+                  <p
+                    id="curp-error"
+                    role="alert"
+                    className="flex items-center gap-1.5 text-[12px] font-medium leading-[17px] text-error-foreground"
+                  >
+                    <AlertCircle
+                      className="size-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{errors.curp.message}</span>
                   </p>
                 )}
               </div>

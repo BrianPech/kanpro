@@ -128,21 +128,36 @@ export function CandidateLeaveRequestModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px] rounded-4xl p-6 bg-card border-border/80 max-h-[92vh] overflow-y-auto">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <DialogHeader className="space-y-1.5 text-left pb-2 border-b border-border/40">
-            <div className="flex items-center gap-2">
-              <div className="size-8 rounded-3xl bg-primary/10 text-primary flex items-center justify-center">
-                <Plane className="size-4" />
+      <DialogContent
+        showCloseButton={false}
+        className="w-[calc(100vw-2rem)] sm:max-w-[480px] rounded-[28px] p-5 sm:p-6 bg-card border-border max-h-[92vh] overflow-y-auto overflow-x-hidden"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4 min-w-0 w-full">
+          <DialogHeader className="space-y-1.5 text-left pb-3 border-b border-border">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <Plane className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <DialogTitle className="text-base font-bold text-foreground">
+                    Solicitar Vacaciones o Permiso
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground leading-snug">
+                    {companyName} · Ley Federal del Trabajo
+                  </DialogDescription>
+                </div>
               </div>
-              <div>
-                <DialogTitle className="text-base font-extrabold text-foreground">
-                  Solicitar Vacaciones o Permiso
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  {companyName} • Gestión conforme a la Ley Federal del Trabajo
-                </DialogDescription>
-              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onOpenChange(false)}
+                aria-label="Cerrar modal"
+                className="size-12 -mr-2 -mt-1 rounded-full shrink-0 cursor-pointer"
+              >
+                <span aria-hidden="true" className="text-lg leading-none">✕</span>
+              </Button>
             </div>
           </DialogHeader>
 
@@ -169,7 +184,7 @@ export function CandidateLeaveRequestModal({
               <SelectTrigger
                 id="leave-request-type"
                 aria-label="Tipo de Solicitud"
-                className="rounded-3xl min-h-12 sm:min-h-9 text-xs sm:text-sm bg-input/50 border-input font-medium"
+                className="w-full rounded-xl min-h-12 text-sm bg-input/50 border-input font-medium"
               >
                 <SelectValue placeholder="Selecciona tipo de permiso">
                   {(val: string | null) =>
@@ -179,7 +194,7 @@ export function CandidateLeaveRequestModal({
                       matrimonio: "Permiso por Matrimonio (máx. 5 días hábiles)",
                       paternidad: "Permiso por Paternidad (5 días LFT)",
                       maternidad: "Incapacidad por Maternidad (84 días IMSS)",
-                      luto: "Permiso por Luto (máx. 5 días hábiles)",
+                      luto: "Permiso por Luto (máx. 3 días hábiles)",
                       permiso_con_goce: "Permiso con Goce de Sueldo",
                       permiso_sin_goce: "Permiso sin Goce de Sueldo",
                     } as Record<string, string>)[val || requestType] || "Selecciona tipo de permiso"
@@ -220,7 +235,7 @@ export function CandidateLeaveRequestModal({
                 <SelectItem value="luto" className="text-xs font-semibold py-2">
                   <div className="flex items-center gap-2">
                     <HeartHandshake className="size-3.5 text-foreground" />
-                    <span>Permiso por Luto (máx. 5 días hábiles)</span>
+                    <span>Permiso por Luto (máx. 3 días hábiles)</span>
                   </div>
                 </SelectItem>
                 <SelectItem value="permiso_con_goce" className="text-xs font-semibold py-2">
@@ -239,8 +254,8 @@ export function CandidateLeaveRequestModal({
             </Select>
           </div>
 
-          {/* Dates Grid */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* Dates Grid (stacked on mobile to prevent horizontal overflow) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
             <div className="space-y-1.5">
               <Label htmlFor="leave-start-date" className="text-xs font-bold text-foreground">
                 Fecha de Inicio
@@ -249,7 +264,7 @@ export function CandidateLeaveRequestModal({
                 id="leave-start-date"
                 type="date"
                 value={startDate}
-                min={todayStr}
+                min={requestType === "luto" || requestType === "maternidad" ? undefined : todayStr}
                 onChange={(e) => {
                   setStartDate(e.target.value);
                   if (e.target.value > endDate) {
@@ -315,36 +330,34 @@ export function CandidateLeaveRequestModal({
               placeholder="Ej. Viaje familiar programado, trámites personales..."
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="rounded-3xl text-xs sm:text-sm resize-none bg-input/50 border-input p-3 min-h-[70px]"
+              className="rounded-xl text-sm resize-none bg-input/50 border-input p-3 min-h-[80px]"
               maxLength={250}
             />
           </div>
 
-          <DialogFooter className="pt-2 border-t border-border/40 flex items-center justify-end gap-2">
+          <DialogFooter className="pt-3 border-t border-border flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => onOpenChange(false)}
               disabled={isSubmitting}
-              className="rounded-4xl h-9 text-xs font-semibold cursor-pointer"
+              className="w-full sm:w-auto rounded-full min-h-12 px-5 text-sm font-semibold cursor-pointer"
             >
               Cancelar
             </Button>
             <Button
               type="submit"
-              size="sm"
               disabled={isSubmitting || workingDays <= 0 || exceedsBalance || exceedsPolicyMax}
-              className="rounded-4xl h-9 text-xs font-semibold gap-1.5 bg-primary text-primary-foreground shadow-2xs cursor-pointer"
+              className="w-full sm:w-auto rounded-full min-h-12 px-6 text-sm font-semibold gap-2 bg-primary text-primary-foreground cursor-pointer"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="size-3.5 animate-spin" />
+                  <Loader2 className="size-4 animate-spin" />
                   <span>Enviando...</span>
                 </>
               ) : (
                 <>
-                  <Send className="size-3.5" />
+                  <Send className="size-4" />
                   <span>Enviar Solicitud a RH</span>
                 </>
               )}

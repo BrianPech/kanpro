@@ -1,5 +1,5 @@
-import { SavedJobsView } from "@/modules/candidate/components/saved-jobs-view";
+import { redirect } from "next/navigation";
 
-export default function SavedJobsPage() {
-  return <SavedJobsView />;
+export default function CandidateSavedRedirectPage() {
+  redirect("/dashboard/candidate/profile/saved");
 }

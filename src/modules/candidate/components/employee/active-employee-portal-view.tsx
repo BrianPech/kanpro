@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Building2,
   Briefcase,
@@ -27,8 +28,10 @@ import {
   Bookmark,
   Share2,
   Check,
+  Copy,
   QrCode,
   Camera,
+  ShieldAlert,
 } from "@/components/ui/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -37,6 +40,14 @@ import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { formatSalaryDisplay } from "@/lib/formatters";
 import type {
@@ -45,6 +56,7 @@ import type {
   VacancyItem,
 } from "@/modules/candidate/services/candidate-dashboard";
 import { ForcePasswordChangeAlert } from "../password/force-password-change-alert";
+import { toggleSavedVacancyAction } from "../../actions/saved-vacancies";
 import { QrAttendanceScannerModal } from "./qr-attendance-scanner-modal";
 
 export interface ActiveEmployeePortalViewProps {
@@ -56,11 +68,131 @@ export function ActiveEmployeePortalView({
   employment,
   initialData,
 }: ActiveEmployeePortalViewProps) {
+  const router = useRouter();
   const [showJobMarket, setShowJobMarket] = useState(false);
   const [jobSearchQuery, setJobSearchQuery] = useState("");
-  const [savedJobIds, setSavedJobIds] = useState<Set<string>>(new Set());
+  const [sheetDragY, setSheetDragY] = useState(0);
+  const [isDraggingSheet, setIsDraggingSheet] = useState(false);
+  const [isExpandingSheet, setIsExpandingSheet] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (showJobMarket) {
+      router.prefetch("/dashboard/candidate?view=vacancies");
+    }
+  }, [showJobMarket, router]);
+
+  const openFullVacanciesView = () => {
+    if (isExpandingSheet) return;
+    const q = jobSearchQuery.trim();
+    const targetUrl = q
+      ? `/dashboard/candidate?view=vacancies&q=${encodeURIComponent(q)}`
+      : "/dashboard/candidate?view=vacancies";
+
+    setIsDraggingSheet(false);
+    setIsExpandingSheet(true);
+    setSheetDragY(0);
+
+    // Esperar a que la animación de expansión llene 100dvh y luego cruzar con View Transition API
+    window.setTimeout(() => {
+      const doc = document as Document & {
+        startViewTransition?: (cb: () => void) => void;
+      };
+      if (typeof doc.startViewTransition === "function") {
+        doc.startViewTransition(() => {
+          router.push(targetUrl);
+        });
+      } else {
+        router.push(targetUrl);
+      }
+    }, 260);
+  };
+
+  const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isExpandingSheet) return;
+    dragStartYRef.current = e.clientY;
+    setIsDraggingSheet(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null || isExpandingSheet) return;
+    const deltaY = e.clientY - dragStartYRef.current;
+    // Seguimiento 1:1 con límite suave entre -180px (expandir) y +220px (cerrar)
+    setSheetDragY(Math.max(-180, Math.min(220, deltaY)));
+  };
+
+  const handleSheetPointerUp = () => {
+    if (dragStartYRef.current === null) return;
+    dragStartYRef.current = null;
+    setIsDraggingSheet(false);
+
+    if (sheetDragY <= -60) {
+      openFullVacanciesView();
+      return;
+    }
+    if (sheetDragY >= 80) {
+      setSheetDragY(320);
+      window.setTimeout(() => {
+        setShowJobMarket(false);
+        setSheetDragY(0);
+      }, 220);
+      return;
+    }
+    setSheetDragY(0);
+  };
+
+  const sheetTopRadius = isExpandingSheet
+    ? 0
+    : Math.max(0, Math.round(28 - (Math.max(0, -sheetDragY) / 100) * 28));
+  const [savedJobIds, setSavedJobIds] = useState<Set<string>>(
+    () => new Set(initialData.savedVacancyIds || [])
+  );
   const [todayAttendance, setTodayAttendance] = useState(employment.todayAttendance);
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const employeeFullName = initialData.profile?.full_name || "Colaborador";
+  const employeeInitials = useMemo(() => {
+    const parts = employeeFullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return employeeFullName.substring(0, 2).toUpperCase() || "CL";
+  }, [employeeFullName]);
+
+  const copyableChips = useMemo(
+    () =>
+      [
+        employment.employeeCurp
+          ? { key: "curp", label: "CURP", value: employment.employeeCurp }
+          : null,
+        employment.employeeRfc
+          ? { key: "rfc", label: "RFC", value: employment.employeeRfc }
+          : null,
+        employment.employeeNss
+          ? { key: "nss", label: "NSS", value: employment.employeeNss }
+          : null,
+        employment.employeeCode
+          ? { key: "code", label: "No. Empleado", value: employment.employeeCode }
+          : null,
+      ].filter((item): item is { key: string; label: string; value: string } => item !== null),
+    [
+      employment.employeeCurp,
+      employment.employeeRfc,
+      employment.employeeNss,
+      employment.employeeCode,
+    ]
+  );
+
+  const handleCopyField = async (key: string, label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      toast.success(`${label} copiado`, { description: value });
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+    } catch {
+      toast.error(`No se pudo copiar tu ${label}`);
+    }
+  };
 
   // Sync state if employment.todayAttendance changes
   useEffect(() => {
@@ -102,19 +234,31 @@ export function ActiveEmployeePortalView({
       .slice(0, 6);
   }, [initialData.nearbyVacancies, jobSearchQuery]);
 
-  const toggleSaveJob = (e: React.MouseEvent, id: string) => {
+  const toggleSaveJob = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
+    const wasSaved = savedJobIds.has(id);
     setSavedJobIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-        toast.info("Vacante retirada de guardados");
-      } else {
-        next.add(id);
-        toast.success("Vacante guardada");
-      }
+      if (wasSaved) next.delete(id);
+      else next.add(id);
       return next;
     });
+
+    const res = await toggleSavedVacancyAction(id);
+    if (!res.success) {
+      setSavedJobIds((prev) => {
+        const next = new Set(prev);
+        if (wasSaved) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+      toast.error(res.error || "No se pudo actualizar vacante guardada");
+      return;
+    }
+
+    toast.success(
+      res.data.saved ? "Vacante guardada" : "Vacante retirada de guardados"
+    );
   };
 
   const shareJob = (e: React.MouseEvent, job: VacancyItem) => {
@@ -161,143 +305,115 @@ export function ActiveEmployeePortalView({
             href="/dashboard/candidate/contracts"
             className="shrink-0 w-full sm:w-auto"
           >
-            <Button className="w-full sm:w-auto h-9 px-4 rounded-4xl text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground gap-2 cursor-pointer shadow-xs">
-              <FileCheck2 className="size-3.5" />
+            <Button className="w-full sm:w-auto min-h-12 px-5 rounded-full text-xs sm:text-sm font-semibold bg-primary hover:bg-primary/90 text-primary-foreground gap-2 cursor-pointer shadow-xs">
+              <FileCheck2 className="size-4" />
               Firmar Contrato Ahora
             </Button>
           </Link>
         </div>
       )}
 
-      {/* ── 2. CORPORATE IDENTITY HERO CARD ── */}
-      <div className="relative overflow-hidden rounded-4xl border border-border/70 bg-gradient-to-br from-card via-card to-primary/5 p-6 sm:p-8 shadow-xs">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="flex items-start sm:items-center gap-5">
-            {/* Company Avatar / Logo */}
-            <Avatar className="size-16 sm:size-20 rounded-3xl border-2 border-border/60 shadow-md ring-2 ring-primary/20 shrink-0">
-              <AvatarImage
-                src={employment.companyLogoUrl || ""}
-                alt={employment.companyName}
-                className="object-cover"
-              />
-              <AvatarFallback className="rounded-3xl bg-primary/10 text-primary font-black text-xl sm:text-2xl">
-                {companyInitials}
-              </AvatarFallback>
-            </Avatar>
+      {/* ── 2. IDENTIDAD COMPACTA DEL COLABORADOR + CHIPS COPIABLES (M3) ── */}
+      <section aria-label="Identidad del colaborador" className="space-y-3">
+        <div className="flex items-center gap-3.5">
+          <Avatar className="size-14 rounded-full border border-border shrink-0 after:hidden">
+            <AvatarImage
+              src={initialData.profile?.avatar_url || ""}
+              alt={employeeFullName}
+              className="rounded-full object-cover"
+            />
+            <AvatarFallback className="rounded-full bg-primary/10 text-primary font-bold text-lg">
+              {employeeInitials}
+            </AvatarFallback>
+          </Avatar>
 
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge
-                  variant="outline"
-                  className="bg-primary/10 text-primary border-primary/30 text-[11px] font-semibold px-2.5 py-0.5 rounded-3xl gap-1.5"
-                >
-                  <span className="size-1.5 rounded-full bg-primary animate-pulse" />
-                  Empleado Activo
-                </Badge>
-                {employment.department && (
-                  <Badge
-                    variant="secondary"
-                    className="text-[11px] font-semibold py-0.5 px-2.5 rounded-3xl"
-                  >
-                    {employment.department}
-                  </Badge>
-                )}
-                {employment.employeeCode && (
-                  <span className="text-[11px] font-mono font-medium text-muted-foreground bg-muted/70 px-2 py-0.5 rounded-3xl">
-                    No. {employment.employeeCode}
-                  </span>
-                )}
-              </div>
-
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-foreground">
-                {employment.jobTitle || "Puesto Asignado"}
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground font-medium">
-                <span className="flex items-center gap-1.5 text-foreground font-semibold">
-                  <Building2 className="size-3.5 text-primary" />
-                  {employment.companyName}
-                </span>
-                {employment.companyRfc && (
-                  <>
-                    <span>•</span>
-                    <span className="font-mono text-[11px]">RFC: {employment.companyRfc}</span>
-                  </>
-                )}
-                {employment.companyAddress && (
-                  <>
-                    <span>•</span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="size-3" />
-                      <span className="truncate max-w-[200px]">{employment.companyAddress}</span>
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Metrics Badge Group */}
-          <div className="flex flex-wrap md:flex-col items-start md:items-end gap-2 w-full md:w-auto pt-3 md:pt-0 border-t md:border-t-0 border-border/50">
-            <div className="flex items-center gap-2 text-xs bg-muted/60 border border-border/60 rounded-3xl px-3 py-1.5">
-              <Calendar className="size-3.5 text-primary shrink-0" />
-              <span className="text-muted-foreground">Antigüedad:</span>
-              <span className="font-bold text-foreground">{employment.seniorityFormatted}</span>
-            </div>
-
-            {employment.hireDate && (
-              <div className="flex items-center gap-2 text-xs bg-muted/60 border border-border/60 rounded-3xl px-3 py-1.5">
-                <Clock className="size-3.5 text-primary shrink-0" />
-                <span className="text-muted-foreground">Ingreso:</span>
-                <span className="font-semibold text-foreground font-mono">{employment.hireDate}</span>
-              </div>
-            )}
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
+              {employeeFullName}
+            </h1>
+            <p className="text-sm text-muted-foreground leading-snug">
+              <span className="font-medium text-foreground">
+                {employment.jobTitle || "Puesto asignado"}
+              </span>
+              {" · "}
+              <span>{employment.companyName}</span>
+            </p>
           </div>
         </div>
-      </div>
 
-      {/* ── 2.5 BANNER PROMINENTE DE ASISTENCIA CON CÁMARA ── */}
-      <div className="bg-card border border-border/70 rounded-4xl p-5 sm:p-6 shadow-xs flex flex-col md:flex-row items-center justify-between gap-5 transition-all">
-        <div className="flex items-center gap-4 w-full md:w-auto">
-          <div className="size-13 rounded-3xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0 shadow-2xs">
+        {copyableChips.length > 0 && (
+          <div
+            aria-label="Datos rápidos para copiar"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {copyableChips.map((chip) => {
+              const isCopied = copiedKey === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => void handleCopyField(chip.key, chip.label, chip.value)}
+                  className="min-h-12 px-3.5 rounded-full border border-border bg-card hover:bg-muted/70 text-xs font-medium text-foreground inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <span className="text-muted-foreground">{chip.label}:</span>
+                  <span className="font-mono font-semibold">{chip.value}</span>
+                  {isCopied ? (
+                    <Check className="size-3.5 text-primary shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Copy className="size-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* ── 3. ACCIÓN PRINCIPAL ÚNICA: ASISTENCIA QR (M3 Primary Container) ── */}
+      <div className="bg-primary/8 border border-primary/20 rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex items-start gap-4 w-full md:w-auto">
+          <div className="size-12 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
             <Camera className="size-6 text-primary" />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="outline"
                 className={cn(
-                  "text-[10px] px-2.5 py-0.5 font-bold uppercase tracking-wider rounded-3xl",
+                  "text-xs px-2.5 py-0.5 font-semibold rounded-full whitespace-nowrap",
                   !todayAttendance?.hasCheckedIn
-                    ? "bg-muted text-foreground border-border/80"
-                    : !todayAttendance?.hasCheckedOut
-                    ? "bg-primary/10 text-primary border-primary/20"
-                    : "bg-primary/10 text-primary border-primary/20"
+                    ? "bg-background text-foreground border-border"
+                    : "bg-primary/15 text-primary border-primary/25"
                 )}
               >
                 {!todayAttendance?.hasCheckedIn
-                  ? "Turno Pendiente"
+                  ? "Turno pendiente"
                   : !todayAttendance?.hasCheckedOut
-                  ? "Turno en Curso"
-                  : "Jornada Completada"}
+                  ? "Turno en curso"
+                  : "Jornada completada"}
               </Badge>
               <span className="text-xs text-muted-foreground font-medium">
                 Horario: {employment.workSchedule || "08:00 - 17:00"}
               </span>
+              {todayAttendance && todayAttendance.delayMinutes > 0 && (
+                <Badge variant="secondary" className="text-xs rounded-full">
+                  +{todayAttendance.delayMinutes} min retardo
+                </Badge>
+              )}
             </div>
-            <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+            <h2 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
               {!todayAttendance?.hasCheckedIn
-                ? "Registra tu Asistencia de Hoy"
+                ? "Registra tu asistencia de hoy"
                 : !todayAttendance?.hasCheckedOut
                 ? `Entrada registrada a las ${todayAttendance.checkInTime} hrs`
                 : `Jornada finalizada (Salida: ${todayAttendance.checkOutTime} hrs)`}
-            </h3>
-            <p className="text-xs text-muted-foreground">
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
               {!todayAttendance?.hasCheckedIn
-                ? "Escanea el código QR de tu sucursal con la cámara para marcar tu entrada laboral."
+                ? "Escanea el código QR de tu sucursal para marcar tu entrada laboral."
                 : !todayAttendance?.hasCheckedOut
-                ? "Al terminar tu jornada, vuelve a escanear el QR para registrar tu salida oficial."
-                : "Registro laboral completado para el día de hoy."}
+                ? "Al terminar tu jornada, escanea nuevamente el QR para registrar tu salida."
+                : "Tu registro laboral de hoy está completo."}
             </p>
           </div>
         </div>
@@ -305,466 +421,303 @@ export function ActiveEmployeePortalView({
         <Button
           type="button"
           onClick={() => setIsQrScannerOpen(true)}
-          size="lg"
-          className="w-full md:w-auto min-h-12 md:min-h-10 px-6 rounded-4xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2.5 shrink-0 transition-transform active:scale-95 cursor-pointer"
+          className="w-full md:w-auto min-h-12 px-6 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer"
         >
-          <Camera className="size-5" />
+          <QrCode className="size-5" />
           <span>
             {!todayAttendance?.hasCheckedIn
-              ? "Escanear QR con Cámara"
+              ? "Escanear QR de Sucursal"
               : !todayAttendance?.hasCheckedOut
-              ? "Escanear Salida con QR"
+              ? "Registrar Salida con QR"
               : "Volver a Escanear"}
           </span>
         </Button>
       </div>
 
-      {/* ── 3. FOUR KEY OPERATIONAL KPI CARDS ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* CARD 1: MI JORNADA HOY */}
-        <Card className="p-5 rounded-4xl border-border/70 hover:border-primary/40 transition-all shadow-xs flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Mi Jornada Hoy
-              </span>
-              <div className="size-9 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
-                <Clock className="size-4" />
-              </div>
+      {/* ── 4. ACCIONES OPERATIVAS FRECUENTES (Grid 2x2 M3 compacto, sin duplicar la barra inferior) ── */}
+      <section aria-label="Acciones rápidas del colaborador" className="space-y-3">
+        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+          Accesos rápidos
+        </h2>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Link
+            href="/dashboard/candidate/incidents"
+            className="min-h-[112px] p-4 rounded-2xl border border-border bg-card hover:border-primary/40 transition-colors flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <ShieldAlert className="size-5" aria-hidden="true" />
             </div>
-
-            {todayAttendance?.hasCheckedIn ? (
-              <div className="space-y-1">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-black text-foreground font-mono">
-                    {todayAttendance.checkInTime}
-                  </span>
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/20 px-2 py-0.5 rounded-3xl"
-                  >
-                    Entrada
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {todayAttendance.hasCheckedOut
-                    ? `Salida: ${todayAttendance.checkOutTime}`
-                    : "Turno en curso"}
-                </p>
-                {todayAttendance.delayMinutes > 0 && (
-                  <Badge
-                    variant="secondary"
-                    className="text-[10px] bg-muted text-foreground border-border/80 font-semibold mt-1 rounded-3xl"
-                  >
-                    +{todayAttendance.delayMinutes} min retardo
-                  </Badge>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <span className="text-lg font-bold text-foreground block">
-                  Sin Registro
-                </span>
-                <p className="text-xs text-muted-foreground">
-                  Horario habitual: {employment.workSchedule || "08:00 - 17:00"}
-                </p>
-                <Badge
-                  variant="outline"
-                  className="text-[10px] font-semibold bg-muted text-foreground border-border/80 px-2 py-0.5 mt-1 rounded-3xl"
-                >
-                  Pendiente de checador
-                </Badge>
-              </div>
-            )}
-
-            {/* Action button for QR branch check-in */}
-            <div className="pt-2">
-              {!todayAttendance?.hasCheckedIn ? (
-                <Button
-                  type="button"
-                  onClick={() => setIsQrScannerOpen(true)}
-                  className="w-full min-h-12 md:min-h-9 rounded-4xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs shadow-xs flex items-center justify-center gap-2 group transition-all cursor-pointer"
-                >
-                  <QrCode className="size-4 transition-transform group-hover:scale-110" />
-                  <span>Escanear QR de Sucursal</span>
-                </Button>
-              ) : !todayAttendance?.hasCheckedOut ? (
-                <Button
-                  type="button"
-                  onClick={() => setIsQrScannerOpen(true)}
-                  variant="outline"
-                  className="w-full min-h-12 md:min-h-9 rounded-4xl border-border bg-card hover:bg-muted text-foreground font-semibold text-xs shadow-xs flex items-center justify-center gap-2 group transition-all cursor-pointer"
-                >
-                  <QrCode className="size-4 transition-transform group-hover:scale-110 text-primary" />
-                  <span>Registrar Salida con QR</span>
-                </Button>
-              ) : (
-                <div className="flex items-center justify-between bg-primary/10 text-primary rounded-3xl px-3 py-2 text-xs font-semibold">
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="size-3.5" />
-                    Jornada completada
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setIsQrScannerOpen(true)}
-                    className="h-6 px-1.5 text-[11px] rounded-3xl hover:bg-primary/20 font-bold"
-                  >
-                    Volver a checar
-                  </Button>
-                </div>
-              )}
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-foreground">Incidencias</p>
+              <p className="text-xs text-muted-foreground">Actas y descargos</p>
             </div>
-          </div>
+          </Link>
 
-          <div className="pt-3 mt-3 border-t border-border/50 text-[11px] text-muted-foreground flex items-center justify-between">
-            <span>Control de Asistencia LFT</span>
-            <CheckCircle2 className="size-3.5 text-primary" />
-          </div>
-        </Card>
-
-        {/* CARD 2: VACACIONES LFT */}
-        <Card className="p-5 rounded-4xl border-border/70 hover:border-primary/40 transition-all shadow-xs flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Vacaciones LFT
-              </span>
-              <div className="size-9 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
-                <Palmtree className="size-4" />
-              </div>
+          <Link
+            href="/dashboard/candidate/documents"
+            className="min-h-[112px] p-4 rounded-2xl border border-border bg-card hover:border-primary/40 transition-colors flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <ShieldCheck className="size-5" aria-hidden="true" />
             </div>
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-foreground">Documentos</p>
+              <p className="text-xs text-muted-foreground">INE y expediente</p>
+            </div>
+          </Link>
 
-            <div className="space-y-1.5">
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-black text-foreground">
-                  {employment.vacationDaysAvailable}
-                </span>
-                <span className="text-xs text-muted-foreground font-semibold">
-                  días disponibles
-                </span>
-              </div>
-              <Progress value={vacationTakenPercent} className="h-1.5" />
-              <p className="text-[11px] text-muted-foreground">
-                De {employment.vacationDaysTotal} días por ley • {employment.vacationDaysTaken} gozados
+          <Link
+            href="/dashboard/candidate/leaves"
+            className="min-h-[112px] p-4 rounded-2xl border border-border bg-card hover:border-primary/40 transition-colors flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <Palmtree className="size-5" aria-hidden="true" />
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-foreground">
+                {employment.vacationDaysAvailable} días disponibles
               </p>
+              <p className="text-xs text-muted-foreground">Vacaciones y permisos</p>
             </div>
-          </div>
+          </Link>
 
-          <div className="pt-3 mt-3 border-t border-border/50">
-            <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/candidate/leaves" />}
-              variant="ghost"
-              size="sm"
-              className="w-full min-h-12 md:min-h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
-            >
-              <span>Solicitar Permiso</span>
-              <ArrowUpRight className="size-3" />
-            </Button>
-          </div>
-        </Card>
-
-        {/* CARD 3: MI CONTRATO LABORAL */}
-        <Card className="p-5 rounded-4xl border-border/70 hover:border-primary/40 transition-all shadow-xs flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Mi Contrato
-              </span>
-              <div className="size-9 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
-                <FileCheck2 className="size-4" />
-              </div>
+          <Link
+            href="/dashboard/candidate/payroll"
+            className="min-h-[112px] p-4 rounded-2xl border border-border bg-card hover:border-primary/40 transition-colors flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <DollarSign className="size-5" aria-hidden="true" />
             </div>
-
-            <div className="space-y-1">
-              <span className="text-sm font-black font-mono text-foreground block truncate">
-                {employment.contract?.folio || "KNP-CT-FORMAL"}
-              </span>
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-foreground">
+                {employment.seniorityFormatted}
+              </p>
               <p className="text-xs text-muted-foreground">
-                Tipo: {employment.contract?.contractType || "Indeterminado"}
+                Antigüedad · Ver nómina
               </p>
-              {employment.contract?.isPendingSignature ? (
-                <Badge
-                  variant="outline"
-                  className="text-[10px] font-semibold bg-muted text-foreground border-border/80 px-2 py-0.5 rounded-3xl"
-                >
-                  Firma requerida
-                </Badge>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="text-[10px] font-semibold bg-primary/10 text-primary border-primary/20 px-2 py-0.5 rounded-3xl"
-                >
-                  Firmado & Vigente
-                </Badge>
-              )}
             </div>
+          </Link>
+        </div>
+      </section>
+
+      {/* ── 5. BOLSA DE EMPLEO & MOVILIDAD INTERNA (M3 Action Row -> Bottom Sheet) ── */}
+      <button
+        type="button"
+        onClick={() => setShowJobMarket(true)}
+        className="w-full min-h-[68px] p-4 rounded-2xl border border-border bg-card hover:border-primary/40 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Compass className="size-5" aria-hidden="true" />
           </div>
-
-          <div className="pt-3 mt-3 border-t border-border/50">
-            <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/candidate/contracts" />}
-              variant="ghost"
-              size="sm"
-              className="w-full min-h-12 md:min-h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
-            >
-              <span>Ver Contratos</span>
-              <ArrowUpRight className="size-3" />
-            </Button>
-          </div>
-        </Card>
-
-        {/* CARD 4: NÓMINA & SUELDO */}
-        <Card className="p-5 rounded-4xl border-border/70 hover:border-primary/40 transition-all shadow-xs flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Nómina & Sueldo
-              </span>
-              <div className="size-9 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
-                <DollarSign className="size-4" />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-xl font-bold text-foreground font-mono block">
-                {employment.baseSalaryMonthly
-                  ? formatSalaryDisplay(employment.baseSalaryMonthly)
-                  : "En Contrato"}
-              </span>
-              <p className="text-xs text-muted-foreground capitalize">
-                Pago: {employment.paymentFrequency || "Quincenal"}
-              </p>
-              <Badge
-                variant="secondary"
-                className="text-[10px] font-medium bg-muted/80 text-muted-foreground rounded-3xl"
-              >
-                Documentos Oficiales LFT
-              </Badge>
-            </div>
-          </div>
-
-          <div className="pt-3 mt-3 border-t border-border/50">
-            <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/candidate/payroll" />}
-              variant="ghost"
-              size="sm"
-              className="w-full min-h-12 md:min-h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 justify-between cursor-pointer rounded-4xl"
-            >
-              <span>Ver Recibos de Nómina</span>
-              <ArrowUpRight className="size-3" />
-            </Button>
-          </div>
-        </Card>
-      </div>
-
-      {/* ── 4. SELF-SERVICE QUICK ACTIONS BAR ── */}
-      <div className="p-4 sm:p-5 rounded-4xl bg-muted/40 border border-border/60">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-          <div>
-            <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Sparkles className="size-4 text-primary" />
-              Accesos Rápidos de Autogestión
-            </h2>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-foreground truncate">
+              Bolsa de Empleo y Movilidad
+            </p>
             <p className="text-xs text-muted-foreground">
-              Herramientas oficiales para gestionar tu relación laboral con {employment.companyName}.
+              Explora vacantes activas o recomienda conocidos
             </p>
           </div>
         </div>
+        <span className="size-10 rounded-full bg-muted/60 text-muted-foreground flex items-center justify-center shrink-0">
+          <ArrowUpRight className="size-4" aria-hidden="true" />
+        </span>
+      </button>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/candidate/leaves" />}
-            variant="outline"
-            className="w-full h-auto min-h-12 py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
-          >
-            <Plane className="size-5 text-primary" />
-            <span className="text-xs font-bold text-foreground">Solicitar Permiso</span>
-            <span className="text-[10px] text-muted-foreground">Vacaciones LFT</span>
-          </Button>
-
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/candidate/contracts" />}
-            variant="outline"
-            className="w-full h-auto min-h-12 py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
-          >
-            <FileCheck2 className="size-5 text-primary" />
-            <span className="text-xs font-bold text-foreground">Contratos Laborales</span>
-            <span className="text-[10px] text-muted-foreground">Firmas y Adendas</span>
-          </Button>
-
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/candidate/documents" />}
-            variant="outline"
-            className="w-full h-auto min-h-12 py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
-          >
-            <ShieldCheck className="size-5 text-primary" />
-            <span className="text-xs font-bold text-foreground">Mis Documentos</span>
-            <span className="text-[10px] text-muted-foreground">RFC, CURP, IMSS</span>
-          </Button>
-
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/candidate/profile" />}
-            variant="outline"
-            className="w-full h-auto min-h-12 py-3 px-3.5 rounded-3xl flex flex-col items-center justify-center text-center gap-1.5 border-border/70 hover:bg-card hover:border-primary/50 transition-all cursor-pointer shadow-2xs"
-          >
-            <User className="size-5 text-primary" />
-            <span className="text-xs font-bold text-foreground">Perfil Laboral</span>
-            <span className="text-[10px] text-muted-foreground">Habilidades y CV</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* ── 5. SECONDARY COLLAPSIBLE SECTION: BOLSA DE EMPLEO & MOVILIDAD INTERNA ── */}
-      <div className="rounded-4xl border border-border/70 bg-card overflow-hidden shadow-2xs transition-all">
-        <button
-          type="button"
-          onClick={() => setShowJobMarket(!showJobMarket)}
-          className="w-full p-5 sm:p-6 flex items-center justify-between text-left hover:bg-muted/30 transition-colors cursor-pointer"
+      <Sheet
+        open={showJobMarket}
+        onOpenChange={(open) => {
+          setShowJobMarket(open);
+          if (!open) {
+            setSheetDragY(0);
+            setIsDraggingSheet(false);
+            setIsExpandingSheet(false);
+          }
+        }}
+      >
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          style={{
+            transform:
+              !isExpandingSheet && sheetDragY > 0
+                ? `translateY(${sheetDragY}px)`
+                : "translateY(0px)",
+            height: isExpandingSheet
+              ? "100dvh"
+              : sheetDragY < 0
+                ? `min(100dvh, calc(82dvh + ${Math.abs(sheetDragY)}px))`
+                : "82dvh",
+            borderTopLeftRadius: `${sheetTopRadius}px`,
+            borderTopRightRadius: `${sheetTopRadius}px`,
+            transition: isDraggingSheet
+              ? "none"
+              : "height 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 280ms cubic-bezier(0.22, 1, 0.36, 1), background-color 260ms ease-out",
+          }}
+          className={cn(
+            "mx-auto w-full max-w-2xl border-t border-border px-5 pt-2 pb-[calc(24px+env(safe-area-inset-bottom,0px))] flex flex-col gap-4 overflow-hidden will-change-[height,transform]",
+            isExpandingSheet ? "bg-background" : "bg-card"
+          )}
         >
-          <div className="flex items-center gap-3.5">
-            <div className="size-10 rounded-3xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
-              <Compass className="size-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-foreground">
-                  Bolsa de Empleo & Movilidad Interna
-                </h2>
-                <Badge variant="secondary" className="text-[10px] font-semibold py-0.5 px-2 rounded-3xl">
-                  Secundario
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Explora vacantes activas en el sureste mexicano para crecimiento profesional o recomendaciones.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-semibold text-primary hidden sm:inline-block">
-              {showJobMarket ? "Ocultar vacantes" : "Explorar vacantes"}
+          {/* Zona de arrastre M3: arrastra hacia arriba para pantalla completa, hacia abajo para cerrar */}
+          <div
+            onPointerDown={handleSheetPointerDown}
+            onPointerMove={handleSheetPointerMove}
+            onPointerUp={handleSheetPointerUp}
+            onPointerCancel={handleSheetPointerUp}
+            className="touch-none cursor-grab active:cursor-grabbing select-none pt-1 pb-2 -mx-5 px-5 flex flex-col items-center gap-1.5 shrink-0"
+          >
+            <div className="h-1.5 w-10 rounded-full bg-muted-foreground/35" aria-hidden="true" />
+            <span className="text-[11px] font-medium text-muted-foreground">
+              {sheetDragY <= -60
+                ? "Suelta para abrir pantalla completa"
+                : "Desliza hacia arriba para ver pantalla completa"}
             </span>
-            <div className="size-8 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground">
-              {showJobMarket ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-            </div>
           </div>
-        </button>
 
-        {showJobMarket && (
-          <div className="p-5 sm:p-6 pt-0 border-t border-border/60 space-y-4 animate-in fade-in duration-200">
-            {/* Search Input */}
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                <Input
-                  value={jobSearchQuery}
-                  onChange={(e) => setJobSearchQuery(e.target.value)}
-                  placeholder="Buscar vacante por puesto, empresa o ciudad..."
-                  className="pl-10 h-9 rounded-3xl bg-input/50 border-input text-xs"
-                />
-              </div>
-
-              <Link href="/dashboard/candidate/discovery" className="shrink-0">
-                <Button className="h-9 px-4 rounded-4xl text-xs font-semibold gap-1.5 cursor-pointer shadow-xs">
-                  <span>Ver todas las vacantes</span>
-                  <ArrowUpRight className="size-3.5" />
-                </Button>
-              </Link>
+          <SheetHeader className="p-0 flex flex-row items-start justify-between gap-2 text-left shrink-0">
+            <div className="space-y-0.5 min-w-0">
+              <SheetTitle className="text-lg font-bold text-foreground">
+                Bolsa de Empleo y Movilidad
+              </SheetTitle>
+              <SheetDescription className="text-xs sm:text-sm text-muted-foreground">
+                Vacantes activas para crecimiento interno o recomendaciones.
+              </SheetDescription>
             </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={openFullVacanciesView}
+                aria-label="Abrir vista completa de vacantes"
+                className="size-12 sm:w-auto sm:px-4 rounded-full text-xs font-semibold gap-1 cursor-pointer shrink-0"
+              >
+                <span className="hidden sm:inline">Pantalla completa</span>
+                <ArrowUpRight className="size-4" aria-hidden="true" />
+              </Button>
+              <SheetClose
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Cerrar bolsa de empleo"
+                    className="size-12 -mr-2 rounded-full shrink-0 cursor-pointer"
+                  />
+                }
+              >
+                <span aria-hidden="true" className="text-lg leading-none">✕</span>
+              </SheetClose>
+            </div>
+          </SheetHeader>
 
-            {/* Vacancy Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-2">
-              {filteredVacancies.map((job) => {
+          {/* Search Input */}
+          <div className="relative shrink-0">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+            <Input
+              value={jobSearchQuery}
+              onChange={(e) => setJobSearchQuery(e.target.value)}
+              placeholder="Buscar por puesto, empresa o ciudad..."
+              className="pl-10 min-h-12 rounded-xl bg-input/50 border-input text-sm"
+            />
+          </div>
+
+          {/* Scrollable Vacancy List */}
+          <div className="flex-1 overflow-y-auto space-y-3 pr-0.5">
+            {filteredVacancies.length === 0 ? (
+              <div className="py-10 text-center text-sm text-muted-foreground">
+                No se encontraron vacantes con esa búsqueda.
+              </div>
+            ) : (
+              filteredVacancies.map((job) => {
                 const isSaved = savedJobIds.has(job.id);
                 return (
                   <div
                     key={job.id}
-                    onClick={() => {
-                      window.location.href = `/dashboard/candidate/vacancies/${job.id}`;
-                    }}
-                    className="p-4 rounded-3xl border border-border/60 bg-muted/20 hover:bg-card hover:border-primary/40 transition-all cursor-pointer flex flex-col justify-between gap-3 shadow-2xs group"
+                    className="p-4 rounded-2xl border border-border bg-background space-y-3"
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-bold text-foreground line-clamp-1 group-hover:text-primary transition-colors">
+                    <div className="flex items-start justify-between gap-2">
+                      <Link
+                        href={`/dashboard/candidate/vacancies/${job.id}`}
+                        onClick={() => setShowJobMarket(false)}
+                        className="min-w-0 flex-1 space-y-1 group"
+                      >
+                        <p className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">
                           {job.title}
-                        </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={(e) => toggleSaveJob(e, job.id)}
-                            className="p-1 rounded-full text-muted-foreground hover:text-primary transition-colors"
-                            aria-label="Guardar empleo"
-                          >
-                            <Bookmark
-                              className={cn(
-                                "size-3.5",
-                                isSaved && "fill-primary text-primary"
-                              )}
-                            />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => shareJob(e, job)}
-                            className="p-1 rounded-full text-muted-foreground hover:text-foreground transition-colors"
-                            aria-label="Compartir empleo"
-                          >
-                            <Share2 className="size-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Building2 className="size-3 text-primary shrink-0" />
-                        <span className="truncate">{job.companyName}</span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge
-                          variant="secondary"
-                          className="text-[10px] font-medium py-0 px-2 bg-muted/70 text-muted-foreground rounded-3xl"
+                        </p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                          <Building2 className="size-3.5 text-primary shrink-0" />
+                          <span className="truncate">{job.companyName}</span>
+                        </p>
+                      </Link>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => toggleSaveJob(e, job.id)}
+                          className="size-12 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-primary transition-colors cursor-pointer"
+                          aria-label={isSaved ? "Quitar de guardados" : "Guardar vacante"}
                         >
-                          <MapPin className="size-2.5 mr-1" />
-                          {job.location}
-                        </Badge>
-                        <Badge
-                          variant="secondary"
-                          className="text-[10px] font-medium py-0 px-2 bg-muted/70 text-muted-foreground rounded-3xl"
+                          <Bookmark
+                            className={cn(
+                              "size-4",
+                              isSaved && "fill-primary text-primary"
+                            )}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => shareJob(e, job)}
+                          className="size-12 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                          aria-label="Compartir vacante"
                         >
-                          {job.employmentType}
-                        </Badge>
+                          <Share2 className="size-4" />
+                        </button>
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-border/50 flex items-center justify-between">
-                      <span className="text-xs font-bold font-mono text-foreground">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant="secondary"
+                        className="text-xs font-medium py-0.5 px-2.5 rounded-full"
+                      >
+                        <MapPin className="size-3 mr-1" />
+                        {job.location}
+                      </Badge>
+                      <Badge
+                        variant="secondary"
+                        className="text-xs font-medium py-0.5 px-2.5 rounded-full"
+                      >
+                        {job.employmentType}
+                      </Badge>
+                    </div>
+
+                    <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold font-mono text-foreground">
                         {job.formattedSalary}
                       </span>
                       <Button
-                        size="sm"
+                        nativeButton={false}
                         variant="ghost"
-                        className="h-8 px-2.5 text-xs font-semibold text-primary gap-1 rounded-4xl"
+                        render={
+                          <Link
+                            href={`/dashboard/candidate/vacancies/${job.id}`}
+                            onClick={() => setShowJobMarket(false)}
+                          />
+                        }
+                        className="min-h-12 px-3 text-sm font-semibold text-primary gap-1 rounded-xl"
                       >
-                        <span>Detalles</span>
-                        <ArrowUpRight className="size-3" />
+                        <span>Ver detalle</span>
+                        <ArrowUpRight className="size-4" />
                       </Button>
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              })
+            )}
           </div>
-        )}
-      </div>
+        </SheetContent>
+      </Sheet>
 
       {/* QR Attendance Scanner Modal */}
       <QrAttendanceScannerModal

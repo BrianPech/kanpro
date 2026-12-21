@@ -1,4 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
+import { getMexicoDateISO } from "@/lib/formatters";
 import { parseQrAttendancePayload } from "@/modules/candidate/utils/qr-attendance-parser";
 import {
   employeeQrCheckInSchema,
@@ -379,7 +380,7 @@ describe("Checador QR en el Portal de Colaboradores (Candidate / Employee Attend
     });
 
     test("recordQrCheckIn: Registra SALIDA (check_out) automáticamente si ya checó entrada hoy", async () => {
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = getMexicoDateISO();
       const { client, attendance } = createMockSupabase({
         employees: [
           {

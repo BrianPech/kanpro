@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
 import { CompanyAttendanceService } from "@/modules/company/services/company-attendance";
-import { calculateDistanceInMeters } from "@/modules/company/utils/attendance-utils";
 import {
   type EmployeeQrCheckInInput,
   type EmployeeQrCheckInResult,
@@ -25,28 +24,47 @@ export class CandidateAttendanceService {
    */
   async findActiveEmployee(
     userId: string,
-    userEmail?: string | null
+    userEmail?: string | null,
+    preferredCompanyId?: string | null
   ): Promise<ActiveEmployeeMatch | null> {
-    // 1. First attempt: match by employee_id = userId
-    const { data: empById, error: errById } = await this.supabase
+    // 1. Match by employee_id = userId (safe for multi-company)
+    let queryById = this.supabase
       .from("company_employees")
       .select("id, company_id, full_name, email, employee_id, status")
       .eq("employee_id", userId)
-      .eq("status", "active")
-      .maybeSingle();
+      .eq("status", "active");
+
+    if (preferredCompanyId) {
+      queryById = queryById.eq("company_id", preferredCompanyId);
+    }
+
+    const { data: empById, error: errById } = await (
+      typeof queryById.order === "function"
+        ? queryById.order("created_at", { ascending: false }).limit(1)
+        : queryById
+    ).maybeSingle();
 
     if (!errById && empById) {
       return empById as ActiveEmployeeMatch;
     }
 
-    // 2. Second attempt: match by email = userEmail
+    // 2. Fallback: match by email = userEmail (only if no match by userId)
     if (userEmail) {
-      const { data: empByEmail, error: errByEmail } = await this.supabase
+      let queryByEmail = this.supabase
         .from("company_employees")
         .select("id, company_id, full_name, email, employee_id, status")
         .eq("email", userEmail)
-        .eq("status", "active")
-        .maybeSingle();
+        .eq("status", "active");
+
+      if (preferredCompanyId) {
+        queryByEmail = queryByEmail.eq("company_id", preferredCompanyId);
+      }
+
+      const { data: empByEmail, error: errByEmail } = await (
+        typeof queryByEmail.order === "function"
+          ? queryByEmail.order("created_at", { ascending: false }).limit(1)
+          : queryByEmail
+      ).maybeSingle();
 
       if (!errByEmail && empByEmail) {
         return empByEmail as ActiveEmployeeMatch;
@@ -58,6 +76,7 @@ export class CandidateAttendanceService {
 
   /**
    * Processes a QR check-in / check-out for the active employee.
+   * Distance and token validation are always enforced server-side in CompanyAttendanceService.
    */
   async recordQrCheckIn(
     employee: ActiveEmployeeMatch,
@@ -67,21 +86,6 @@ export class CandidateAttendanceService {
 
     if (!qrParams.token || !qrParams.token.trim()) {
       throw new Error("El código o enlace QR no contiene un token válido.");
-    }
-
-    // Optional GPS distance check if branch GPS is present in QR
-    let distanceMeters: number | undefined = undefined;
-    if (
-      input.coordinates &&
-      qrParams.branchLat !== undefined &&
-      qrParams.branchLng !== undefined
-    ) {
-      distanceMeters = calculateDistanceInMeters(
-        input.coordinates.lat,
-        input.coordinates.lng,
-        qrParams.branchLat,
-        qrParams.branchLng
-      );
     }
 
     const companyAttendanceService = new CompanyAttendanceService(this.supabase);
@@ -94,7 +98,6 @@ export class CandidateAttendanceService {
         method: "qr",
         qrToken: qrParams.token,
         coordinates: input.coordinates,
-        distanceMeters,
       }
     );
 

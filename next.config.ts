@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
     pagesBufferLength: 3,
   },
   experimental: {
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
     preloadEntriesOnStart: false,
     turbopackFileSystemCacheForDev: false,
     optimizePackageImports: [

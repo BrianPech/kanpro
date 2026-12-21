@@ -201,7 +201,7 @@ export function CheckInDirectClientView({
                 nativeButton={false}
                 render={
                   <Link
-                    href={`/login?redirect=${encodeURIComponent(
+                    href={`/login?next=${encodeURIComponent(
                       typeof window !== "undefined"
                         ? window.location.pathname + window.location.search
                         : rawUrl
@@ -215,6 +215,7 @@ export function CheckInDirectClientView({
               </Button>
 
               <Button
+                nativeButton={false}
                 render={<Link href="/register/candidate" />}
                 variant="outline"
                 className="w-full h-10 rounded-2xl border-slate-800 hover:bg-slate-800/60 text-slate-300 font-semibold text-xs"

@@ -338,7 +338,8 @@ async function extractIneWithTesseract(
   back?: RawIneUploadFile | null
 ): Promise<Partial<ExtractedIneData> | null> {
   const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("spa");
+  // /tmp es el único directorio escribible en entornos serverless (Vercel)
+  const worker = await createWorker("spa", 1, { cachePath: "/tmp" });
 
   try {
     const frontResult = await worker.recognize(Buffer.from(front.bytes));

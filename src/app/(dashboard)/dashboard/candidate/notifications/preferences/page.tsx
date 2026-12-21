@@ -1,5 +1,5 @@
-import { JobAlertPreferencesView } from "@/modules/candidate/components/job-alert-preferences-view";
+import { redirect } from "next/navigation";
 
-export default function JobAlertPreferencesPage() {
-  return <JobAlertPreferencesView />;
+export default function CandidateNotificationsPreferencesRedirectPage() {
+  redirect("/dashboard/candidate/profile/preferences");
 }

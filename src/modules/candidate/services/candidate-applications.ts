@@ -56,6 +56,10 @@ export class CandidateApplicationsService {
       throw new Error("La vacante solicitada no existe o no está disponible.");
     }
 
+    if (vacancy.is_active === false) {
+      throw new Error("Esta vacante ya no está activa y no acepta nuevas postulaciones.");
+    }
+
     // 3. Insertar postulación
     const { data, error } = await supabase
       .from("applications")
@@ -85,5 +89,41 @@ export class CandidateApplicationsService {
       applicationId: data?.id,
       message: "¡Postulación enviada exitosamente!",
     };
+  }
+
+  /**
+   * Permite al candidato retirar su propia postulación activa.
+   */
+  static async withdrawApplication(
+    supabase: SupabaseClient<Database>,
+    userId: string,
+    applicationId: string
+  ): Promise<{ withdrawn: true; applicationId: string }> {
+    const { data: existing, error: fetchError } = await supabase
+      .from("applications")
+      .select("id, candidate_id, status")
+      .eq("id", applicationId)
+      .eq("candidate_id", userId)
+      .maybeSingle();
+
+    if (fetchError || !existing) {
+      throw new Error("No se encontró la postulación o no tienes permisos para retirarla.");
+    }
+
+    if (existing.status === "Contratado") {
+      throw new Error("No puedes retirar una postulación en la que ya fuiste contratado.");
+    }
+
+    const { error: deleteError } = await supabase
+      .from("applications")
+      .delete()
+      .eq("id", applicationId)
+      .eq("candidate_id", userId);
+
+    if (deleteError) {
+      throw new Error(deleteError.message || "No se pudo retirar la postulación.");
+    }
+
+    return { withdrawn: true, applicationId };
   }
 }

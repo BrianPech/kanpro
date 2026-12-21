@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
-export default function UploadCvPage() {
-  redirect("/dashboard/candidate/documents");
+export default function CandidateCvRedirectPage() {
+  redirect("/dashboard/candidate/profile/cv");
 }

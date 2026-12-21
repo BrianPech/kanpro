@@ -85,7 +85,7 @@ const CANDIDATE_NAV_GROUPS: NavGroup[] = [
         icon: File01Icon,
       },
       {
-        title: "Permisos y vacaciones",
+        title: "Permisos",
         url: "/dashboard/candidate/leaves",
         icon: Calendar03Icon,
       },
@@ -131,7 +131,7 @@ const EMPLOYEE_NAV_GROUPS: NavGroup[] = [
         icon: File01Icon,
       },
       {
-        title: "Permisos y vacaciones",
+        title: "Permisos",
         url: "/dashboard/candidate/leaves",
         icon: Calendar03Icon,
       },
@@ -263,9 +263,9 @@ export function CandidateSidebar({
                           onClick={handleNavClick}
                           aria-current={active ? "page" : undefined}
                           className={cn(
-                            "flex items-center gap-2 min-h-[36px] w-full pl-2 pr-1.5 py-2 rounded-[8px] text-[13.5px] font-medium leading-[19px] transition-colors",
+                            "flex items-center gap-3 min-h-[56px] md:min-h-[48px] w-full px-4 py-2 rounded-full text-[14px] font-medium leading-[20px] transition-colors",
                             active
-                              ? "bg-sidebar-accent text-link"
+                              ? "bg-primary/12 text-primary font-semibold"
                               : "text-foreground hover:bg-background/60 dark:hover:bg-background/30"
                           )}
                         >
@@ -300,7 +300,7 @@ export function CandidateSidebar({
         <Link
           href="/contact"
           onClick={handleNavClick}
-          className="flex items-center gap-2 min-h-[36px] w-full pl-2.5 pr-2 py-2 rounded-[8px] text-[14px] font-medium leading-[19px] text-foreground hover:bg-background/60 dark:hover:bg-background/30 transition-colors"
+          className="flex items-center gap-3 min-h-[56px] md:min-h-[48px] w-full px-4 py-2 rounded-full text-[14px] font-medium leading-[20px] text-foreground hover:bg-background/60 dark:hover:bg-background/30 transition-colors"
         >
           <HugeiconsIcon
             icon={HelpCircleIcon}

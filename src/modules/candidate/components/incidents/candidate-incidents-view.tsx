@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
 import { ShieldAlert, CheckCircle2, Award } from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -94,7 +95,10 @@ function IncidentCard({
         </div>
       )}
 
-      {!incident.isRecognition && incident.status !== "rechazado" && (
+      {!incident.isRecognition &&
+        incident.status !== "rechazado" &&
+        incident.status !== "resuelto" &&
+        incident.status !== "aprobado" && (
         <div className="space-y-2 pt-1">
           <label htmlFor={`descargo-${incident.id}`} className="text-sm font-bold text-foreground">
             Tu descargo (opcional)
@@ -136,24 +140,69 @@ function IncidentCard({
 
 export function CandidateIncidentsView({ initialIncidents }: CandidateIncidentsViewProps) {
   const [incidents, setIncidents] = useState(initialIncidents);
+  const [filter, setFilter] = useState<"all" | "incidents" | "recognitions">("all");
 
   const handleUpdated = (updated: CandidateIncident) =>
     setIncidents((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
 
-  return (
-    <div className="flex-grow min-h-full px-6 sm:px-10 lg:px-14 pt-6 pb-28 md:pb-8 max-w-4xl mx-auto w-full space-y-6">
-      <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight flex items-center gap-2.5">
-        <ShieldAlert className="size-7 text-primary" aria-hidden />
-        <span>Mis Incidencias</span>
-      </h1>
+  const filtered = incidents.filter((item) => {
+    if (filter === "recognitions") return item.isRecognition;
+    if (filter === "incidents") return !item.isRecognition;
+    return true;
+  });
 
-      {incidents.length === 0 ? (
-        <Card className="p-8 text-center text-sm text-muted-foreground font-medium">
-          No tienes incidencias ni reconocimientos registrados.
-        </Card>
+  return (
+    <div className="flex-grow min-h-full max-w-4xl mx-auto w-full space-y-5 pb-8">
+      <header className="space-y-1">
+        <h1 className="hidden md:flex text-2xl sm:text-3xl font-bold text-foreground tracking-tight items-center gap-2.5">
+          <ShieldAlert className="size-6 text-primary shrink-0" aria-hidden />
+          <span>Mis Incidencias</span>
+        </h1>
+        <p className="text-xs sm:text-sm text-muted-foreground">
+          Revisa actas, avisos disciplinarios o reconocimientos emitidos por Recursos Humanos y registra tu descargo.
+        </p>
+      </header>
+
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+        {(
+          [
+            { id: "all", label: `Todas (${incidents.length})` },
+            { id: "incidents", label: "Incidencias" },
+            { id: "recognitions", label: "Reconocimientos" },
+          ] as const
+        ).map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            onClick={() => setFilter(chip.id)}
+            className={`min-h-12 px-4 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+              filter === chip.id
+                ? "bg-primary text-primary-foreground"
+                : "bg-card hover:bg-muted text-muted-foreground hover:text-foreground border border-border"
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="flex flex-col items-center text-center space-y-4 py-12 px-4">
+          <div className="size-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+            <ShieldAlert className="size-7" aria-hidden />
+          </div>
+          <div className="space-y-1.5 max-w-sm">
+            <h2 className="text-base font-bold text-foreground">
+              Sin registros en esta categoría
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              No tienes incidencias ni reconocimientos registrados por ahora. Cuando RH genere uno, aparecerá aquí para tu revisión.
+            </p>
+          </div>
+        </div>
       ) : (
         <div className="space-y-4">
-          {incidents.map((incident) => (
+          {filtered.map((incident) => (
             <IncidentCard key={incident.id} incident={incident} onUpdated={handleUpdated} />
           ))}
         </div>

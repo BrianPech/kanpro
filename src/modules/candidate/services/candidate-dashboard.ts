@@ -19,6 +19,9 @@ export interface ActiveEmploymentData {
   department: string | null;
   hireDate: string | null;
   employeeCode: string | null;
+  employeeCurp?: string | null;
+  employeeRfc?: string | null;
+  employeeNss?: string | null;
   workSchedule: string | null;
   paymentFrequency: string | null;
   baseSalaryMonthly: number | null;
@@ -602,15 +605,21 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
       );
     }
 
-    const [{ data: vacationLeaves }, { data: todayAttendanceRow }] = await Promise.all([
-      vacationLeavesQuery,
-      supabase
-        .from("company_attendance")
-        .select("check_in_time, check_out_time, status, delay_minutes")
-        .eq("employee_id", currentEmployee.id)
-        .eq("work_date", todayStr)
-        .maybeSingle(),
-    ]);
+    const [{ data: vacationLeaves }, { data: todayAttendanceRow }, { data: privateProfile }] =
+      await Promise.all([
+        vacationLeavesQuery,
+        supabase
+          .from("company_attendance")
+          .select("check_in_time, check_out_time, status, delay_minutes")
+          .eq("employee_id", currentEmployee.id)
+          .eq("work_date", todayStr)
+          .maybeSingle(),
+        supabase
+          .from("candidate_private_profiles")
+          .select("curp, rfc")
+          .eq("id", user.id)
+          .maybeSingle(),
+      ]);
 
     interface VacationLeaveRow {
       total_working_days: number | null;
@@ -651,6 +660,9 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
       department: currentEmployee.department || null,
       hireDate: currentEmployee.hire_date || null,
       employeeCode: currentEmployee.employee_code || null,
+      employeeCurp: (privateProfile as { curp?: string | null } | null)?.curp || null,
+      employeeRfc: (privateProfile as { rfc?: string | null } | null)?.rfc || null,
+      employeeNss: (privateProfile as { nss?: string | null } | null)?.nss || null,
       workSchedule: currentEmployee.work_schedule || null,
       paymentFrequency: currentEmployee.payment_frequency || "quincenal",
       baseSalaryMonthly: currentEmployee.base_salary_monthly
@@ -738,7 +750,8 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
       )
     `)
     .or("is_active.eq.true,status.eq.Activa,status.eq.activa,status.eq.published,status.eq.Publicada")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(50);
 
   if (vacErr) {
     console.error("[getCandidateDashboardData] Error fetching vacancies:", vacErr.message || vacErr);

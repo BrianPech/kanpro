@@ -11,6 +11,7 @@ import {
   Location01Icon,
   Settings01Icon,
   Shield01Icon,
+  UserCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -125,26 +126,12 @@ export function CandidateSettingsView() {
 
   return (
     <div className="flex w-full flex-col gap-6">
-      {/* Encabezado */}
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-[28px] font-bold leading-[39px] text-foreground">
-            Mi perfil
-          </h1>
-          <Link
-            href="/dashboard/candidate/settings"
-            aria-label="Configuración"
-            className="md:hidden -mr-2 inline-flex size-[48px] shrink-0 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <HugeiconsIcon
-              icon={Settings01Icon}
-              size={20}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </Link>
-        </div>
-        <p className="hidden text-[16px] font-normal leading-[22px] text-muted-foreground md:block">
+      {/* Encabezado (en móvil vive en la Top App Bar unificada junto a Configuración y Notificaciones) */}
+      <header className="hidden md:flex flex-col gap-2">
+        <h1 className="text-[28px] font-bold leading-[39px] text-foreground">
+          Mi perfil
+        </h1>
+        <p className="text-[16px] font-normal leading-[22px] text-muted-foreground">
           Gestiona tu información y mantén tu perfil al día.
         </p>
       </header>
@@ -179,9 +166,9 @@ export function CandidateSettingsView() {
       ) : (
         <Link
           href="/dashboard/candidate/profile/edit"
-          className="group flex min-h-[100px] w-full items-center gap-4 rounded-[16px] border border-border bg-background p-6 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:gap-6"
+          className="group flex min-h-[100px] w-full items-center gap-3 rounded-[16px] border border-border bg-background p-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:gap-6 md:p-6"
         >
-          <Avatar className="size-[80px] shrink-0 rounded-full after:hidden">
+          <Avatar className="size-[64px] shrink-0 rounded-full after:hidden md:size-[80px]">
             {profile?.avatar_url && (
               <AvatarImage
                 src={profile.avatar_url}
@@ -189,33 +176,36 @@ export function CandidateSettingsView() {
                 className="object-cover"
               />
             )}
-            <AvatarFallback className="rounded-full bg-muted text-[28px] font-bold leading-[39px] text-primary">
+            <AvatarFallback className="rounded-full bg-muted text-[22px] font-bold leading-none text-primary md:text-[28px] md:leading-[39px]">
               {initials}
             </AvatarFallback>
           </Avatar>
 
-          <div className="flex min-w-0 flex-1 flex-col gap-2 break-words">
-            <p className="text-[20px] font-semibold leading-[28px] text-foreground">
+          <div className="flex min-w-0 flex-1 flex-col gap-1 md:gap-2">
+            <p className="text-[18px] font-semibold leading-[24px] text-foreground md:text-[20px] md:leading-[28px]">
               {displayName}
             </p>
             {displayHandle && (
-              <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
+              <p className="truncate text-[13px] font-normal leading-[18px] text-muted-foreground md:text-[14px] md:leading-[19px]">
                 {displayHandle}
               </p>
             )}
             {displayEmail && (
-              <p className="truncate text-[14px] font-normal leading-[19px] text-muted-foreground md:text-[16px] md:leading-[22px] md:text-foreground">
+              <p className="truncate text-[13px] font-normal leading-[18px] text-muted-foreground md:text-[15px] md:leading-[22px] md:text-foreground">
                 {displayEmail}
               </p>
             )}
+            <span className="mt-1 inline-flex w-fit items-center rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold text-foreground md:hidden">
+              Editar datos
+            </span>
           </div>
 
           <div className="hidden w-[264px] shrink-0 flex-col gap-2 break-words md:flex">
             <p className="text-[16px] font-normal leading-[22px] text-foreground">
-              Datos personales
+              Datos personales y fiscales
             </p>
             <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-              Nombre, nacimiento y contacto
+              Nombre, contacto, CURP y RFC
             </p>
           </div>
 
@@ -243,6 +233,12 @@ export function CandidateSettingsView() {
 
         <div className="divide-y divide-border overflow-hidden rounded-[16px] border border-border bg-background">
           {[
+            {
+              href: "/dashboard/candidate/profile/edit",
+              icon: UserCircleIcon,
+              title: "Datos personales y fiscales",
+              subtitle: "Nombre, teléfono, nacimiento, CURP y RFC",
+            },
             {
               href: "/dashboard/candidate/profile/cv",
               icon: File01Icon,
@@ -294,6 +290,49 @@ export function CandidateSettingsView() {
         </div>
       </section>
 
+      {/* Vista móvil: sección Cuenta y seguridad */}
+      <section
+        aria-labelledby="perfil-movil-cuenta"
+        className="flex flex-col gap-4 md:hidden"
+      >
+        <h2
+          id="perfil-movil-cuenta"
+          className="text-[16px] font-normal leading-[22px] text-foreground"
+        >
+          Cuenta y seguridad
+        </h2>
+
+        <div className="overflow-hidden rounded-[16px] border border-border bg-background">
+          <Link
+            href="/dashboard/candidate/settings"
+            className="group flex min-h-[72px] w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <HugeiconsIcon
+              icon={Settings01Icon}
+              size={20}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="shrink-0 text-muted-foreground"
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <p className="text-[14px] font-semibold leading-[19px] text-foreground">
+                Configuración de cuenta
+              </p>
+              <p className="text-[12px] font-medium leading-[17px] text-muted-foreground">
+                Correo de acceso, contraseña y sesión
+              </p>
+            </div>
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              size={20}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+            />
+          </Link>
+        </div>
+      </section>
+
       {/* Vista escritorio (Figma 437:12335): dos columnas */}
       <div className="hidden w-full grid-cols-1 items-start gap-6 md:grid lg:grid-cols-2">
         {/* Columna izquierda: Tu información */}
@@ -321,7 +360,7 @@ export function CandidateSettingsView() {
             <ProfileNavigationCard
               href="/dashboard/candidate/profile/edit"
               icon={Location01Icon}
-              title="Tu dirección"
+              title="Ubicación"
               description={
                 address.line1 || address.line2 ? (
                   <>
@@ -329,7 +368,7 @@ export function CandidateSettingsView() {
                     {address.line2 && <p>{address.line2}</p>}
                   </>
                 ) : (
-                  <p>Agrega tu domicilio para recibir vacantes cercanas</p>
+                  <p>Agrega tu ciudad para recibir vacantes cercanas</p>
                 )
               }
             />

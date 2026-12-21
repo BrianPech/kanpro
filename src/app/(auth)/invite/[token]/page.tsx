@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
 import { getInvitationByTokenAction } from "@/modules/company/actions/employees";
 import { InviteAcceptForm } from "@/modules/auth/components/invite-accept-form";
 import { Clock, AlertCircle, CheckCircle2, XCircle, ArrowRight } from "@/components/ui/icons";
@@ -16,7 +17,14 @@ export default async function InviteTokenPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const result = await getInvitationByTokenAction(token);
+  const supabase = await createClient();
+  const [result, authRes] = await Promise.all([
+    getInvitationByTokenAction(token),
+    supabase.auth.getUser(),
+  ]);
+  const currentUser = authRes.data.user
+    ? { id: authRes.data.user.id, email: authRes.data.user.email || "" }
+    : null;
 
   if (result.status !== "valid" || !result.invitation) {
     let title = "Invitación no disponible";
@@ -65,7 +73,11 @@ export default async function InviteTokenPage({
 
   return (
     <div className="w-full">
-      <InviteAcceptForm invitation={result.invitation} rawToken={token} />
+      <InviteAcceptForm
+        invitation={result.invitation}
+        rawToken={token}
+        currentUser={currentUser}
+      />
     </div>
   );
 }

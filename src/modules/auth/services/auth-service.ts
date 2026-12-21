@@ -209,7 +209,8 @@ export const authService = {
   },
 
   async signUpCandidate(
-    data: CandidateRegisterValues
+    data: CandidateRegisterValues,
+    options?: { emailRedirectTo?: string }
   ): Promise<AuthSuccessResponse> {
     // 1. Validar estrictamente datos de entrada con Zod
     const validatedData = candidateRegisterSchema.parse(data);
@@ -225,7 +226,8 @@ export const authService = {
       email: validatedData.email,
       password: validatedData.password,
       options: {
-        emailRedirectTo: `${origin}/auth/callback?role=candidate`,
+        emailRedirectTo:
+          options?.emailRedirectTo || `${origin}/auth/callback?role=candidate`,
         data: {
           role: "candidate" satisfies UserRole,
           full_name: validatedData.fullName,

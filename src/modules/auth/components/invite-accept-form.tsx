@@ -84,16 +84,55 @@ interface InviteAcceptFormProps {
     } | null;
   };
   rawToken: string;
+  currentUser?: { id: string; email: string } | null;
 }
 
-export function InviteAcceptForm({ invitation, rawToken }: InviteAcceptFormProps) {
+export function InviteAcceptForm({
+  invitation,
+  rawToken,
+  currentUser,
+}: InviteAcceptFormProps) {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isAcceptingExisting, setIsAcceptingExisting] = useState(false);
 
   const companyName = invitation.company_profiles?.company_name || "La empresa";
   const companyLogo = invitation.company_profiles?.logo_url;
+  const inviteNextUrl = `/invite/${rawToken}`;
+
+  const handleAcceptWithCurrentUser = async () => {
+    if (!currentUser) return;
+    setIsAcceptingExisting(true);
+    try {
+      const acceptRes = await acceptEmployeeInvitationAction({
+        rawToken,
+        userId: currentUser.id,
+        email: currentUser.email || invitation.email,
+      });
+      if (!acceptRes.success) {
+        toast.error("No se pudo aceptar la invitación", {
+          description: acceptRes.error || "Verifica que estés usando el correo invitado.",
+        });
+        return;
+      }
+      setIsSuccess(true);
+      toast.success(`¡Bienvenido al equipo de ${companyName}!`, {
+        description: "Tu perfil ha sido vinculado exitosamente.",
+      });
+      setTimeout(() => {
+        router.push("/dashboard/candidate");
+        router.refresh();
+      }, 1200);
+    } catch (error: unknown) {
+      toast.error("Error al aceptar la invitación", {
+        description: error instanceof Error ? error.message : "Intenta nuevamente.",
+      });
+    } finally {
+      setIsAcceptingExisting(false);
+    }
+  };
 
   const form = useForm<InviteAcceptFormValues>({
     resolver: zodResolver(inviteAcceptSchema),
@@ -111,36 +150,49 @@ export function InviteAcceptForm({ invitation, rawToken }: InviteAcceptFormProps
 
   const onSubmit: SubmitHandler<InviteAcceptFormValues> = async (data) => {
     try {
-      // 1. Crear usuario candidato en Supabase Auth
-      const authRes = await authService.signUpCandidate({
-        fullName: data.fullName,
-        email: invitation.email,
-        password: data.password,
-        birthDate: data.birthDate,
-        whatsappNumber: data.whatsappNumber,
-      });
-
-      // 2. Asociar explícitamente la invitación y activar el colaborador
-      if (authRes.user) {
-        await acceptEmployeeInvitationAction({
-          rawToken,
-          userId: authRes.user.id,
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      // 1. Crear usuario candidato en Supabase Auth con redirect de vuelta a esta invitación
+      const authRes = await authService.signUpCandidate(
+        {
+          fullName: data.fullName,
           email: invitation.email,
-        });
-      }
+          password: data.password,
+          birthDate: data.birthDate,
+          whatsappNumber: data.whatsappNumber,
+        },
+        {
+          emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(inviteNextUrl)}`,
+        }
+      );
 
-      setIsSuccess(true);
-
-      // 3. Evaluar sesión / confirmación de correo
+      // 2. Si requiere confirmación de correo, no intentar aceptar sin sesión
       if (!authRes.session || !authRes.user?.email_confirmed_at) {
+        setIsSuccess(true);
         toast.success("¡Registro completado!", {
-          description: "Por favor revisa tu correo para activar tu cuenta e ingresar al equipo.",
+          description:
+            "Confirma tu correo con el enlace enviado para completar tu vinculación al equipo.",
         });
         setTimeout(() => {
           router.push(`/verify-email?email=${encodeURIComponent(invitation.email)}`);
         }, 1500);
         return;
       }
+
+      // 3. Con sesión activa, asociar explícitamente la invitación y validar respuesta
+      if (authRes.user) {
+        const acceptRes = await acceptEmployeeInvitationAction({
+          rawToken,
+          userId: authRes.user.id,
+          email: invitation.email,
+        });
+        if (!acceptRes.success) {
+          throw new Error(
+            acceptRes.error || "No se pudo vincular tu cuenta a la invitación."
+          );
+        }
+      }
+
+      setIsSuccess(true);
 
       toast.success(`¡Bienvenido al equipo de ${companyName}!`, {
         description: "Tu perfil ha sido vinculado exitosamente.",
@@ -158,6 +210,37 @@ export function InviteAcceptForm({ invitation, rawToken }: InviteAcceptFormProps
       });
     }
   };
+
+  if (currentUser && !isSuccess) {
+    return (
+      <div className="w-full space-y-5 py-4 text-center">
+        <div className="space-y-2">
+          <h2 className="text-xl font-bold text-foreground">
+            Invitación de {companyName}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Iniciaste sesión como <strong className="text-foreground">{currentUser.email}</strong>.
+            Confirma para vincular tu cuenta al equipo.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleAcceptWithCurrentUser}
+          disabled={isAcceptingExisting}
+          className="w-full h-[54px] rounded-[16px] bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-[15px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+        >
+          {isAcceptingExisting ? (
+            <>
+              <Loader2 className="size-5 animate-spin" />
+              <span>Vinculando tu cuenta...</span>
+            </>
+          ) : (
+            <span>Aceptar Invitación y Unirme al Equipo</span>
+          )}
+        </button>
+      </div>
+    );
+  }
 
   if (isSuccess) {
     return (
@@ -332,7 +415,7 @@ export function InviteAcceptForm({ invitation, rawToken }: InviteAcceptFormProps
             ¿Ya tienes una cuenta en K&apos;anPro?{" "}
           </span>
           <Link
-            href="/login"
+            href={`/login?next=${encodeURIComponent(inviteNextUrl)}`}
             className="text-[#1f2732] dark:text-zinc-100 font-bold text-[14px] hover:underline transition-colors"
           >
             Inicia Sesión

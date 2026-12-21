@@ -602,7 +602,9 @@ export function JobSearchView({ initialVacancies = [], onBack }: JobSearchViewPr
                   <span className="hidden sm:inline">Ordenar:</span>
                   <select
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as any)}
+                    onChange={(e) =>
+                      setSortBy(e.target.value as "recent" | "salary" | "featured")
+                    }
                     className="bg-transparent font-medium text-foreground text-xs focus:outline-none cursor-pointer"
                   >
                     <option value="recent">Más recientes</option>

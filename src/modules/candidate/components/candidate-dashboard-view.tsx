@@ -38,6 +38,7 @@ import type { CandidateSearchFilters } from "../utils/search-params";
 export interface CandidateDashboardViewProps {
   initialData: CandidateDashboardData;
   initialFilters?: CandidateSearchFilters;
+  showVacanciesMode?: boolean;
 }
 
 type ModalityFilter = "all" | "presencial" | "hibrido" | "remoto";
@@ -570,7 +571,8 @@ function DesktopVacancyDetailPanel({
 function CandidateJobSeekerDashboardView({
   initialData,
   initialFilters,
-}: CandidateDashboardViewProps) {
+  hideMobileHeader = false,
+}: CandidateDashboardViewProps & { hideMobileHeader?: boolean }) {
   const router = useRouter();
   const [savedIds, setSavedIds] = useState<Set<string>>(
     () => new Set(initialData.savedVacancyIds ?? [])
@@ -747,8 +749,8 @@ function CandidateJobSeekerDashboardView({
     >
       {/* ==================== VISTA MÓVIL Y TABLET (< lg, Figma 204:76) ==================== */}
       <div className="lg:hidden flex flex-col w-full">
-        {/* Cabecera móvil pixel-perfect (Figma 204:77) */}
-        <header className="md:hidden pt-4 flex flex-col w-full">
+        {/* Cabecera móvil pixel-perfect (se oculta cuando ya existe la Top App Bar unificada del empleado) */}
+        <header className={cn("md:hidden pt-4 flex flex-col w-full", hideMobileHeader && "hidden")}>
           <div className="flex items-center justify-between w-full">
             <span className="text-[28px] font-bold leading-[39px] tracking-normal text-foreground select-none">
               Kanpro
@@ -1312,11 +1314,14 @@ function CandidateJobSeekerDashboardView({
 export function CandidateDashboardView({
   initialData,
   initialFilters,
+  showVacanciesMode = false,
 }: CandidateDashboardViewProps) {
-  if (initialData?.activeEmployment) {
+  if (initialData?.activeEmployment && !showVacanciesMode) {
     return (
       <div className="space-y-4">
-        {initialData.forcePasswordChange && <ForcePasswordChangeAlert />}
+        {initialData.forcePasswordChange && (
+          <ForcePasswordChangeAlert forcePasswordChange={true} />
+        )}
         <ActiveEmployeePortalView
           employment={initialData.activeEmployment}
           initialData={initialData}
@@ -1329,7 +1334,27 @@ export function CandidateDashboardView({
 
   return (
     <div className="space-y-4">
-      {initialData?.forcePasswordChange && <ForcePasswordChangeAlert />}
+      {initialData?.activeEmployment && showVacanciesMode && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-2.5">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-foreground">
+              Bolsa de Empleo
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Vacantes activas
+            </p>
+          </div>
+          <Link
+            href="/dashboard/candidate"
+            className="min-h-12 px-4 rounded-full bg-primary/10 text-primary hover:bg-primary/15 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0 transition-colors"
+          >
+            Volver a Mi Portal
+          </Link>
+        </div>
+      )}
+      {initialData?.forcePasswordChange && (
+        <ForcePasswordChangeAlert forcePasswordChange={true} />
+      )}
       {initialData?.needsJobSeekerVerification && (
         <section
           aria-label="Activar perfil para buscar empleo"
@@ -1369,6 +1394,7 @@ export function CandidateDashboardView({
         key={filtersKey}
         initialData={initialData}
         initialFilters={initialFilters}
+        hideMobileHeader={Boolean(initialData?.activeEmployment && showVacanciesMode)}
       />
     </div>
   );

@@ -323,6 +323,7 @@ export const candidateProfileService = {
     data: Partial<CandidateProfileFormValues> & {
       avatar_url?: string | null;
       curp?: string | null;
+      rfc?: string | null;
       birth_date?: string | null;
       certifications?: Json | null;
       languages?: Json | null;
@@ -376,13 +377,24 @@ export const candidateProfileService = {
     }
 
     // 3. Upsert private details in candidate_private_profiles if provided
-    if (data.curp !== undefined || data.birth_date !== undefined) {
+    if (
+      data.curp !== undefined ||
+      data.rfc !== undefined ||
+      data.birth_date !== undefined
+    ) {
       const privatePayload: Record<string, unknown> = {
         id: userId,
         updated_at: new Date().toISOString(),
       };
-      if (data.curp !== undefined) privatePayload.curp = data.curp ? data.curp.trim().toUpperCase() : null;
-      if (data.birth_date !== undefined) privatePayload.birth_date = normalizeDateToISO(data.birth_date);
+      if (data.curp !== undefined) {
+        privatePayload.curp = data.curp ? data.curp.trim().toUpperCase() : null;
+      }
+      if (data.rfc !== undefined) {
+        privatePayload.rfc = data.rfc ? data.rfc.trim().toUpperCase() : null;
+      }
+      if (data.birth_date !== undefined) {
+        privatePayload.birth_date = normalizeDateToISO(data.birth_date);
+      }
 
       const { error: privateError } = await supabase
         .from("candidate_private_profiles")
@@ -413,7 +425,9 @@ export const candidateProfileService = {
       await supabase.auth.updateUser({
         data: { location: locationStr, city, zone }
       });
-    } catch (e) {}
+    } catch (err: unknown) {
+      console.warn("[candidateProfileService.updateLocation] auth metadata sync skipped:", err);
+    }
 
     const { error: profileErr } = await supabase
       .from("profiles")

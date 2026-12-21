@@ -63,6 +63,33 @@ export function NotificationsInboxView({
           icon: Briefcase01Icon,
           tag: "Vacante",
         };
+      case "contract":
+      case "contract_signed":
+      case "contract_pending":
+        return {
+          icon: Briefcase01Icon,
+          tag: "Contrato",
+        };
+      case "payroll":
+      case "payroll_receipt":
+        return {
+          icon: Briefcase01Icon,
+          tag: "Nómina",
+        };
+      case "leave":
+      case "leave_approved":
+      case "leave_rejected":
+      case "leave_requested":
+        return {
+          icon: Calendar03Icon,
+          tag: "Permiso",
+        };
+      case "incident":
+      case "incident_created":
+        return {
+          icon: Notification02Icon,
+          tag: "Incidencia",
+        };
       case "system":
       default:
         return {
@@ -106,91 +133,87 @@ export function NotificationsInboxView({
       router.push("/dashboard/candidate");
       return;
     }
+    if (item.type?.startsWith("contract")) {
+      router.push("/dashboard/candidate/contracts");
+      return;
+    }
+    if (item.type?.startsWith("payroll")) {
+      router.push("/dashboard/candidate/payroll");
+      return;
+    }
+    if (item.type?.startsWith("leave")) {
+      router.push("/dashboard/candidate/leaves");
+      return;
+    }
+    if (item.type?.startsWith("incident")) {
+      router.push("/dashboard/candidate/incidents");
+      return;
+    }
     setSelectedNotice(item);
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-10">
-      {/* Encabezado (Figma 330:2660) */}
-      <div className="flex h-[48px] items-center gap-2">
-        <Link
-          href="/dashboard/candidate"
-          aria-label="Volver a Inicio"
-          className="-ml-2 inline-flex size-[48px] shrink-0 items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <HugeiconsIcon
-            icon={ArrowLeft01Icon}
-            size={24}
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </Link>
-        <span className="flex-1 text-[14px] font-normal leading-[19px] text-foreground">
-          Inicio
-        </span>
-        <button
-          type="button"
-          onClick={() => void markAllAsRead()}
-          disabled={unreadCount === 0}
-          aria-label="Marcar todas como leídas"
-          className="inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <HugeiconsIcon
-            icon={CheckmarkCircle02Icon}
-            size={24}
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </button>
-        <Link
-          href="/dashboard/candidate/profile/preferences"
-          aria-label="Preferencias de alertas"
-          className="-mr-2 inline-flex size-[48px] shrink-0 items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <HugeiconsIcon
-            icon={Settings01Icon}
-            size={24}
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </Link>
-      </div>
-
-      {/* Presentación */}
-      <header className="flex flex-col gap-2">
-        <h1 className="text-[28px] font-bold leading-[39px] text-foreground">
-          Notificaciones
-        </h1>
-        <p className="text-[16px] font-normal leading-[22px] text-muted-foreground">
-          {unreadCount > 0
-            ? `${unreadCount} sin leer · Sigue tus oportunidades al día.`
-            : "Estás al día · Sigue tus oportunidades al día."}
-        </p>
+    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5 pb-10">
+      {/* Presentación + acciones contextuales (en móvil evita duplicar el título de la Top App Bar) */}
+      <header className="flex items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <h1 className="hidden md:block text-2xl font-bold tracking-tight text-foreground">
+            Notificaciones
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            {unreadCount > 0
+              ? `${unreadCount} sin leer · Avisos de tu cuenta y empresa.`
+              : "Estás al día · Sin avisos pendientes."}
+          </p>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => void markAllAsRead()}
+            disabled={unreadCount === 0}
+            aria-label="Marcar todas como leídas"
+            className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <HugeiconsIcon
+              icon={CheckmarkCircle02Icon}
+              size={22}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
+          <Link
+            href="/dashboard/candidate/profile/preferences"
+            aria-label="Preferencias de alertas"
+            className="inline-flex size-12 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <HugeiconsIcon
+              icon={Settings01Icon}
+              size={22}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </Link>
+        </div>
       </header>
 
-      {/* TabsList / Lectura */}
-      <div role="tablist" aria-label="Filtrar notificaciones" className="grid grid-cols-2 gap-2">
+      {/* M3 Segmented Button (unificado con Contratos y Permisos) */}
+      <div
+        role="tablist"
+        aria-label="Filtrar notificaciones"
+        className="grid grid-cols-2 gap-1 p-1 rounded-full bg-muted/50 border border-border"
+      >
         <button
           type="button"
           role="tab"
           aria-selected={filter === "all"}
           onClick={() => setFilter("all")}
           className={cn(
-            "inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-[8px] px-4 text-[14px] font-normal text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             filter === "all"
-              ? "border-2 border-primary bg-muted font-medium"
-              : "border border-input bg-background hover:bg-muted/40"
+              ? "bg-primary text-primary-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
-          {filter === "all" && (
-            <HugeiconsIcon
-              icon={CheckmarkCircle02Icon}
-              size={20}
-              strokeWidth={1.75}
-              aria-hidden="true"
-              className="shrink-0 text-primary"
-            />
-          )}
           <span>Todas</span>
         </button>
 
@@ -200,22 +223,25 @@ export function NotificationsInboxView({
           aria-selected={filter === "unread"}
           onClick={() => setFilter("unread")}
           className={cn(
-            "inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-[8px] px-4 text-[14px] font-normal text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             filter === "unread"
-              ? "border-2 border-primary bg-muted font-medium"
-              : "border border-input bg-background hover:bg-muted/40"
+              ? "bg-primary text-primary-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
-          {filter === "unread" && (
-            <HugeiconsIcon
-              icon={CheckmarkCircle02Icon}
-              size={20}
-              strokeWidth={1.75}
-              aria-hidden="true"
-              className="shrink-0 text-primary"
-            />
+          <span>Sin leer</span>
+          {unreadCount > 0 && (
+            <span
+              className={cn(
+                "text-[11px] font-bold px-1.5 py-0.5 rounded-full leading-none",
+                filter === "unread"
+                  ? "bg-primary-foreground/20 text-primary-foreground"
+                  : "bg-background text-muted-foreground"
+              )}
+            >
+              {unreadCount}
+            </span>
           )}
-          <span>{unreadCount > 0 ? `Sin leer (${unreadCount})` : "Sin leer"}</span>
         </button>
       </div>
 

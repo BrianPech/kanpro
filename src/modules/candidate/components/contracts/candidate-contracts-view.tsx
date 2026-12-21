@@ -80,276 +80,215 @@ export function CandidateContractsView({
   };
 
   return (
-    <div className="flex-grow min-h-full bg-transparent px-6 sm:px-10 lg:px-14 pt-5 pb-28 md:pb-8 space-y-6 max-w-5xl mx-auto w-full animate-in fade-in duration-300">
-      {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+    <div className="flex-grow min-h-full space-y-5 max-w-4xl mx-auto w-full">
+      {/* 1. Header M3: en móvil evita duplicar el título de la Top App Bar */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h1 className="hidden md:block text-2xl font-bold tracking-tight text-foreground">
             Mis Contratos Laborales
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground font-medium mt-1">
-            Consulta tus contratos formalizados con validez de la Ley Federal del Trabajo y estampa tu firma electrónica.
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Revisa, firma electrónicamente y descarga el PDF oficial de tus contratos LFT.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="min-h-12 md:min-h-9 rounded-4xl border-border/70 text-xs font-semibold gap-2 cursor-pointer shadow-2xs"
-          >
-            <RotateCw className={cn("size-3.5", isRefreshing && "animate-spin")} />
-            <span>Actualizar</span>
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+          aria-label="Actualizar contratos"
+          className="size-12 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted shrink-0 cursor-pointer"
+        >
+          <RotateCw className={cn("size-5", isRefreshing && "animate-spin")} />
+        </Button>
       </div>
 
-      {/* 2. Quick Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="p-4 rounded-3xl bg-card border border-border/70 shadow-xs space-y-1">
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-            Total Contratos
-          </span>
-          <div className="text-2xl font-black text-foreground">
-            {contracts.length}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-3xl bg-muted/40 border border-border/70 shadow-xs space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-foreground uppercase tracking-wider">
-              Pendientes de Firma
-            </span>
-            <Clock className="size-4 text-foreground" />
-          </div>
-          <div className="text-2xl font-black text-foreground">
-            {pendingCount}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-3xl bg-primary/10 border border-primary/20 shadow-xs space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-primary uppercase tracking-wider">
-              Formalizados y Vigentes
-            </span>
-            <CheckCircle2 className="size-4 text-primary" />
-          </div>
-          <div className="text-2xl font-black text-primary">
-            {activeCount}
-          </div>
-        </div>
+      {/* 2. M3 Segmented Button (unifica contadores + filtro sin scrollbar ni KPIs duplicados) */}
+      <div
+        role="tablist"
+        aria-label="Filtrar contratos por estado"
+        className="grid grid-cols-3 gap-1 p-1 rounded-full bg-muted/50 border border-border"
+      >
+        {(
+          [
+            { id: "todos", label: "Todos", count: contracts.length },
+            { id: "pendientes", label: "Por firmar", count: pendingCount },
+            { id: "vigentes", label: "Vigentes", count: activeCount },
+          ] as const
+        ).map((tab) => {
+          const active = selectedFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSelectedFilter(tab.id)}
+              className={cn(
+                "min-h-12 px-2 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap",
+                active
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={cn(
+                  "text-[11px] font-bold px-1.5 py-0.5 rounded-full leading-none",
+                  active
+                    ? "bg-primary-foreground/20 text-primary-foreground"
+                    : "bg-background text-muted-foreground"
+                )}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* 3. Filter Chips */}
-      <div className="flex flex-wrap items-center gap-2 pb-1">
-        <button
-          type="button"
-          onClick={() => setSelectedFilter("todos")}
-          className={cn(
-            "min-h-12 md:min-h-9 px-3.5 py-2 rounded-3xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer",
-            selectedFilter === "todos"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "bg-card hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-border/70"
-          )}
-        >
-          Todos ({contracts.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setSelectedFilter("pendientes")}
-          className={cn(
-            "min-h-12 md:min-h-9 px-3.5 py-2 rounded-3xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5",
-            selectedFilter === "pendientes"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "bg-card hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-border/70"
-          )}
-        >
-          <span>Pendientes de Firma</span>
-          {pendingCount > 0 && (
-            <span className="size-2 rounded-full bg-primary animate-pulse" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => setSelectedFilter("vigentes")}
-          className={cn(
-            "min-h-12 md:min-h-9 px-3.5 py-2 rounded-3xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer",
-            selectedFilter === "vigentes"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "bg-card hover:bg-muted/60 text-muted-foreground hover:text-foreground border border-border/70"
-          )}
-        >
-          Vigentes ({activeCount})
-        </button>
-      </div>
-
-      {/* 4. Contracts List or Empty State */}
+      {/* 3. Lista de Contratos o Estado Vacío M3 */}
       {filteredContracts.length === 0 ? (
-        <div className="py-16 px-6 rounded-4xl border border-dashed border-border/80 flex flex-col items-center justify-center text-center space-y-4 bg-card/40">
-          <div className="size-16 rounded-3xl bg-muted/60 flex items-center justify-center text-muted-foreground">
-            <FileCheck2 className="size-8 stroke-[1.5]" />
+        <div className="py-12 px-4 flex flex-col items-center justify-center text-center space-y-4">
+          <div className="size-14 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
+            <FileCheck2 className="size-7 stroke-[1.75]" aria-hidden="true" />
           </div>
           <div className="space-y-1.5 max-w-sm">
-            <h3 className="text-base font-bold text-foreground">
+            <h2 className="text-base font-bold text-foreground">
               {selectedFilter === "pendientes"
-                ? "No tienes contratos pendientes de firma"
-                : "No se encontraron contratos registrados"}
-            </h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Cuando una empresa concluya favorablemente tu proceso de selección y emita tu contrato legal, podrás revisarlo y firmarlo digitalmente aquí.
+                ? "Sin contratos pendientes de firma"
+                : selectedFilter === "vigentes"
+                  ? "Sin contratos vigentes aún"
+                  : "Aún no tienes contratos digitalizados"}
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              Cuando Recursos Humanos emita tu contrato laboral o adenda, podrás revisarlo, firmarlo y descargar el PDF aquí.
             </p>
           </div>
           <Button
-            onClick={() => router.push("/dashboard/candidate/discovery")}
-            className="h-9 px-4 rounded-4xl text-xs font-semibold gap-2 cursor-pointer shadow-xs"
+            type="button"
+            variant="outline"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            className="min-h-12 px-6 rounded-full text-sm font-semibold gap-2 cursor-pointer"
           >
-            <Sparkles className="size-3.5" />
-            <span>Explorar Oportunidades Laborales</span>
+            <RotateCw className={cn("size-4", isRefreshing && "animate-spin")} />
+            <span>Comprobar nuevos contratos</span>
           </Button>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {filteredContracts.map((contract) => {
             const isSigned = contract.employeeSigned;
+            const isCancelled = contract.status === "cancelado";
             const salaryFmt = Number(contract.salary || 0).toLocaleString("es-MX", {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             });
 
             return (
-              <div
+              <article
                 key={contract.id}
-                className="p-5 sm:p-6 rounded-4xl border border-border/70 hover:border-border transition-all bg-card shadow-xs space-y-4"
+                className="p-4 sm:p-5 rounded-2xl border border-border bg-card space-y-4"
               >
-                {/* Header Row: Company, Folio, Status Badge */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/40">
-                  <div className="flex items-center gap-3">
-                    <div className="size-11 rounded-3xl bg-muted/60 border border-border/60 flex items-center justify-center shrink-0 font-bold text-sm text-foreground overflow-hidden">
+                {/* Fila superior: Puesto, empresa y estatus */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="size-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 overflow-hidden">
                       {contract.companyLogo ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={contract.companyLogo}
                           alt={contract.companyName}
-                          className="size-full object-cover rounded-3xl"
+                          className="size-full object-cover"
                         />
                       ) : (
-                        <Building2 className="size-5 text-muted-foreground" />
+                        <Building2 className="size-5" aria-hidden="true" />
                       )}
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold text-foreground">
-                          {contract.companyName}
-                        </span>
-                        <Badge variant="outline" className="text-[10px] font-mono px-2 py-0 border-border/80 rounded-3xl">
-                          {contract.folio}
-                        </Badge>
-                      </div>
-                      <h2 className="text-base font-extrabold text-foreground tracking-tight mt-0.5">
+                    <div className="min-w-0">
+                      <h2 className="text-base font-bold text-foreground truncate">
                         {contract.jobTitle}
                       </h2>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {contract.companyName} · <span className="font-mono">{contract.folio}</span>
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-xs font-semibold px-2.5 py-1 rounded-3xl",
-                        isSigned
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-xs font-semibold px-2.5 py-1 rounded-full shrink-0",
+                      isCancelled
+                        ? "bg-destructive/10 text-destructive border-destructive/20"
+                        : isSigned
                           ? "bg-primary/10 text-primary border-primary/20"
-                          : "bg-muted text-foreground border-border/80"
-                      )}
-                    >
-                      {isSigned ? (
-                        <span className="flex items-center gap-1">
-                          <CheckCircle2 className="size-3.5" />
-                          Vigente y Firmado
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          <Clock className="size-3.5" />
-                          Pendiente de tu firma
-                        </span>
-                      )}
-                    </Badge>
-                  </div>
+                          : "bg-muted text-foreground border-border"
+                    )}
+                  >
+                    {isCancelled ? (
+                      "Cancelado"
+                    ) : isSigned ? (
+                      <span className="flex items-center gap-1">
+                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                        Vigente
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1">
+                        <Clock className="size-3.5" aria-hidden="true" />
+                        Por firmar
+                      </span>
+                    )}
+                  </Badge>
                 </div>
 
-                {/* Details Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                {/* Detalles clave en retícula 2x2 */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-3 border-t border-border">
                   <div>
-                    <span className="text-[11px] font-semibold text-muted-foreground block">
-                      Departamento
-                    </span>
-                    <span className="font-bold text-foreground">
-                      {contract.department || "Operaciones"}
-                    </span>
+                    <span className="text-muted-foreground block">Sueldo ({contract.paymentFrequency})</span>
+                    <span className="font-mono font-semibold text-foreground">${salaryFmt} MXN</span>
                   </div>
-
                   <div>
-                    <span className="text-[11px] font-semibold text-muted-foreground block">
-                      Tipo de Contrato
-                    </span>
-                    <span className="font-bold text-foreground">
-                      {contract.contractType}
-                    </span>
+                    <span className="text-muted-foreground block">Tipo</span>
+                    <span className="font-semibold text-foreground capitalize">{contract.contractType}</span>
                   </div>
-
                   <div>
-                    <span className="text-[11px] font-semibold text-muted-foreground block">
-                      Fecha de Inicio
-                    </span>
-                    <span className="font-bold text-foreground">
-                      {contract.startDate}
-                    </span>
+                    <span className="text-muted-foreground block">Inicio</span>
+                    <span className="font-semibold text-foreground">{contract.startDate}</span>
                   </div>
-
                   <div>
-                    <span className="text-[11px] font-semibold text-muted-foreground block">
-                      Sueldo Pactado ({contract.paymentFrequency})
-                    </span>
-                    <span className="font-mono font-bold text-foreground">
-                      ${salaryFmt} MXN
+                    <span className="text-muted-foreground block">Firmas</span>
+                    <span className="font-semibold text-foreground">
+                      {contract.companySigned && isSigned
+                        ? "2 de 2"
+                        : contract.companySigned || isSigned
+                          ? "1 de 2"
+                          : "0 de 2"}
                     </span>
                   </div>
                 </div>
 
-                {/* Footer Action Row */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-border/40">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="font-medium">
-                      Patrón: {contract.companySigned ? "✓ Firmado" : "Pendiente"}
-                    </span>
-                    <span>•</span>
-                    <span className="font-medium">
-                      Trabajador: {isSigned ? "✓ Firmado" : "⚠️ Pendiente de firma"}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant={!isSigned ? "default" : "secondary"}
-                      onClick={() => handleOpenContract(contract)}
-                      className="min-h-12 md:min-h-9 px-4 rounded-4xl text-xs font-semibold gap-1.5 cursor-pointer shadow-xs"
-                    >
-                      {!isSigned ? (
-                        <>
-                          <PenTool className="size-3.5" />
-                          <span>Revisar y Firmar Contrato</span>
-                        </>
-                      ) : (
-                        <>
-                          <FileText className="size-3.5" />
-                          <span>Ver Contrato Digital</span>
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              </div>
+                {/* Acción única de la tarjeta */}
+                <Button
+                  variant={!isSigned && !isCancelled ? "default" : "outline"}
+                  onClick={() => handleOpenContract(contract)}
+                  className="w-full sm:w-auto min-h-12 px-5 rounded-full text-sm font-semibold gap-2 cursor-pointer"
+                >
+                  {!isSigned && !isCancelled ? (
+                    <>
+                      <PenTool className="size-4" aria-hidden="true" />
+                      <span>Revisar y Firmar Contrato</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileText className="size-4" aria-hidden="true" />
+                      <span>Ver Contrato y PDF</span>
+                    </>
+                  )}
+                </Button>
+              </article>
             );
           })}
         </div>

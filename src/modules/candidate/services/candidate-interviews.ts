@@ -127,51 +127,7 @@ export class CandidateInterviewsService {
     const companyId = vacObj?.company_id;
     const vacancyTitle = vacObj?.title || "la vacante";
 
-    if (companyId) {
-      const { data: candProfile } = await supabase
-        .from("profiles")
-        .select("full_name")
-        .eq("id", userId)
-        .maybeSingle();
-
-      const candidateName = candProfile?.full_name || "El candidato";
-
-      try {
-        if (isConfirm) {
-          const dateStr = currentDetails.date
-            ? ` el día ${currentDetails.date}${
-                currentDetails.time ? ` a las ${currentDetails.time}` : ""
-              }`
-            : "";
-
-          await supabase.from("notifications").insert({
-            user_id: companyId,
-            title: "¡Entrevista confirmada por el candidato!",
-            description: `${candidateName} ha confirmado su asistencia a la entrevista para el puesto de "${vacancyTitle}"${dateStr}.`,
-            type: "interview_confirmed",
-          });
-        } else {
-          const dateProposal = input.proposedDate
-            ? ` (propone: ${input.proposedDate}${
-                input.proposedTime ? ` a las ${input.proposedTime}` : ""
-              })`
-            : "";
-          const notesSnippet = input.candidateNotes
-            ? ` Motivo: "${input.candidateNotes.trim()}"`
-            : "";
-
-          await supabase.from("notifications").insert({
-            user_id: companyId,
-            title: "Solicitud de reagendamiento de entrevista",
-            description: `${candidateName} solicita reagendar su cita para "${vacancyTitle}"${dateProposal}.${notesSnippet}`,
-            type: "interview_rescheduled",
-          });
-        }
-      } catch (notifErr) {
-        console.error("Error sending interview notification to company:", notifErr);
-      }
-    }
-
+    // La notificación a la empresa se emite mediante el trigger trg_notify_company_on_interview_response.
     return {
       success: true,
       status: newInterviewStatus,

@@ -162,6 +162,7 @@ export class CandidateLeavesService {
           )
         `)
         .eq("id", activeContract.employee_id)
+        .eq("status", "active")
         .maybeSingle();
 
       if (emp) {
@@ -198,6 +199,8 @@ export class CandidateLeavesService {
         `)
         .eq("employee_id", userId)
         .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
 
       if (empDirect) {
@@ -213,7 +216,7 @@ export class CandidateLeavesService {
       }
     }
 
-    if (!activeContract && !employeeRecord) {
+    if (!employeeRecord) {
       return {
         hasActiveEmployment: false,
         requests: [],
@@ -345,12 +348,33 @@ export class CandidateLeavesService {
     userId: string,
     input: SubmitCandidateLeaveRequestInput
   ): Promise<SubmitLeaveResult> {
-    // 1. Calcular días hábiles según LFT (excluyendo domingos)
+    // 0. Calcular días hábiles según LFT antes de consultar BD
     const workingDays = calculateWorkingDays(input.startDate, input.endDate);
 
     if (workingDays <= 0) {
       throw new Error("El periodo seleccionado no contiene días laborales hábiles.");
     }
+
+    // 1. Verificar pertenencia activa del usuario al empleado/empresa en servidor
+    const empCheckQuery = supabase
+      .from("company_employees")
+      .select("id, company_id, hire_date")
+      .eq("employee_id", userId)
+      .eq("company_id", input.companyId)
+      .eq("status", "active");
+
+    const { data: verifiedEmp } = await (input.employeeId
+      ? empCheckQuery.eq("id", input.employeeId).maybeSingle()
+      : empCheckQuery.order("created_at", { ascending: false }).limit(1).maybeSingle());
+
+    if (!verifiedEmp) {
+      throw new Error(
+        "No cuentas con una relación laboral activa autorizada para esta empresa."
+      );
+    }
+
+    const effectiveCompanyId = verifiedEmp.company_id;
+    const effectiveEmployeeId = verifiedEmp.id;
 
     let rawCompanyWorkRules: unknown = null;
     try {
@@ -358,7 +382,7 @@ export class CandidateLeavesService {
       if (compTable && typeof compTable.select === "function") {
         const { data: compProfile } = await compTable
           .select("payroll_impact_config")
-          .eq("id", input.companyId)
+          .eq("id", effectiveCompanyId)
           .maybeSingle();
         rawCompanyWorkRules =
           (compProfile as { payroll_impact_config?: unknown } | null)?.payroll_impact_config ??
@@ -380,31 +404,20 @@ export class CandidateLeavesService {
     // 1b. Validar tope de días por política especial (días económicos, matrimonio, paternidad, luto)
     validateSpecialLeavePolicyDays(input.requestType, workingDays, customMaxDays);
 
-    // 1c. Validar solapamiento de ausencias con LeaveOverlapService si hay employeeId
-    if (input.employeeId) {
-      try {
-        const overlapService = new LeaveOverlapService(
-          new SupabaseLeavesRepository(supabase)
-        );
-        const hasOverlap = await overlapService.hasOverlap(
-          input.companyId,
-          input.employeeId,
-          input.startDate,
-          input.endDate
-        );
-        if (hasOverlap) {
-          throw new Error(
-            "Ya cuentas con una solicitud activa o aprobada que se traslapa con las fechas seleccionadas."
-          );
-        }
-      } catch (err) {
-        if (
-          err instanceof Error &&
-          err.message.includes("se traslapa con las fechas seleccionadas")
-        ) {
-          throw err;
-        }
-      }
+    // 1c. Validar solapamiento de ausencias con LeaveOverlapService
+    const overlapService = new LeaveOverlapService(
+      new SupabaseLeavesRepository(supabase)
+    );
+    const hasOverlap = await overlapService.hasOverlap(
+      effectiveCompanyId,
+      effectiveEmployeeId,
+      input.startDate,
+      input.endDate
+    );
+    if (hasOverlap) {
+      throw new Error(
+        "Ya cuentas con una solicitud activa o aprobada que se traslapa con las fechas seleccionadas."
+      );
     }
 
     // 2. Si son vacaciones anuales, validar contra saldo disponible Art. 76 LFT
@@ -413,19 +426,12 @@ export class CandidateLeavesService {
         .from("company_contracts")
         .select("start_date")
         .eq("candidate_id", userId)
-        .eq("company_id", input.companyId)
+        .eq("company_id", effectiveCompanyId)
         .neq("status", "cancelado")
+        .limit(1)
         .maybeSingle();
 
-      let hireDate: string | null | undefined = contract?.start_date;
-      if (!hireDate && input.employeeId) {
-        const { data: emp } = await supabase
-          .from("company_employees")
-          .select("hire_date")
-          .eq("id", input.employeeId)
-          .maybeSingle();
-        hireDate = emp?.hire_date;
-      }
+      const hireDate: string | null | undefined = contract?.start_date || verifiedEmp.hire_date;
 
       const effectiveHireDate = hireDate || getMexicoDateISO();
       const vacationPolicy = resolveCompanyVacationPolicy(workRules);
@@ -436,14 +442,10 @@ export class CandidateLeavesService {
       let existingLeavesQuery = supabase
         .from("company_leaves")
         .select("total_working_days, status, start_date")
-        .eq("company_id", input.companyId)
+        .eq("company_id", effectiveCompanyId)
         .eq("request_type", "vacaciones")
         .in("status", ["aprobada", "pendiente", "visto_bueno"])
-        .or(
-          `candidate_id.eq.${userId},employee_id.eq.${
-            input.employeeId || "00000000-0000-0000-0000-000000000000"
-          }`
-        );
+        .or(`candidate_id.eq.${userId},employee_id.eq.${effectiveEmployeeId}`);
 
       if (cycleWindow && typeof existingLeavesQuery.gte === "function") {
         existingLeavesQuery = existingLeavesQuery.gte(
@@ -471,10 +473,10 @@ export class CandidateLeavesService {
       }
     }
 
-    // 3. Insertar solicitud en public.company_leaves
+    // 3. Insertar solicitud en public.company_leaves (trigger SECURITY DEFINER notifica a RH)
     const payload = {
-      company_id: input.companyId,
-      employee_id: input.employeeId || null,
+      company_id: effectiveCompanyId,
+      employee_id: effectiveEmployeeId,
       candidate_id: userId,
       request_type: input.requestType,
       start_date: input.startDate,
@@ -497,27 +499,7 @@ export class CandidateLeavesService {
       );
     }
 
-    // 4. Obtener nombre del colaborador para notificar a la empresa
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", userId)
-      .maybeSingle();
-
-    const candidateName = profile?.full_name || "Un colaborador";
     const typeLabel = TYPE_LABELS[input.requestType] || "Vacaciones LFT";
-
-    // 5. Enviar notificación in-app a Recursos Humanos de la empresa
-    try {
-      await supabase.from("notifications").insert({
-        user_id: input.companyId,
-        title: "Nueva solicitud de vacaciones / permiso",
-        description: `${candidateName} ha enviado una solicitud de "${typeLabel}" (${workingDays} días hábiles) del ${input.startDate} al ${input.endDate}.`,
-        type: "leave_requested",
-      });
-    } catch (notifErr) {
-      console.error("Error sending notification to company HR:", notifErr);
-    }
 
     return {
       success: true,

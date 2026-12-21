@@ -355,13 +355,15 @@ export function CandidateIneScanner({
       return;
     }
 
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    const MAX_DIM = 1600;
+    const scale = Math.min(1, MAX_DIM / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
 
     if (typeof navigator !== "undefined" && navigator.vibrate) {
       try {
@@ -395,28 +397,31 @@ export function CandidateIneScanner({
       const result = typeof reader.result === "string" ? reader.result : null;
       if (!result) return;
 
-      if (step === "front-scan") {
-        setFrontImage(result);
-        setStep("front-review");
-        return;
-      }
+      const img = new window.Image();
+      img.onload = () => {
+        const canvas = canvasRef.current ?? document.createElement("canvas");
+        const MAX_DIM = 1600;
+        const scale = Math.min(1, MAX_DIM / Math.max(img.naturalWidth, img.naturalHeight));
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressedUrl = canvas.toDataURL("image/jpeg", 0.82);
 
-      if (step === "back-scan") {
-        setBackImage(result);
-        const img = new window.Image();
-        img.onload = () => {
-          const canvas = canvasRef.current;
-          if (!canvas) return;
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return;
-          ctx.drawImage(img, 0, 0);
+        if (step === "front-scan") {
+          setFrontImage(compressedUrl);
+          setStep("front-review");
+          return;
+        }
+
+        if (step === "back-scan") {
           setQrData(decodeQrFromCanvas(canvas));
-        };
-        img.src = result;
-        setStep("back-review");
-      }
+          setBackImage(compressedUrl);
+          setStep("back-review");
+        }
+      };
+      img.src = result;
     };
     reader.readAsDataURL(file);
   };

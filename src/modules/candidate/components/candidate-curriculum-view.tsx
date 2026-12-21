@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createClient } from "@/lib/supabase/client";
+import { navigateBackWithFallback } from "../lib/navigation";
 import {
   type EducationItem,
   type ExperienceItem,
@@ -385,8 +386,8 @@ export function CandidateCurriculumView() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => router.push("/dashboard/candidate/profile")}
-            aria-label="Volver a Mi perfil"
+            onClick={() => navigateBackWithFallback(router)}
+            aria-label="Volver"
             className="-ml-2 inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <HugeiconsIcon

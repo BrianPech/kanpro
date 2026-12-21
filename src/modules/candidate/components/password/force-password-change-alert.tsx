@@ -46,8 +46,14 @@ export function ForcePasswordChangeAlert({
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (newPassword.length < 8) {
-      toast.error("La contraseña debe contener al menos 8 caracteres.");
+    if (
+      newPassword.length < 8 ||
+      !/[A-Z]/.test(newPassword) ||
+      !/[0-9]/.test(newPassword)
+    ) {
+      toast.error(
+        "La contraseña debe tener mínimo 8 caracteres, una mayúscula y un número."
+      );
       return;
     }
 
@@ -192,18 +198,20 @@ export function ForcePasswordChangeAlert({
             </div>
 
             <DialogFooter className="flex-col-reverse sm:flex-row gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsModalOpen(false)}
-                className="h-9 rounded-4xl text-xs font-semibold"
-              >
-                Omitir por ahora
-              </Button>
+              {!forcePasswordChange && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsModalOpen(false)}
+                  className="min-h-[48px] rounded-4xl text-xs font-semibold"
+                >
+                  Omitir por ahora
+                </Button>
+              )}
               <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="h-9 rounded-4xl text-xs font-semibold gap-2 shadow-xs cursor-pointer"
+                className="min-h-[48px] rounded-4xl text-xs font-semibold gap-2 shadow-xs cursor-pointer"
               >
                 {isSubmitting ? (
                   <Loader2 className="size-4 animate-spin" />

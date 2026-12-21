@@ -97,6 +97,7 @@ export function QrAttendanceScannerModal({
   }, []);
 
   // Frame scanner loop using jsQR
+  const handleQrDetectedRef = useRef<(rawQr: string) => void>(() => {});
   const scanFrame = useCallback(() => {
     if (!isScanningRef.current) return;
     const video = videoElementRef.current;
@@ -117,7 +118,7 @@ export function QrAttendanceScannerModal({
         if (code && code.data && code.data.trim() && !hasProcessedRef.current) {
           hasProcessedRef.current = true;
           isScanningRef.current = false;
-          handleQrDetected(code.data.trim());
+          handleQrDetectedRef.current(code.data.trim());
           return;
         }
       }
@@ -293,6 +294,10 @@ export function QrAttendanceScannerModal({
     [isSubmitting, onCheckInSuccess, onOpenChange, stopCamera]
   );
 
+  useEffect(() => {
+    handleQrDetectedRef.current = handleQrDetected;
+  }, [handleQrDetected]);
+
   // Process uploaded or captured image through jsQR
   const handleImageFile = useCallback(
     (file: File) => {
@@ -367,7 +372,10 @@ export function QrAttendanceScannerModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl md:max-w-2xl max-h-[92vh] overflow-y-auto rounded-4xl p-6 bg-card border border-border shadow-2xl text-card-foreground">
+      <DialogContent
+        showCloseButton={false}
+        className="w-[calc(100vw-2rem)] sm:max-w-xl md:max-w-2xl max-h-[92vh] overflow-y-auto rounded-[28px] p-5 sm:p-6 bg-card border border-border shadow-2xl text-card-foreground"
+      >
         {/* Hidden inputs for native mobile camera photo capture and file selection */}
         <input
           ref={cameraInputRef}
@@ -394,14 +402,14 @@ export function QrAttendanceScannerModal({
         />
 
         {/* Modal Header */}
-        <DialogHeader className="space-y-1.5 pb-2 border-b border-border/70">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="size-11 rounded-3xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
-                <Camera className="size-5.5" />
+        <DialogHeader className="space-y-1.5 pb-3 border-b border-border text-left">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="size-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <Camera className="size-5" />
               </div>
-              <div>
-                <DialogTitle className="text-lg sm:text-xl font-bold text-foreground">
+              <div className="min-w-0">
+                <DialogTitle className="text-base sm:text-lg font-bold text-foreground leading-snug">
                   Escanear Asistencia de Hoy
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
@@ -410,18 +418,31 @@ export function QrAttendanceScannerModal({
               </div>
             </div>
 
-            {activeTab === "camera" && isCameraActive && (
+            <div className="flex items-center gap-1 shrink-0">
+              {activeTab === "camera" && isCameraActive && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  onClick={handleToggleFacingMode}
+                  aria-label="Cambiar cámara"
+                  title="Cambiar cámara"
+                  className="size-12 rounded-full border-border bg-card hover:bg-muted text-foreground cursor-pointer"
+                >
+                  <SwitchCamera className="size-5" />
+                </Button>
+              )}
               <Button
                 type="button"
+                variant="ghost"
                 size="icon"
-                variant="outline"
-                onClick={handleToggleFacingMode}
-                title="Cambiar cámara"
-                className="size-9 rounded-full border-border bg-card hover:bg-muted text-foreground cursor-pointer"
+                onClick={() => onOpenChange(false)}
+                aria-label="Cerrar escáner QR"
+                className="size-12 -mr-2 -mt-1 rounded-full shrink-0 cursor-pointer"
               >
-                <SwitchCamera className="size-4" />
+                <span aria-hidden="true" className="text-lg leading-none">✕</span>
               </Button>
-            )}
+            </div>
           </div>
         </DialogHeader>
 
@@ -711,7 +732,7 @@ export function QrAttendanceScannerModal({
                 <Button
                   type="button"
                   onClick={() => cameraInputRef.current?.click()}
-                  className="h-9 rounded-4xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs flex items-center justify-center gap-2 shadow-xs"
+                  className="min-h-12 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Camera className="size-4" />
                   <span>Abrir Cámara Nativa del Móvil</span>
@@ -720,11 +741,10 @@ export function QrAttendanceScannerModal({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   onClick={resetAndRestartScan}
-                  className="h-9 rounded-4xl border-border bg-card hover:bg-muted text-foreground text-xs font-semibold gap-1.5"
+                  className="min-h-12 rounded-full border-border bg-card hover:bg-muted text-foreground text-xs sm:text-sm font-semibold gap-1.5 cursor-pointer"
                 >
-                  <RefreshCw className="size-3.5" />
+                  <RefreshCw className="size-4" />
                   <span>Reintentar Acceso en Vivo</span>
                 </Button>
               </div>
@@ -733,7 +753,7 @@ export function QrAttendanceScannerModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="pt-3 border-t border-border/70 flex items-center justify-between text-xs text-muted-foreground">
+        <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <div className="flex items-center gap-1.5">
             <Sparkles className="size-3.5 text-primary" />
             <span className="font-semibold text-foreground">K&apos;anPro Checador</span>
@@ -744,9 +764,8 @@ export function QrAttendanceScannerModal({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={handleSimulateScan}
-                className="text-xs h-9 px-3.5 rounded-4xl border-border bg-card hover:bg-muted text-foreground font-semibold"
+                className="text-xs min-h-12 px-4 rounded-full border-border bg-card hover:bg-muted text-foreground font-semibold cursor-pointer"
               >
                 Simular QR
               </Button>
@@ -754,9 +773,8 @@ export function QrAttendanceScannerModal({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
               onClick={() => onOpenChange(false)}
-              className="text-xs text-muted-foreground hover:text-foreground h-9 px-3.5 rounded-4xl"
+              className="text-xs text-muted-foreground hover:text-foreground min-h-12 px-4 rounded-full cursor-pointer"
             >
               Cerrar
             </Button>

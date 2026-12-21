@@ -89,9 +89,10 @@ export function BranchQrKioskModal({
   const effectiveOrigin =
     typeof window !== "undefined" ? window.location.origin : "";
 
+  const qrToken = branchConfig.qrToken || `V${tokenVersion}`;
   const qrCodeData = `${effectiveOrigin}/checkin?c=${encodeURIComponent(
     companyId || ""
-  )}&b=${encodeURIComponent(branchConfig.branchName)}&t=V${tokenVersion}&lat=${
+  )}&b=${encodeURIComponent(branchConfig.branchName)}&t=${encodeURIComponent(qrToken)}&lat=${
     branchConfig.latitude
   }&lng=${branchConfig.longitude}&r=${branchConfig.radiusMeters}`;
 

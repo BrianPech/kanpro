@@ -98,7 +98,11 @@ export default function RootLayout({
               <CookieConsentProvider>
                 {children}
               </CookieConsentProvider>
-              <Toaster position="top-center" richColors />
+              <Toaster
+                position="bottom-center"
+                mobileOffset={{ bottom: 96 }}
+                richColors
+              />
             </ThemeProvider>
           </TooltipProvider>
         </QueryProvider>

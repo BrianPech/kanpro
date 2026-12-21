@@ -5,6 +5,28 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
 }));
+vi.mock("@/modules/company/actions/_shared/action-guard", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/modules/company/actions/_shared/action-guard")>();
+  const { createClient } = await import("@/lib/supabase/server");
+  return {
+    ...actual,
+    requireCompanyActionScope: vi.fn(async () => {
+      const supabase = await createClient();
+      const authRes = await mockGetUser();
+      if (!authRes?.data?.user) {
+        return { ok: false, error: "No autorizado." };
+      }
+      return {
+        ok: true,
+        supabase,
+        user: authRes.data.user,
+        companyId: "company-1",
+        role: "owner",
+      };
+    }),
+  };
+});
 
 const mockGetUser = vi.fn();
 const mockMaybeSingle = vi.fn();

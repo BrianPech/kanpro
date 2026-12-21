@@ -63,7 +63,8 @@ export class LeaveCertificateService {
       throw new Error("Solicitud no encontrada o no autorizada.");
     }
 
-    if (leave.candidate_id && leave.candidate_id !== userId) {
+    const isDirectCandidateOwner = Boolean(leave.candidate_id && leave.candidate_id === userId);
+    if (!isDirectCandidateOwner) {
       const { data: empCheck } = await this.supabase
         .from("company_employees")
         .select("id")

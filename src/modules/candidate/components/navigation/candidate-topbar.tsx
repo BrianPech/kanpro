@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowLeft,
   Bell,
   Bookmark,
   ChevronRight,
@@ -21,7 +22,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 import { NotificationBell } from "@/modules/notifications/components/notification-bell";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +33,7 @@ const candidateRouteNames: Record<string, string> = {
   "/dashboard/candidate/saved": "Guardados",
   "/dashboard/candidate/contracts": "Contratos",
   "/dashboard/candidate/payroll": "Recibos de nómina",
-  "/dashboard/candidate/leaves": "Permisos y vacaciones",
+  "/dashboard/candidate/leaves": "Permisos",
   "/dashboard/candidate/incidents": "Incidencias",
   "/dashboard/candidate/documents": "Documentos",
   "/dashboard/candidate/profile": "Mi perfil",
@@ -87,19 +87,20 @@ export function CandidateTopbar({
   const isSaved =
     pathname === "/dashboard/candidate/saved" ||
     pathname === "/dashboard/candidate/profile/saved";
+  const isProfileRoot = pathname === "/dashboard/candidate/profile";
   const isProfileMobileFlow =
-    pathname === "/dashboard/candidate/profile" ||
     pathname === "/dashboard/candidate/profile/edit" ||
     pathname === "/dashboard/candidate/profile/cv" ||
     pathname === "/dashboard/candidate/profile/preferences" ||
     pathname === "/dashboard/candidate/settings" ||
     pathname === "/dashboard/candidate/documents";
-  const hideOnMobileHome =
-    (isRoot && !isEmployee) ||
-    isVacancyDetail ||
-    isApplications ||
-    isSaved ||
-    isProfileMobileFlow;
+  const hideOnMobileHome = isEmployee
+    ? isVacancyDetail || isProfileMobileFlow
+    : (isRoot && !isEmployee) ||
+      isVacancyDetail ||
+      isApplications ||
+      isSaved ||
+      isProfileMobileFlow;
 
   const currentTitle =
     (isRoot && isEmployee ? "Mi portal" : candidateRouteNames[pathname]) ||
@@ -120,26 +121,46 @@ export function CandidateTopbar({
     window.location.href = "/auth/logout";
   };
 
+  const isEmployeeBottomNavRoot =
+    pathname === "/dashboard/candidate" ||
+    pathname === "/dashboard/candidate/leaves" ||
+    pathname === "/dashboard/candidate/payroll" ||
+    pathname === "/dashboard/candidate/contracts" ||
+    pathname === "/dashboard/candidate/profile";
+
+  const showMobileBack = isEmployee && !isEmployeeBottomNavRoot;
+
   return (
     <header
       className={cn(
-        "h-16 shrink-0 items-center justify-between gap-2 bg-sidebar px-4 md:px-8 select-none",
+        "h-16 shrink-0 items-center justify-between gap-2 bg-background md:bg-sidebar px-4 md:px-8 select-none",
         hideOnMobileHome ? "hidden md:flex" : "flex"
       )}
     >
-      {/* Ruta actual + trigger móvil (idéntico a CompanyTopbar) */}
+      {/* M3 Small Top App Bar (64px): sin hamburguesa en móvil; flecha atrás en subpantallas + título conciso */}
       <div className="flex items-center gap-2 min-w-0">
-        <SidebarTrigger
-          aria-label="Abrir menú de navegación"
-          className="md:hidden -ml-2 size-12 hover:bg-background/60 shrink-0"
-        />
+        {showMobileBack && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => router.back()}
+            aria-label="Regresar"
+            className="md:hidden -ml-2 size-12 rounded-full text-foreground hover:bg-background/60 shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          </Button>
+        )}
+        <span className="md:hidden text-[18px] font-semibold leading-[24px] text-foreground truncate">
+          {currentTitle}
+        </span>
         <nav
           aria-label="Ruta actual"
-          className="flex items-center gap-2 text-[14px] leading-[19px] min-w-0"
+          className="hidden md:flex items-center gap-2 text-[14px] leading-[19px] min-w-0"
         >
           <Link
             href="/dashboard/candidate"
-            className="min-h-12 md:min-h-0 inline-flex items-center font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
+            className="inline-flex items-center font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
           >
             {isEmployee ? "Empleado" : "Candidato"}
           </Link>
@@ -150,8 +171,17 @@ export function CandidateTopbar({
         </nav>
       </div>
 
-      {/* Controles globales: Notificaciones y Menú de cuenta (idéntico a CompanyTopbar) */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Controles globales: Notificaciones (+ Configuración en /profile móvil); UserMenu solo en escritorio (md+) */}
+      <div className="flex items-center gap-1 shrink-0">
+        {isProfileRoot && (
+          <Link
+            href="/dashboard/candidate/settings"
+            aria-label="Configuración"
+            className="md:hidden inline-flex size-12 items-center justify-center rounded-full text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <SettingsIcon className="size-5" aria-hidden="true" />
+          </Link>
+        )}
         {userId ? (
           <NotificationBell userId={userId} />
         ) : (
@@ -160,24 +190,25 @@ export function CandidateTopbar({
             size="icon"
             aria-label="Notificaciones"
             onClick={() => router.push("/dashboard/candidate/inbox")}
-            className="relative size-12 md:size-[44px] rounded-[8px] text-foreground hover:bg-background/60 cursor-pointer"
+            className="relative size-12 rounded-full text-foreground hover:bg-background/60 cursor-pointer"
           >
             <Bell className="size-5" />
           </Button>
         )}
 
-        <div className="h-6 w-px bg-border mx-1" aria-hidden="true" />
+        <div className="hidden md:block h-6 w-px bg-border mx-1" aria-hidden="true" />
 
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <button
-                type="button"
-                className="min-h-12 min-w-12 flex items-center justify-center gap-2 rounded-[12px] sm:pr-2 hover:bg-background/60 transition-colors cursor-pointer shrink-0 select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                aria-label="Abrir menú de usuario"
-              />
-            }
-          >
+        <div className="hidden md:flex">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="min-h-12 min-w-12 flex items-center justify-center gap-2 rounded-[12px] sm:pr-2 hover:bg-background/60 transition-colors cursor-pointer shrink-0 select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  aria-label="Abrir menú de usuario"
+                />
+              }
+            >
             <Avatar className="size-[44px] rounded-[12px] shrink-0 after:hidden">
               <AvatarImage
                 src={userAvatar}
@@ -226,21 +257,21 @@ export function CandidateTopbar({
             <DropdownMenuGroup className="p-2">
               <DropdownMenuItem
                 onClick={() => router.push("/dashboard/candidate/profile")}
-                className="min-h-[40px] rounded-[8px] px-3 text-[13.5px] font-medium cursor-pointer gap-2.5"
+                className="min-h-[48px] rounded-[8px] px-3 text-[13.5px] font-medium cursor-pointer gap-2.5"
               >
                 <UserIcon className="size-4 text-muted-foreground" />
                 <span>Mi perfil</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => router.push("/dashboard/candidate/saved")}
-                className="min-h-[40px] rounded-[8px] px-3 text-[13.5px] font-medium cursor-pointer gap-2.5"
+                className="min-h-[48px] rounded-[8px] px-3 text-[13.5px] font-medium cursor-pointer gap-2.5"
               >
                 <Bookmark className="size-4 text-muted-foreground" />
                 <span>Vacantes guardadas</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => router.push("/dashboard/candidate/settings")}
-                className="min-h-[40px] rounded-[8px] px-3 text-[13.5px] font-medium cursor-pointer gap-2.5"
+                className="min-h-[48px] rounded-[8px] px-3 text-[13.5px] font-medium cursor-pointer gap-2.5"
               >
                 <SettingsIcon className="size-4 text-muted-foreground" />
                 <span>Configuración</span>
@@ -250,14 +281,15 @@ export function CandidateTopbar({
             <div className="border-t border-border p-2">
               <DropdownMenuItem
                 onClick={handleLogout}
-                className="min-h-[40px] rounded-[8px] px-3 text-[13.5px] font-medium text-destructive focus:text-destructive cursor-pointer gap-2.5"
+                className="min-h-[48px] rounded-[8px] px-3 text-[13.5px] font-medium text-destructive focus:text-destructive cursor-pointer gap-2.5"
               >
                 <LogOutIcon className="size-4" />
                 <span>Cerrar sesión</span>
               </DropdownMenuItem>
             </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
     </header>
   );

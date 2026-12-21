@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { cleanCityName, formatPaymentFrequencyLabel } from "@/lib/formatters";
 import { applyToVacancyAction } from "@/modules/candidate/actions/applications";
 import { toggleSavedVacancyAction } from "@/modules/candidate/actions/saved-vacancies";
+import { buildWhatsAppUrl } from "@/hooks/use-connection";
 
 export interface CompanyDetails {
   id?: string;
@@ -62,6 +63,7 @@ export interface VacancyDetailData {
   requirements?: string | null;
   is_featured?: boolean;
   is_promoted?: boolean;
+  is_active?: boolean | null;
   created_at?: string | null;
   company_id: string;
 }
@@ -695,7 +697,11 @@ export function CandidateVacancyDetailView({
                   {companyName}
                 </p>
                 <p className="text-[12px] font-medium leading-[17px] text-primary">
-                  {application ? "Ya te postulaste" : "Vacante activa"}
+                  {application
+                    ? "Ya te postulaste"
+                    : vacancy.is_active === false
+                      ? "Vacante cerrada"
+                      : "Vacante activa"}
                 </p>
               </div>
             </div>
@@ -784,8 +790,8 @@ export function CandidateVacancyDetailView({
         </article>
       </div>
 
-      {/* Acción principal única al alcance del pulgar */}
-      <div className="sticky bottom-0 mt-8 bg-background pt-4 pb-[env(safe-area-inset-bottom,0px)]">
+      {/* Acción principal única al alcance del pulgar (+ contacto secundario WhatsApp si aplica) */}
+      <div className="sticky bottom-0 mt-8 flex flex-col gap-2 bg-background pt-4 pb-[env(safe-area-inset-bottom,0px)]">
         {application ? (
           <Link
             href="/dashboard/candidate/applications"
@@ -799,6 +805,14 @@ export function CandidateVacancyDetailView({
             />
             <span>Ver postulaciones</span>
           </Link>
+        ) : vacancy.is_active === false ? (
+          <button
+            type="button"
+            disabled
+            className="inline-flex min-h-[56px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-[8px] bg-muted text-[14px] font-semibold text-muted-foreground"
+          >
+            <span>Esta vacante ya no acepta postulaciones</span>
+          </button>
         ) : (
           <button
             type="button"
@@ -814,6 +828,23 @@ export function CandidateVacancyDetailView({
             <span>Aplicar</span>
           </button>
         )}
+
+        {vacancy.is_active !== false &&
+          (vacancy.preferred_contact_method === "whatsapp" ||
+            vacancy.preferred_contact_method === "both") &&
+          (vacancy.contact_phone || company?.contact_phone) && (
+            <a
+              href={buildWhatsAppUrl(
+                vacancy.contact_phone || company?.contact_phone || "",
+                `Hola, vi la vacante "${vacancy.title}" en KanPro y me gustaría postularme.`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[8px] border border-border bg-background text-[14px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span>Contactar por WhatsApp</span>
+            </a>
+          )}
       </div>
     </div>
   );

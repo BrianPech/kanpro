@@ -16,11 +16,14 @@ export default async function CandidateDashboard({
     searchParams,
   ]);
   const initialFilters = parseCandidateSearchParams(resolvedSearchParams);
+  const showVacanciesMode =
+    resolvedSearchParams.view === "vacancies" || Boolean(initialFilters.q);
 
   return (
     <CandidateDashboardView
       initialData={dashboardData}
       initialFilters={initialFilters}
+      showVacanciesMode={showVacanciesMode}
     />
   );
 }

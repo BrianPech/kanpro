@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import {
@@ -76,14 +77,26 @@ export async function submitCandidateLeaveRequestAction(
   }
 }
 
+const leaveCertificateRequestSchema = z
+  .string()
+  .uuid("Identificador de solicitud inválido.");
+
+export type GenerateLeaveCertificateResult =
+  | { success: true; data: { fileName: string; base64: string } }
+  | { success: false; error: string };
+
 /**
  * Server Action: Candidate / Employee downloads their official Constancia de Disfrute de Vacaciones PDF.
  */
 export async function generateCandidateLeaveCertificateAction(
   requestId: string
-): Promise<{ success: boolean; data?: { fileName: string; base64: string }; error?: string }> {
-  if (!requestId || !requestId.trim()) {
-    return { success: false, error: "El ID de la solicitud es requerido." };
+): Promise<GenerateLeaveCertificateResult> {
+  const parsed = leaveCertificateRequestSchema.safeParse(requestId);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "El ID de la solicitud es inválido.",
+    };
   }
 
   const supabase = await createClient();
@@ -98,13 +111,13 @@ export async function generateCandidateLeaveCertificateAction(
   try {
     const { fileName, pdf } = await new LeaveCertificateService(supabase).generateForCandidate(
       user.id,
-      requestId
+      parsed.data
     );
     return {
       success: true,
       data: { fileName, base64: Buffer.from(pdf).toString("base64") },
     };
-  } catch (error) {
+  } catch (error: unknown) {
     const errorMsg =
       error instanceof Error ? error.message : "No se pudo generar la constancia.";
     return { success: false, error: errorMsg };

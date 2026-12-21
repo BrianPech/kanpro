@@ -8,6 +8,7 @@ import {
   type EmployeeQrCheckInResult,
 } from "../schemas/employee-attendance.schema";
 import { CandidateAttendanceService } from "../services/candidate-attendance";
+import { parseQrAttendancePayload } from "../utils/qr-attendance-parser";
 
 export type RecordEmployeeQrCheckInResponse =
   | {
@@ -49,10 +50,19 @@ export async function recordEmployeeQrCheckInAction(
   }
 
   try {
+    const parsedQr = parseQrAttendancePayload(parsed.data.qrUrlOrToken);
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const preferredCompanyId =
+      parsedQr.companyId && uuidRegex.test(parsedQr.companyId)
+        ? parsedQr.companyId
+        : undefined;
+
     const attendanceService = new CandidateAttendanceService(supabase);
     const employee = await attendanceService.findActiveEmployee(
       user.id,
-      user.email
+      user.email,
+      preferredCompanyId
     );
 
     if (!employee) {

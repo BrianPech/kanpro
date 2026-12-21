@@ -4,7 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import {
   applyToVacancySchema,
+  withdrawApplicationSchema,
   type ApplyToVacancyInput,
+  type WithdrawApplicationInput,
 } from "../schemas/applications.schema";
 import {
   CandidateApplicationsService,
@@ -64,5 +66,47 @@ export async function applyToVacancyAction(
     const message =
       err instanceof Error ? err.message : "Error al procesar la postulación.";
     return { success: false, error: message };
+  }
+}
+
+export type WithdrawApplicationActionResult =
+  | { success: true; data: { withdrawn: true; applicationId: string } }
+  | { success: false; error: string };
+
+export async function withdrawApplicationAction(
+  rawInput: WithdrawApplicationInput
+): Promise<WithdrawApplicationActionResult> {
+  const parsed = withdrawApplicationSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Identificador de postulación inválido.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "No autorizado." };
+  }
+
+  try {
+    const result = await CandidateApplicationsService.withdrawApplication(
+      supabase,
+      user.id,
+      parsed.data.applicationId
+    );
+    revalidatePath("/dashboard/candidate/applications");
+    revalidatePath("/dashboard/candidate");
+    return { success: true, data: result };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "No se pudo retirar la postulación.",
+    };
   }
 }

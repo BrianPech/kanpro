@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createClient } from "@/lib/supabase/client";
+import { navigateBackWithFallback } from "../lib/navigation";
 import {
   candidateDocumentsService,
   type CandidateDocument,
@@ -210,8 +212,8 @@ export function CandidateDocumentsView() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => router.push("/dashboard/candidate/profile")}
-            aria-label="Volver a Mi perfil"
+            onClick={() => navigateBackWithFallback(router)}
+            aria-label="Volver"
             className="md:hidden -ml-2 inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <HugeiconsIcon
@@ -225,8 +227,8 @@ export function CandidateDocumentsView() {
             Mis documentos
           </h1>
         </div>
-        <p className="text-[16px] font-normal leading-[22px] text-muted-foreground">
-          Ten tus archivos listos para postular.
+        <p className="text-[15px] font-normal leading-[21px] text-muted-foreground">
+          Mantén tu expediente laboral y documentos oficiales al día.
         </p>
       </header>
 
@@ -355,6 +357,27 @@ export function CandidateDocumentsView() {
           </div>
         )}
       </section>
+
+      <Link
+        href="/dashboard/candidate/profile/edit"
+        className="group flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[16px] border border-border bg-background px-4 py-3 text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[14px] font-semibold leading-[19px] text-foreground">
+            ¿Necesitas editar tu CURP o RFC en texto?
+          </span>
+          <span className="text-[12px] leading-[17px] text-muted-foreground">
+            Ir a Datos personales y fiscales
+          </span>
+        </div>
+        <HugeiconsIcon
+          icon={ArrowRight01Icon}
+          size={20}
+          strokeWidth={1.75}
+          aria-hidden="true"
+          className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+        />
+      </Link>
 
       {/* Input oculto compartido para subir o reemplazar archivos */}
       <input
@@ -590,7 +613,7 @@ export function CandidateDocumentsView() {
                   Archivo completo y legible
                 </p>
                 <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-                  PDF o imagen · Máximo 10 MB
+                  PDF o imagen · Máximo 2 MB
                 </p>
               </button>
 

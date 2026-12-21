@@ -15,6 +15,7 @@ export interface GeofenceConfig {
   radiusMeters: number;
   branchName: string;
   address: string;
+  qrToken?: string;
 }
 
 export interface AttendanceRecord {

@@ -44,23 +44,44 @@ export default async function CheckInPage({ searchParams }: CheckInPageProps) {
     undefined;
 
   if (user) {
-    // 1. Search by employee_id = user.id
-    const { data: empById } = await supabase
+    // 1. Search by employee_id = user.id (multi-company safe)
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const preferredCompanyId =
+      companyParam && uuidRegex.test(companyParam) ? companyParam : undefined;
+
+    let empQuery = supabase
       .from("company_employees")
       .select("id, company_id, full_name, email, job_title, avatar_url, status")
       .eq("employee_id", user.id)
-      .eq("status", "active")
+      .eq("status", "active");
+
+    if (preferredCompanyId) {
+      empQuery = empQuery.eq("company_id", preferredCompanyId);
+    }
+
+    const { data: empById } = await empQuery
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     if (empById) {
       activeEmployee = empById;
     } else if (user.email) {
-      // 2. Search by email = user.email
-      const { data: empByEmail } = await supabase
+      // 2. Fallback search by email = user.email
+      let empEmailQuery = supabase
         .from("company_employees")
         .select("id, company_id, full_name, email, job_title, avatar_url, status")
         .eq("email", user.email)
-        .eq("status", "active")
+        .eq("status", "active");
+
+      if (preferredCompanyId) {
+        empEmailQuery = empEmailQuery.eq("company_id", preferredCompanyId);
+      }
+
+      const { data: empByEmail } = await empEmailQuery
+        .order("created_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
 
       if (empByEmail) {

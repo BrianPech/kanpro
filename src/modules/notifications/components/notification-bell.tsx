@@ -116,7 +116,7 @@ export function NotificationBell({
                     ? `Abrir notificaciones (${unreadCount} sin leer)`
                     : "Abrir notificaciones"
                 }
-                className="relative size-[36px] rounded-[8px] text-foreground hover:bg-muted transition-colors cursor-pointer"
+                className="relative size-12 rounded-full text-foreground hover:bg-muted transition-colors cursor-pointer"
               />
             }
           >

@@ -164,63 +164,114 @@ export class CompanyAttendanceService {
 
     const effectiveCompanyId = employee.company_id;
 
-    // Doble Factor: Si el método es 'qr', validar token y geocerca GPS
+    // Doble Factor: Si el método es 'qr', validar token contra sucursal y geocerca GPS en servidor
     if (input.method === "qr") {
-      if (!input.qrToken || !input.qrToken.trim()) {
+      const normalizedToken = input.qrToken?.trim() || "";
+      if (!normalizedToken) {
         throw new Error("Código QR no proporcionado o inválido.");
       }
 
       let targetLat = DEFAULT_GEOFENCE.latitude;
       let targetLng = DEFAULT_GEOFENCE.longitude;
-      const maxRadius = DEFAULT_GEOFENCE.radiusMeters;
+      let maxRadius = DEFAULT_GEOFENCE.radiusMeters;
+      let hasConfiguredBranchGeofence = false;
 
-      if (input.distanceMeters === undefined && input.coordinates) {
-        // Resolver coordenadas dinámicas de la sucursal de la empresa si existen
-        try {
-          const branchTable = this.supabase.from("company_branches") as any;
-          if (branchTable && typeof branchTable.select === "function") {
-            const { data: branch } = await branchTable
-              .select("lat, lng")
-              .eq("company_id", effectiveCompanyId)
-              .not("lat", "is", null)
-              .limit(1)
-              .maybeSingle();
+      // Resolver sucursales configuradas (token + geocerca) desde BD
+      try {
+        const branchTable = this.supabase.from("company_branches") as unknown as {
+          select?: (cols: string) => {
+            eq: (col: string, val: string) => Promise<{
+              data: Array<{
+                lat?: number | null;
+                lng?: number | null;
+                radius_meters?: number | null;
+                qr_token?: string | null;
+              }> | null;
+            }>;
+          };
+        };
 
-            if (branch?.lat && branch?.lng) {
-              targetLat = Number(branch.lat);
-              targetLng = Number(branch.lng);
-            } else {
-              const compProfileTable = this.supabase.from("company_profiles") as any;
-              if (compProfileTable && typeof compProfileTable.select === "function") {
-                const { data: compProfile } = await compProfileTable
-                  .select("fiscal_address, address_details")
-                  .eq("id", effectiveCompanyId)
-                  .maybeSingle();
+        if (branchTable && typeof branchTable.select === "function") {
+          const branchQuery = branchTable
+            .select("lat, lng, radius_meters, qr_token")
+            .eq("company_id", effectiveCompanyId);
+          const branchResult = await branchQuery;
+          const branches = Array.isArray(branchResult?.data) ? branchResult.data : [];
 
-                const addr = compProfile?.address_details || compProfile?.fiscal_address || "";
-                const matchedCity = getCitiesList().find((c) => addr.toLowerCase().includes(c.name.toLowerCase()));
-                if (matchedCity && GEO_CONFIG[matchedCity.name]) {
-                  targetLat = GEO_CONFIG[matchedCity.name].coords.lat;
-                  targetLng = GEO_CONFIG[matchedCity.name].coords.lng;
-                }
+          if (branches.length > 0) {
+            const branchesWithTokens = branches.filter(
+              (b) => typeof b.qr_token === "string" && b.qr_token.trim().length > 0
+            );
+            const matchedBranch =
+              branchesWithTokens.find((b) => b.qr_token?.trim() === normalizedToken) ?? null;
+
+            if (branchesWithTokens.length > 0 && !matchedBranch) {
+              throw new Error(
+                "Código QR inválido o expirado para esta sucursal. Escanea el código oficial vigente."
+              );
+            }
+
+            const geoBranch =
+              matchedBranch && matchedBranch.lat != null && matchedBranch.lng != null
+                ? matchedBranch
+                : branches.find((b) => b.lat != null && b.lng != null) ?? null;
+
+            if (geoBranch && geoBranch.lat != null && geoBranch.lng != null) {
+              targetLat = Number(geoBranch.lat);
+              targetLng = Number(geoBranch.lng);
+              if (geoBranch.radius_meters && Number(geoBranch.radius_meters) > 0) {
+                maxRadius = Number(geoBranch.radius_meters);
+              }
+              hasConfiguredBranchGeofence = true;
+            }
+          } else {
+            const compProfileTable = this.supabase.from("company_profiles");
+            if (compProfileTable && typeof compProfileTable.select === "function") {
+              const { data: compProfile } = await compProfileTable
+                .select("fiscal_address, address_details")
+                .eq("id", effectiveCompanyId)
+                .maybeSingle();
+
+              const addr = compProfile?.address_details || compProfile?.fiscal_address || "";
+              const matchedCity = getCitiesList().find((c) =>
+                addr.toLowerCase().includes(c.name.toLowerCase())
+              );
+              if (matchedCity && GEO_CONFIG[matchedCity.name]) {
+                targetLat = GEO_CONFIG[matchedCity.name].coords.lat;
+                targetLng = GEO_CONFIG[matchedCity.name].coords.lng;
               }
             }
           }
-        } catch {
-          // Fallback a geocerca estándar si falla la resolución de sucursal
         }
+      } catch (err) {
+        if (err instanceof Error && err.message.includes("Código QR inválido")) {
+          throw err;
+        }
+        // Fallback a geocerca estándar si el cliente mock no expone company_branches
       }
 
-      const dist =
-        input.distanceMeters ??
-        (input.coordinates
+      if (hasConfiguredBranchGeofence && !input.coordinates) {
+        throw new Error(
+          "Debes activar el permiso de ubicación (GPS) para registrar tu asistencia en esta sucursal."
+        );
+      }
+
+      // Nunca confiar en distanceMeters del cliente si hay geocerca configurada en BD
+      const dist = hasConfiguredBranchGeofence
+        ? calculateDistanceInMeters(
+            input.coordinates!.lat,
+            input.coordinates!.lng,
+            targetLat,
+            targetLng
+          )
+        : input.coordinates
           ? calculateDistanceInMeters(
               input.coordinates.lat,
               input.coordinates.lng,
               targetLat,
               targetLng
             )
-          : undefined);
+          : input.distanceMeters;
 
       if (dist !== undefined && dist > maxRadius) {
         throw new Error(
@@ -274,9 +325,23 @@ export class CompanyAttendanceService {
     if (input.actionType === "auto") {
       if (!existingRecord || !existingRecord.check_in_time) {
         effectiveActionType = "check_in";
-      } else if (!existingRecord.check_out_time) {
-        effectiveActionType = "check_out";
       } else {
+        // Cooldown de 2 minutos para evitar salidas accidentales por doble escaneo o recarga
+        const [inH, inM] = existingRecord.check_in_time.split(":").map(Number);
+        const [nowH, nowM] = timeStr.split(":").map(Number);
+        if (
+          !Number.isNaN(inH) &&
+          !Number.isNaN(inM) &&
+          !Number.isNaN(nowH) &&
+          !Number.isNaN(nowM)
+        ) {
+          const elapsedMinutes = nowH * 60 + nowM - (inH * 60 + inM);
+          if (elapsedMinutes >= 0 && elapsedMinutes < 2) {
+            throw new Error(
+              "Ya registraste tu entrada hace menos de 2 minutos. Espera un momento antes de registrar tu salida."
+            );
+          }
+        }
         effectiveActionType = "check_out";
       }
     }
@@ -488,7 +553,7 @@ export class CompanyAttendanceService {
     const branchPromise =
       branchTable && typeof branchTable.select === "function"
         ? branchTable
-            .select("name, address, lat, lng, is_headquarters")
+            .select("name, address, lat, lng, radius_meters, qr_token, is_headquarters")
             .eq("company_id", companyId)
             .order("is_headquarters", { ascending: false })
             .limit(1)
@@ -526,9 +591,12 @@ export class CompanyAttendanceService {
     if (branchRes?.data?.lat && branchRes?.data?.lng) {
       branchConfig.latitude = Number(branchRes.data.lat);
       branchConfig.longitude = Number(branchRes.data.lng);
+      if (branchRes.data.radius_meters) branchConfig.radiusMeters = Number(branchRes.data.radius_meters);
       if (branchRes.data.name) branchConfig.branchName = branchRes.data.name;
       if (branchRes.data.address) branchConfig.address = branchRes.data.address;
+      if (branchRes.data.qr_token) branchConfig.qrToken = String(branchRes.data.qr_token);
     } else {
+      if (branchRes?.data?.qr_token) branchConfig.qrToken = String(branchRes.data.qr_token);
       if (profileRes.data?.company_name) {
         branchConfig.branchName = `Sucursal Principal - ${profileRes.data.company_name}`;
       }

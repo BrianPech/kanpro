@@ -37,6 +37,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { createClient } from "@/lib/supabase/client";
+import { navigateBackWithFallback } from "../lib/navigation";
 import { AccountSecurityService } from "@/modules/account/services/account-security-service";
 
 interface CandidateSettingsClientProps {
@@ -960,12 +961,12 @@ export function CandidateSettingsClient({
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-48px)] w-full max-w-[600px] flex-col justify-between gap-6 pb-8 md:min-h-0">
       <div className="flex flex-col gap-6">
-        {/* Encabezado volver a Mi cuenta (móvil) */}
+        {/* Encabezado volver a Mi perfil (móvil) */}
         <div className="flex h-[48px] items-center gap-2 md:hidden">
           <button
             type="button"
-            onClick={() => router.push("/dashboard/candidate/profile")}
-            aria-label="Volver a Mi cuenta"
+            onClick={() => navigateBackWithFallback(router)}
+            aria-label="Volver a Mi perfil"
             className="-ml-2 inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <HugeiconsIcon
@@ -976,7 +977,7 @@ export function CandidateSettingsClient({
             />
           </button>
           <span className="text-[14px] font-normal leading-[19px] text-foreground">
-            Mi cuenta
+            Mi perfil
           </span>
         </div>
 
@@ -1170,7 +1171,7 @@ export function CandidateSettingsClient({
                 Alertas de empleo
               </p>
               <p className="text-[13px] font-normal leading-[18px] text-muted-foreground">
-                Activadas · Resumen diario
+                Configura tus preferencias de alertas
               </p>
             </div>
             <HugeiconsIcon

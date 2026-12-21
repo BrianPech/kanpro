@@ -33,6 +33,7 @@ import {
   formatPaymentFrequencyAdjective,
 } from "@/lib/formatters";
 import { DigitalSignatureModal } from "@/modules/company/components/contracts/digital-signature-modal";
+import { downloadContractPdf } from "../../utils/contract-pdf-exporter";
 import { signCandidateContractAction } from "@/modules/candidate/actions/contracts";
 import type { DigitalSignature } from "@/modules/company/types/contracts";
 
@@ -96,6 +97,7 @@ export function CandidateContractModal({
 
   if (!contract) return null;
 
+  const isCancelled = contract.status === "cancelado";
   const isSigned = localEmployeeSigned || Boolean(contract.employeeSigned);
   const effectiveEmployeeSig = localSignatureUrl || contract.employeeSignatureUrl;
 
@@ -104,12 +106,21 @@ export function CandidateContractModal({
   };
 
   const handleDownload = () => {
-    toast.success("Descargando Contrato Laboral Digital...", {
-      description: `Folio: ${contract.folio} • Certificado de firma digital con validez LFT.`,
+    downloadContractPdf({
+      ...contract,
+      employeeName: candidateName,
+      employeeCurp: candidateCurp,
+    });
+    toast.success("Contrato descargado en PDF", {
+      description: `Folio: ${contract.folio}`,
     });
   };
 
   const handleSignCompleted = async (signature: DigitalSignature) => {
+    if (isCancelled) {
+      toast.error("Este contrato fue cancelado y no puede firmarse.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const result = await signCandidateContractAction({
@@ -132,10 +143,13 @@ export function CandidateContractModal({
         onSigned();
       }
       router.refresh();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error al firmar contrato:", err);
       toast.error("Error al registrar la firma digital", {
-        description: err.message || "Por favor intenta de nuevo en unos momentos.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Por favor intenta de nuevo en unos momentos.",
       });
     } finally {
       setIsSubmitting(false);
