@@ -11,7 +11,7 @@ export default async function NewCompanyPage() {
   const isFirstCompany = !userCompanies || userCompanies.length === 0;
 
   return (
-    <div className="w-full flex-1 flex flex-col justify-center items-center px-4 py-6">
+    <div className="w-full flex-1 flex flex-col justify-start sm:justify-center items-center px-0 sm:px-4 py-2 sm:py-6">
       <CreateCompanyWizard isFirstCompany={isFirstCompany} />
     </div>
   );

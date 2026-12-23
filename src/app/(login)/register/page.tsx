@@ -7,13 +7,13 @@ export default function RegisterPage() {
   return (
     <AuthShell
       headerRight={
-        <div className="flex items-center justify-end gap-2 text-[14px] leading-[20px] whitespace-nowrap">
-          <span className="text-muted-foreground font-normal">
+        <div className="flex items-center justify-end gap-1.5 text-[14px] leading-[20px]">
+          <span className="hidden xs:inline sm:inline text-muted-foreground font-normal whitespace-nowrap">
             ¿Ya tienes cuenta?
           </span>
           <Link
             href="/login"
-            className="font-semibold text-link hover:underline underline-offset-4 transition-colors"
+            className="min-h-12 inline-flex items-center px-2 font-semibold text-link hover:underline underline-offset-4 transition-colors whitespace-nowrap rounded-lg"
           >
             Inicia sesión
           </Link>

@@ -4,9 +4,13 @@ import React, { useEffect, useRef } from "react";
 import L from "leaflet";
 import { addLocationMapTiles, createMapPinIcon } from "./location-map-theme";
 
+import { cn } from "@/lib/utils";
+
 interface OnboardingLeafletMapProps {
   coordinates: [number, number] | null;
   onSelectCoordinates: (lat: number, lng: number) => void;
+  className?: string;
+  showZoomControl?: boolean;
 }
 
 const DEFAULT_CENTER: [number, number] = [20.9676, -89.6241]; // Mérida, Yucatán
@@ -14,6 +18,8 @@ const DEFAULT_CENTER: [number, number] = [20.9676, -89.6241]; // Mérida, Yucat�
 export function OnboardingLeafletMap({
   coordinates,
   onSelectCoordinates,
+  className,
+  showZoomControl = true,
 }: OnboardingLeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -32,7 +38,7 @@ export function OnboardingLeafletMap({
     const map = L.map(container, {
       center: initialCenter,
       zoom: coordinates ? 15 : 13,
-      zoomControl: true,
+      zoomControl: showZoomControl,
     });
 
     addLocationMapTiles(map);
@@ -46,7 +52,13 @@ export function OnboardingLeafletMap({
       map.invalidateSize();
     });
 
+    const resizeObserver = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    resizeObserver.observe(container);
+
     return () => {
+      resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -91,7 +103,12 @@ export function OnboardingLeafletMap({
   }, [lat, lng]);
 
   return (
-    <div className="relative h-[218px] w-full rounded-[12px] border border-border bg-muted/50 overflow-hidden">
+    <div
+      className={cn(
+        "relative h-[176px] sm:h-[218px] w-full rounded-[12px] border border-border bg-muted/50 overflow-hidden",
+        className
+      )}
+    >
       <div
         ref={containerRef}
         className="kanpro-location-map relative z-0 size-full"

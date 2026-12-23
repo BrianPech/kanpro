@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Gps01Icon, Location01Icon } from "@hugeicons/core-free-icons";
-import { ChevronLeft, Loader2, Search } from "@/components/ui/icons";
+import { AlertCircle, CheckCircle2, ChevronLeft, Circle, Loader2, Search, X } from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +32,7 @@ const OnboardingLeafletMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[218px] w-full rounded-[12px] border border-border bg-muted/50 flex items-center justify-center text-xs text-muted-foreground">
+      <div className="h-[176px] sm:h-[218px] w-full rounded-[12px] border border-border bg-muted/50 flex items-center justify-center text-xs text-muted-foreground">
         Cargando mapa...
       </div>
     ),
@@ -98,7 +98,6 @@ export function CompanyOnboardingFlow({
   const [coordinates, setCoordinates] = useState<[number, number] | null>(null);
   const [addressDetail, setAddressDetail] = useState("");
   const [isLocating, setIsLocating] = useState(false);
-  const [showAddressSearch, setShowAddressSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<NominatimResult[]>([]);
@@ -214,7 +213,6 @@ export function CompanyOnboardingFlow({
     companyForm.setValue("location", summary, { shouldValidate: true });
     setAddressDetail(detail);
     setSearchResults([]);
-    setShowAddressSearch(false);
   };
 
   const onOwnerSubmit: SubmitHandler<UpdateOwnerNameInput> = async (data) => {
@@ -280,31 +278,47 @@ export function CompanyOnboardingFlow({
     }
   };
 
+  const canProceedCompanyInfo = companyNameValue.trim().length >= 2;
   const canSubmitCompany =
-    companyNameValue.trim().length >= 2 && locationValue.trim().length >= 3;
+    canProceedCompanyInfo && locationValue.trim().length >= 3;
+
+  const handleContinueToLocation = async () => {
+    const valid = await companyForm.trigger("company_name");
+    if (valid) setCurrentStep(3);
+  };
 
   return (
     <Onboarding
-      totalSteps={2}
+      totalSteps={3}
       value={currentStep}
       onValueChange={setCurrentStep}
       className="w-full border-0 bg-transparent rounded-none p-0 shadow-none"
     >
       {/* ── PASO 1: Nombre del Dueño / Titular ── */}
       <Onboarding.Step step={1}>
-        <div className="w-full max-w-[432px] mx-auto flex flex-col gap-6">
+        <div className="w-full max-w-[432px] mx-auto flex flex-col gap-5">
           <div className="flex flex-col items-center text-center gap-2">
             <p className="text-[14px] font-semibold leading-[20px] text-link">
-              Paso 1 de 2
+              Paso 1 de 3
             </p>
-            <h1 className="text-[28px] sm:text-[32px] font-semibold leading-[40px] tracking-[-0.8px] text-foreground">
+            <div
+              role="progressbar"
+              aria-valuenow={1}
+              aria-valuemin={1}
+              aria-valuemax={3}
+              aria-label="Progreso de configuración inicial"
+              className="w-full max-w-[160px] h-1.5 rounded-full bg-muted overflow-hidden"
+            >
+              <div className="h-full w-1/3 rounded-full bg-primary transition-all" />
+            </div>
+            <h1 className="text-[26px] sm:text-[32px] font-semibold leading-[34px] sm:leading-[40px] tracking-[-0.8px] text-foreground">
               Completa tu perfil
             </h1>
           </div>
 
           <form
             onSubmit={ownerForm.handleSubmit(onOwnerSubmit)}
-            className="w-full flex flex-col gap-6"
+            className="w-full flex flex-col gap-5"
             noValidate
           >
             <div className="flex flex-col gap-1.5">
@@ -317,15 +331,26 @@ export function CompanyOnboardingFlow({
               <Input
                 id="fullName"
                 type="text"
+                enterKeyHint="next"
                 placeholder="Ej. Mariana Ruiz"
                 autoComplete="name"
                 aria-invalid={Boolean(ownerForm.formState.errors.fullName)}
-                className="h-[52px] rounded-[8px] border-input bg-card px-[14px] text-[16px] leading-[24px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+                aria-describedby={
+                  ownerForm.formState.errors.fullName?.message
+                    ? "fullName-error"
+                    : undefined
+                }
+                className="h-14 rounded-[8px] border-input bg-card px-4 text-[16px] leading-[24px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
                 {...ownerForm.register("fullName")}
               />
               {ownerForm.formState.errors.fullName?.message && (
-                <p className="text-xs font-semibold text-destructive">
-                  {ownerForm.formState.errors.fullName.message}
+                <p
+                  id="fullName-error"
+                  role="alert"
+                  className="flex items-start gap-1.5 text-[13px] font-medium leading-[18px] text-destructive"
+                >
+                  <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{ownerForm.formState.errors.fullName.message}</span>
                 </p>
               )}
             </div>
@@ -333,7 +358,7 @@ export function CompanyOnboardingFlow({
             <Button
               type="submit"
               disabled={isSavingName}
-              className="w-full h-[43px] rounded-[8px] bg-primary text-primary-foreground hover:bg-primary-hover text-[14px] font-semibold leading-[19px] cursor-pointer gap-2 transition-colors"
+              className="w-full h-12 rounded-[8px] bg-primary text-primary-foreground hover:bg-primary-hover text-[15px] font-semibold leading-[20px] cursor-pointer gap-2 transition-colors"
             >
               {isSavingName ? (
                 <>
@@ -348,23 +373,29 @@ export function CompanyOnboardingFlow({
         </div>
       </Onboarding.Step>
 
-      {/* ── PASO 2: Datos de la empresa y ubicación en mapa ── */}
+      {/* ── PASO 2: Nombre de la empresa y regla inicial ── */}
       <Onboarding.Step step={2}>
-        <div className="w-full max-w-[560px] mx-auto flex flex-col gap-5">
-          <div className="flex flex-col items-center text-center gap-1.5">
+        <div className="w-full max-w-[480px] mx-auto flex flex-col gap-5">
+          <div className="flex flex-col items-center text-center gap-2">
             <p className="text-[14px] font-semibold leading-[20px] text-link">
-              Paso 2 de 2
+              Paso 2 de 3
             </p>
-            <h1 className="text-[28px] sm:text-[32px] font-semibold leading-[40px] tracking-[-0.8px] text-foreground">
+            <div
+              role="progressbar"
+              aria-valuenow={2}
+              aria-valuemin={1}
+              aria-valuemax={3}
+              aria-label="Progreso de configuración inicial"
+              className="w-full max-w-[160px] h-1.5 rounded-full bg-muted overflow-hidden"
+            >
+              <div className="h-full w-2/3 rounded-full bg-primary transition-all" />
+            </div>
+            <h1 className="text-[26px] sm:text-[32px] font-semibold leading-[34px] sm:leading-[40px] tracking-[-0.8px] text-foreground">
               Cuéntanos sobre tu empresa
             </h1>
           </div>
 
-          <form
-            onSubmit={companyForm.handleSubmit(onCompanySubmit)}
-            className="w-full flex flex-col gap-5"
-            noValidate
-          >
+          <div className="w-full flex flex-col gap-5">
             {/* Nombre de la empresa */}
             <div className="flex flex-col gap-1.5">
               <Label
@@ -376,154 +407,43 @@ export function CompanyOnboardingFlow({
               <Input
                 id="company_name"
                 type="text"
+                enterKeyHint="next"
                 placeholder="Ej. Hotel Tierra Maya"
                 aria-invalid={Boolean(companyForm.formState.errors.company_name)}
-                className="h-[48px] rounded-[8px] border-input bg-card px-[14px] text-[16px] leading-[24px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+                aria-describedby={
+                  companyForm.formState.errors.company_name?.message
+                    ? "company_name-error"
+                    : undefined
+                }
+                className="h-14 rounded-[8px] border-input bg-card px-4 text-[16px] leading-[24px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
                 {...companyForm.register("company_name")}
               />
               {companyForm.formState.errors.company_name?.message && (
-                <p className="text-xs font-semibold text-destructive">
-                  {companyForm.formState.errors.company_name.message}
+                <p
+                  id="company_name-error"
+                  role="alert"
+                  className="flex items-start gap-1.5 text-[13px] font-medium leading-[18px] text-destructive"
+                >
+                  <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{companyForm.formState.errors.company_name.message}</span>
                 </p>
-              )}
-            </div>
-
-            {/* Ubicación de la empresa */}
-            <div className="flex flex-col gap-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[16px] font-semibold leading-[24px] text-foreground">
-                  Ubicación de la empresa
-                </span>
-                <button
-                  type="button"
-                  onClick={handleUseCurrentLocation}
-                  disabled={isLocating}
-                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3 sm:w-[224px] rounded-[8px] border border-control-border bg-card text-[14px] font-semibold leading-[20px] text-foreground hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  {isLocating ? (
-                    <Loader2 className="size-[18px] animate-spin text-link" />
-                  ) : (
-                    <HugeiconsIcon
-                      icon={Gps01Icon}
-                      size={18}
-                      strokeWidth={1.75}
-                      className="text-link shrink-0"
-                    />
-                  )}
-                  <span>
-                    {isLocating ? "Ubicando..." : "Usar mi ubicación actual"}
-                  </span>
-                </button>
-              </div>
-
-              <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
-                Usaremos la ubicación de tu dispositivo para colocar el pin.
-              </p>
-
-              {/* Mapa Leaflet + OpenStreetMap */}
-              <OnboardingLeafletMap
-                coordinates={coordinates}
-                onSelectCoordinates={(lat, lng) => {
-                  void applyCoordinates(lat, lng);
-                }}
-              />
-
-              {/* Resultado de ubicación */}
-              <div className="bg-muted/70 dark:bg-[#262626] rounded-[8px] p-3 flex items-center gap-3">
-                <HugeiconsIcon
-                  icon={Location01Icon}
-                  size={20}
-                  strokeWidth={1.75}
-                  className={
-                    locationValue
-                      ? "text-link shrink-0"
-                      : "text-muted-foreground shrink-0"
-                  }
-                />
-                <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                  <p className="text-[14px] font-semibold leading-[20px] text-foreground truncate">
-                    {locationValue || "Ubicación por definir"}
-                  </p>
-                  <p className="text-[13px] font-normal leading-[18px] text-muted-foreground truncate">
-                    {addressDetail ||
-                      "Usa tu ubicación o busca la dirección de la empresa."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAddressSearch((prev) => !prev)}
-                  className="min-h-[44px] inline-flex items-center justify-end text-[13px] font-semibold leading-[18px] text-link hover:underline underline-offset-4 shrink-0 cursor-pointer"
-                >
-                  Buscar dirección
-                </button>
-              </div>
-
-              {/* Buscador manual de dirección */}
-              {showAddressSearch && (
-                <div className="flex flex-col gap-2 rounded-[8px] border border-border bg-card p-3">
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void handleSearchAddress();
-                        }
-                      }}
-                      placeholder="Ej. Calle 60 Centro, Mérida, Yucatán"
-                      className="h-10 rounded-[8px] border-input bg-background px-3 text-sm"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => void handleSearchAddress()}
-                      disabled={isSearching || searchQuery.trim().length < 3}
-                      className="h-10 px-3 rounded-[8px] shrink-0 cursor-pointer"
-                    >
-                      {isSearching ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Search className="size-4" />
-                      )}
-                      <span>Buscar</span>
-                    </Button>
-                  </div>
-
-                  {searchResults.length > 0 && (
-                    <ul className="divide-y divide-border rounded-[6px] border border-border overflow-hidden">
-                      {searchResults.map((item) => (
-                        <li key={item.place_id}>
-                          <button
-                            type="button"
-                            onClick={() => handleSelectSearchResult(item)}
-                            className="w-full text-left px-3 py-2 text-xs text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
-                          >
-                            {item.display_name}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
               )}
             </div>
 
             {/* Regla inicial: flujo de aprobación de vacaciones */}
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-[14px] font-medium leading-[20px] text-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <Label className="text-[14px] font-semibold leading-[20px] text-foreground">
                   Aprobación de vacaciones
                 </Label>
                 <span className="text-xs text-muted-foreground">
-                  Editable luego en Reglas de mi empresa
+                  Editable después en Reglas
                 </span>
               </div>
               <div
                 role="radiogroup"
                 aria-label="Aprobación de vacaciones"
-                className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
               >
                 {[
                   {
@@ -553,15 +473,28 @@ export function CompanyOnboardingFlow({
                       }
                       className={
                         selected
-                          ? "text-left rounded-[8px] border border-primary bg-primary/5 p-3 ring-1 ring-primary/30 cursor-pointer transition-colors"
-                          : "text-left rounded-[8px] border border-border bg-card p-3 hover:border-border/80 cursor-pointer transition-colors"
+                          ? "min-h-14 flex items-start gap-3 text-left rounded-[12px] border-2 border-primary bg-primary/5 p-3.5 cursor-pointer transition-colors"
+                          : "min-h-14 flex items-start gap-3 text-left rounded-[12px] border border-border bg-card p-3.5 hover:border-border/80 cursor-pointer transition-colors"
                       }
                     >
-                      <div className="text-[13px] font-semibold text-foreground">
-                        {opt.title}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5">
-                        {opt.desc}
+                      {selected ? (
+                        <CheckCircle2
+                          className="size-5 text-primary shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Circle
+                          className="size-5 text-muted-foreground shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-semibold leading-[20px] text-foreground">
+                          {opt.title}
+                        </div>
+                        <div className="text-xs leading-[16px] text-muted-foreground mt-0.5">
+                          {opt.desc}
+                        </div>
                       </div>
                     </button>
                   );
@@ -569,37 +502,219 @@ export function CompanyOnboardingFlow({
               </div>
             </div>
 
-            {/* Botón Continuar */}
-            <Button
-              type="submit"
-              disabled={!canSubmitCompany || isCreatingCompany}
-              className={
-                canSubmitCompany
-                  ? "w-full h-[43px] rounded-[8px] bg-primary text-primary-foreground hover:bg-primary-hover text-[14px] font-semibold leading-[19px] cursor-pointer gap-2 transition-colors"
-                  : "w-full h-[43px] rounded-[8px] bg-muted text-muted-foreground text-[14px] font-semibold leading-[19px] opacity-100"
-              }
-            >
-              {isCreatingCompany ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  <span>Creando empresa...</span>
-                </>
-              ) : (
-                <span>Continuar</span>
-              )}
-            </Button>
+            <div className="flex flex-col gap-2 pt-1">
+              <Button
+                type="button"
+                onClick={() => void handleContinueToLocation()}
+                disabled={!canProceedCompanyInfo}
+                className={
+                  canProceedCompanyInfo
+                    ? "w-full h-12 rounded-[8px] bg-primary text-primary-foreground hover:bg-primary-hover text-[15px] font-semibold leading-[20px] cursor-pointer gap-2 transition-colors"
+                    : "w-full h-12 rounded-[8px] bg-muted text-muted-foreground text-[15px] font-semibold leading-[20px] opacity-100"
+                }
+              >
+                <span>Continuar a ubicación</span>
+              </Button>
 
-            {/* Volver al paso 1 */}
-            <button
-              type="button"
-              onClick={() => setCurrentStep(1)}
-              className="min-h-[44px] w-full inline-flex items-center justify-center gap-1.5 text-[14px] font-semibold leading-[20px] text-link hover:underline underline-offset-4 transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="size-4 shrink-0" />
-              <span>Volver</span>
-            </button>
-          </form>
+              <button
+                type="button"
+                onClick={() => setCurrentStep(1)}
+                className="min-h-12 w-full inline-flex items-center justify-center gap-1.5 text-[14px] font-semibold leading-[20px] text-link hover:underline underline-offset-4 transition-colors cursor-pointer rounded-[8px]"
+              >
+                <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+                <span>Volver</span>
+              </button>
+            </div>
+          </div>
         </div>
+      </Onboarding.Step>
+
+      {/* ── PASO 3: Ubicación de la empresa (Mapa pantalla completa en móvil) ── */}
+      <Onboarding.Step step={3}>
+        <form
+          onSubmit={companyForm.handleSubmit(onCompanySubmit)}
+          noValidate
+          className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-background sm:relative sm:inset-auto sm:z-0 sm:mx-auto sm:h-[min(520px,calc(100dvh-220px))] sm:w-full sm:max-w-[680px] sm:rounded-2xl sm:border sm:border-border sm:shadow-md"
+        >
+          {/* Mapa a pantalla completa */}
+          <OnboardingLeafletMap
+            coordinates={coordinates}
+            onSelectCoordinates={(lat, lng) => {
+              void applyCoordinates(lat, lng);
+            }}
+            showZoomControl={false}
+            className="size-full h-full sm:h-full rounded-none border-0"
+          />
+
+          {/* Barra superior flotante M3: progreso + volver + buscador */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 sm:pt-4">
+            {/* Progreso lineal M3 */}
+            <div
+              role="progressbar"
+              aria-valuenow={3}
+              aria-valuemin={1}
+              aria-valuemax={3}
+              aria-label="Paso 3 de 3: Ubicación de tu empresa"
+              className="mx-auto w-full max-w-[200px] h-1 rounded-full bg-background/70 backdrop-blur-sm overflow-hidden shadow-xs"
+            >
+              <div className="h-full w-full rounded-full bg-primary" />
+            </div>
+
+            {/* M3 Search Bar flotante */}
+            <div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-border/80 bg-card/95 backdrop-blur-md p-1 shadow-lg">
+              <button
+                type="button"
+                onClick={() => setCurrentStep(2)}
+                aria-label="Volver al paso anterior"
+                className="size-12 shrink-0 inline-flex items-center justify-center rounded-xl text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="size-5" aria-hidden="true" />
+              </button>
+
+              <Input
+                type="text"
+                enterKeyHint="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSearchAddress();
+                  }
+                }}
+                placeholder="Buscar dirección de tu empresa..."
+                aria-label="Buscar dirección de tu empresa"
+                className="h-12 flex-1 border-0 bg-transparent px-2 text-[16px] sm:text-sm shadow-none focus-visible:ring-0"
+              />
+
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSearchResults([]);
+                  }}
+                  aria-label="Limpiar búsqueda"
+                  className="size-12 shrink-0 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleSearchAddress()}
+                disabled={isSearching || searchQuery.trim().length < 3}
+                aria-label="Buscar dirección"
+                className="size-12 shrink-0 inline-flex items-center justify-center rounded-xl bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-40 transition-colors cursor-pointer"
+              >
+                {isSearching ? (
+                  <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Search className="size-5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            {/* Resultados flotantes de dirección */}
+            {searchResults.length > 0 && (
+              <ul className="pointer-events-auto max-h-[40dvh] overflow-y-auto divide-y divide-border rounded-2xl border border-border bg-card/98 backdrop-blur-md shadow-xl">
+                {searchResults.map((item) => (
+                  <li key={item.place_id}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSearchResult(item)}
+                      className="w-full min-h-12 flex items-start gap-2.5 text-left px-4 py-3 text-sm leading-5 text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
+                    >
+                      <HugeiconsIcon
+                        icon={Location01Icon}
+                        size={18}
+                        strokeWidth={1.75}
+                        className="text-link shrink-0 mt-0.5"
+                      />
+                      <span className="line-clamp-2">{item.display_name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Zona inferior flotante: FAB de GPS + Bottom Sheet M3 */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
+            {/* FAB GPS a la derecha en zona del pulgar */}
+            <div className="flex justify-end px-4 pb-3">
+              <button
+                type="button"
+                onClick={handleUseCurrentLocation}
+                disabled={isLocating}
+                aria-label="Usar mi ubicación actual"
+                className="pointer-events-auto inline-flex items-center gap-2 min-h-12 px-4 rounded-2xl border border-border/80 bg-card/95 backdrop-blur-md text-sm font-semibold text-foreground shadow-lg hover:bg-muted/80 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
+              >
+                {isLocating ? (
+                  <Loader2 className="size-5 animate-spin text-link" aria-hidden="true" />
+                ) : (
+                  <HugeiconsIcon
+                    icon={Gps01Icon}
+                    size={20}
+                    strokeWidth={1.85}
+                    className="text-link shrink-0"
+                  />
+                )}
+                <span>{isLocating ? "Ubicando..." : "Mi ubicación"}</span>
+              </button>
+            </div>
+
+            {/* Bottom Sheet anclado */}
+            <div className="pointer-events-auto rounded-t-3xl border-t border-border bg-card/95 backdrop-blur-md px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_28px_rgba(0,0,0,0.12)] sm:px-5 sm:pb-5">
+              <div
+                aria-hidden="true"
+                className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-muted-foreground/30 sm:hidden"
+              />
+
+              <div className="flex items-start gap-3 mb-3">
+                <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <HugeiconsIcon
+                    icon={Location01Icon}
+                    size={20}
+                    strokeWidth={1.85}
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-link">
+                    Paso 3 de 3 · Ubicación de tu empresa
+                  </p>
+                  <p className="text-[15px] font-semibold leading-[20px] text-foreground truncate mt-0.5">
+                    {locationValue || "Toca el mapa para colocar el pin"}
+                  </p>
+                  <p className="text-xs leading-[16px] text-muted-foreground truncate mt-0.5">
+                    {addressDetail ||
+                      "Usa el buscador arriba o el botón Mi ubicación."}
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                disabled={!canSubmitCompany || isCreatingCompany}
+                className={
+                  canSubmitCompany
+                    ? "w-full h-12 rounded-xl bg-primary text-primary-foreground hover:bg-primary-hover text-[15px] font-semibold leading-[20px] cursor-pointer gap-2 transition-colors"
+                    : "w-full h-12 rounded-xl bg-muted text-muted-foreground text-[15px] font-semibold leading-[20px] opacity-100"
+                }
+              >
+                {isCreatingCompany ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    <span>Creando empresa...</span>
+                  </>
+                ) : (
+                  <span>Confirmar ubicación y entrar</span>
+                )}
+              </Button>
+            </div>
+          </div>
+        </form>
       </Onboarding.Step>
     </Onboarding>
   );
