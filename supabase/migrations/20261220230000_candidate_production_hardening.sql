@@ -167,10 +167,10 @@ CREATE TRIGGER trg_notify_company_on_interview_response
 -- 3. Token QR persistido en public.company_branches para validación server-side
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.company_branches
-  ADD COLUMN IF NOT EXISTS qr_token text NOT NULL DEFAULT encode(gen_random_bytes(8), 'hex');
+  ADD COLUMN IF NOT EXISTS qr_token text NOT NULL DEFAULT substr(replace(gen_random_uuid()::text, '-', ''), 1, 16);
 
 UPDATE public.company_branches
-SET qr_token = encode(gen_random_bytes(8), 'hex')
+SET qr_token = substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)
 WHERE qr_token IS NULL OR btrim(qr_token) = '';
 
 CREATE INDEX IF NOT EXISTS idx_company_branches_company_qr_token
