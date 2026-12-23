@@ -35,6 +35,7 @@
         "Authorization": "Bearer ${REACTBITS_LICENSE_KEY}"
       }
     },
-    "@cult-ui": "https://cult-ui.com/r/{name}.json"
+    "@cult-ui": "https://cult-ui.com/r/{name}.json",
+    "@mapcn": "https://mapcn.dev/r/{name}.json"
   }
 }
