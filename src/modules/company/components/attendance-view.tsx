@@ -821,7 +821,7 @@ export function AttendanceView({
       </div>
 
       {/* 2. Top Summary KPI Cards (compact) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         {kpiCards.map((card) => (
           <div
             key={card.label}

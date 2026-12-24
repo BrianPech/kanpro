@@ -984,7 +984,7 @@ export function ApplicationsInbox({
       </div>
 
       {/* 5 Compact KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {kpiCards.map((card) => {
           const { trend, label } = card.comparison;
           const TrendIcon =

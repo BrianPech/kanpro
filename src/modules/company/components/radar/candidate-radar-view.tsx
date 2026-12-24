@@ -305,7 +305,86 @@ export function CandidateRadarView({
             </Button>
           </Card>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Vista móvil M3 en tarjetas (< md) */}
+            <div className="md:hidden divide-y divide-border">
+              {filteredCandidates.map((cand) => {
+                const skillsList = Array.isArray(cand.skills)
+                  ? cand.skills.filter((s): s is string => typeof s === "string")
+                  : [];
+
+                return (
+                  <button
+                    key={cand.id || cand.full_name}
+                    type="button"
+                    onClick={() => handleOpenInvite(cand)}
+                    className="w-full text-left px-4 py-3.5 flex items-start gap-3 hover:bg-muted/30 active:bg-muted/50 transition-colors cursor-pointer"
+                  >
+                    <Avatar className="size-11 rounded-[10px] bg-sidebar-accent text-link shrink-0 after:hidden mt-0.5">
+                      <AvatarImage
+                        src={cand.avatar_url || ""}
+                        alt={cand.full_name || "Candidato"}
+                        className="object-cover"
+                      />
+                      <AvatarFallback className="rounded-[10px] bg-sidebar-accent text-link font-semibold text-[13px]">
+                        {(cand.full_name || "C")
+                          .split(" ")
+                          .map((p) => p[0])
+                          .slice(0, 2)
+                          .join("")}
+                      </AvatarFallback>
+                    </Avatar>
+
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[15px] font-semibold leading-[20px] text-link truncate">
+                            {cand.full_name || "Candidato Registrado"}
+                          </p>
+                          <p className="text-xs leading-[16px] text-muted-foreground truncate mt-0.5">
+                            {cand.headline || "Profesional disponible"}
+                          </p>
+                        </div>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0 mt-1" aria-hidden="true" />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span className="truncate">
+                          {cand.location || cand.preferred_zone || "Península de Yucatán"}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-medium text-foreground">
+                          {cand.years_experience != null
+                            ? `${cand.years_experience} ${cand.years_experience === 1 ? "año" : "años"}`
+                            : "Disponible"}
+                        </span>
+                      </div>
+
+                      {skillsList.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {skillsList.slice(0, 3).map((skill, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center rounded-[6px] bg-muted px-2 py-0.5 text-[11px] font-medium leading-[16px] text-foreground"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                          {skillsList.length > 3 && (
+                            <span className="inline-flex items-center rounded-[6px] bg-muted px-2 py-0.5 text-[11px] font-medium leading-[16px] text-muted-foreground">
+                              +{skillsList.length - 3}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Vista escritorio en tabla (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
             <Table className="w-full">
               <TableHeader className="bg-muted/30 border-b border-border">
                 <TableRow className="hover:bg-transparent border-border">
@@ -400,6 +479,7 @@ export function CandidateRadarView({
               </TableBody>
             </Table>
           </div>
+          </>
         )}
       </div>
 

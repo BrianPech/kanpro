@@ -115,7 +115,7 @@ const INDUSTRY_LABELS: Record<string, string> = {
 };
 
 const CONTROL_CLASS =
-  "h-9 w-full rounded-lg border-input bg-background px-3 text-sm font-normal shadow-none";
+  "min-h-12 sm:min-h-9 data-[size=default]:h-12 sm:data-[size=default]:h-9 h-12 sm:h-9 w-full rounded-lg border-input bg-background px-3.5 sm:px-3 text-base sm:text-sm font-normal shadow-none";
 
 const LABEL_CLASS = "text-xs font-medium text-foreground";
 
@@ -508,7 +508,7 @@ export function CompanyProfileForm({
               variant="ghost"
               disabled={isSaving}
               onClick={handleDiscard}
-              className="rounded-lg text-muted-foreground hover:text-foreground"
+              className="h-12 sm:h-9 rounded-lg text-muted-foreground hover:text-foreground"
             >
               <RotateCcw aria-hidden="true" className="size-4" />
               <span>Descartar</span>
@@ -517,7 +517,7 @@ export function CompanyProfileForm({
           <Button
             type="submit"
             disabled={isSaving || !isDirty}
-            className="rounded-lg"
+            className="h-12 sm:h-9 rounded-lg"
           >
             {isSaving ? (
               <>
@@ -887,10 +887,10 @@ export function CompanyProfileForm({
             </h3>
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={handleUseCurrentLocation}
-              className="h-7 px-2 rounded-lg text-xs text-muted-foreground hover:text-foreground"
+              className="h-12 sm:h-8 px-3 sm:px-2.5 rounded-lg text-xs text-foreground hover:bg-accent cursor-pointer"
             >
               <MapPin aria-hidden="true" className="size-3.5" />
               <span>Usar mi ubicación actual</span>

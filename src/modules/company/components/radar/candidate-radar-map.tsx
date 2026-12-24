@@ -1,10 +1,17 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef } from "react";
-import L from "leaflet";
-import { addLocationMapTiles } from "@/modules/auth/components/location-map-theme";
+import React, { useEffect, useMemo } from "react";
+import { LngLatBounds } from "maplibre-gl";
+import {
+  Map as MapcnMap,
+  MapControls,
+  MapMarker,
+  MarkerContent,
+  useMap,
+} from "@/components/ui/map";
 import { GEO_CONFIG } from "@/config/geo";
 import { parseLocation } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
 import type { CandidateDirectoryItem } from "./candidate-radar-view";
 
 interface CandidateRadarMapProps {
@@ -20,22 +27,60 @@ interface CityCluster {
   count: number;
 }
 
-const DEFAULT_CENTER: [number, number] = [20.6296, -87.0739];
+// MapLibre / mapcn uses [lng, lat] (Riviera Maya / Península de Yucatán)
+const DEFAULT_CENTER: [number, number] = [-87.0739, 20.6296];
+
+function RadarViewportSync({
+  clusters,
+  selectedCity,
+}: {
+  clusters: CityCluster[];
+  selectedCity: string;
+}) {
+  const { map, isLoaded } = useMap();
+
+  useEffect(() => {
+    if (!map || !isLoaded) return;
+
+    if (selectedCity !== "Todas" && GEO_CONFIG[selectedCity]) {
+      const target = GEO_CONFIG[selectedCity].coords;
+      map.flyTo({ center: [target.lng, target.lat], zoom: 11.5, duration: 500 });
+      return;
+    }
+
+    if (clusters.length === 1) {
+      map.flyTo({
+        center: [clusters[0].lng, clusters[0].lat],
+        zoom: 11,
+        duration: 500,
+      });
+      return;
+    }
+
+    if (clusters.length > 1) {
+      const bounds = new LngLatBounds();
+      for (const c of clusters) {
+        bounds.extend([c.lng, c.lat]);
+      }
+      map.fitBounds(bounds, {
+        padding: { top: 48, bottom: 48, left: 64, right: 80 },
+        maxZoom: 10.5,
+        duration: 500,
+      });
+      return;
+    }
+
+    map.flyTo({ center: DEFAULT_CENTER, zoom: 7.5, duration: 400 });
+  }, [map, isLoaded, clusters, selectedCity]);
+
+  return null;
+}
 
 export function CandidateRadarMap({
   candidates,
   selectedCity,
   onSelectCity,
 }: CandidateRadarMapProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const onSelectCityRef = useRef(onSelectCity);
-
-  useEffect(() => {
-    onSelectCityRef.current = onSelectCity;
-  }, [onSelectCity]);
-
   const clusters = useMemo<CityCluster[]>(() => {
     const byCity = new Map<string, CityCluster>();
 
@@ -63,90 +108,51 @@ export function CandidateRadarMap({
     return Array.from(byCity.values());
   }, [candidates]);
 
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container || mapRef.current) return;
-
-    const map = L.map(container, {
-      center: DEFAULT_CENTER,
-      zoom: 8,
-      zoomControl: true,
-      scrollWheelZoom: false,
-    });
-
-    addLocationMapTiles(map);
-    markersLayerRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
-
-    requestAnimationFrame(() => {
-      map.invalidateSize();
-    });
-
-    return () => {
-      map.remove();
-      mapRef.current = null;
-      markersLayerRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const layer = markersLayerRef.current;
-    if (!map || !layer) return;
-
-    layer.clearLayers();
-
-    clusters.forEach((cluster) => {
-      const isSelected = selectedCity === cluster.city;
-      const pill = L.divIcon({
-        className: "kanpro-radar-cluster",
-        html: `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:9999px;font-size:12px;font-weight:700;white-space:nowrap;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.22);background:${
-          isSelected ? "var(--primary, #0f766e)" : "#0b0b0b"
-        };color:#ffffff;cursor:pointer;"><span>${cluster.count}</span><span style="font-weight:500;opacity:0.92;">${cluster.city
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")}</span></span>`,
-        iconSize: [0, 0],
-        iconAnchor: [0, 14],
-      });
-
-      const marker = L.marker([cluster.lat, cluster.lng], {
-        icon: pill,
-        title: `${cluster.city}: ${cluster.count} perfil(es)`,
-      });
-
-      marker.on("click", () => {
-        onSelectCityRef.current(isSelected ? "Todas" : cluster.city);
-      });
-
-      marker.addTo(layer);
-    });
-
-    if (selectedCity !== "Todas" && GEO_CONFIG[selectedCity]) {
-      const target = GEO_CONFIG[selectedCity].coords;
-      map.setView([target.lat, target.lng], 12, { animate: true });
-      return;
-    }
-
-    if (clusters.length === 1) {
-      map.setView([clusters[0].lat, clusters[0].lng], 11, { animate: true });
-      return;
-    }
-
-    if (clusters.length > 1) {
-      const bounds = L.latLngBounds(clusters.map((c) => [c.lat, c.lng] as [number, number]));
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 11 });
-      return;
-    }
-
-    map.setView(DEFAULT_CENTER, 8);
-  }, [clusters, selectedCity]);
-
   return (
     <div
-      ref={containerRef}
+      role="region"
       aria-label="Mapa de ubicación de candidatos"
-      className="h-[260px] sm:h-[300px] w-full rounded-[12px] overflow-hidden border border-border bg-muted/30 z-0"
-    />
+      className="relative h-[260px] sm:h-[320px] w-full rounded-[12px] overflow-hidden border border-border bg-muted/30"
+    >
+      <MapcnMap
+        center={DEFAULT_CENTER}
+        zoom={7.5}
+        scrollZoom={false}
+        attributionControl={{ compact: true }}
+        className="size-full"
+      >
+        <RadarViewportSync clusters={clusters} selectedCity={selectedCity} />
+        <MapControls position="top-right" showZoom />
+
+        {clusters.map((cluster) => {
+          const isSelected = selectedCity === cluster.city;
+          return (
+            <MapMarker
+              key={cluster.city}
+              longitude={cluster.lng}
+              latitude={cluster.lat}
+              onClick={() => onSelectCity(isSelected ? "Todas" : cluster.city)}
+            >
+              <MarkerContent>
+                <button
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-label={`${cluster.city}: ${cluster.count} perfil(es)`}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap border-2 border-background shadow-md transition-transform hover:scale-105 cursor-pointer",
+                    isSelected
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-foreground text-background"
+                  )}
+                >
+                  <span>{cluster.count}</span>
+                  <span className="font-medium opacity-90">{cluster.city}</span>
+                </button>
+              </MarkerContent>
+            </MapMarker>
+          );
+        })}
+      </MapcnMap>
+    </div>
   );
 }

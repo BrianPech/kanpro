@@ -20,7 +20,7 @@ interface CompanyAccountFormProps {
 }
 
 const CONTROL_CLASS =
-  "h-9 w-full rounded-lg border-input bg-background px-3 text-sm font-normal shadow-none";
+  "h-12 sm:h-9 w-full rounded-lg border-input bg-background px-3.5 sm:px-3 text-base sm:text-sm font-normal shadow-none";
 
 const LABEL_CLASS = "text-xs font-medium text-foreground";
 
@@ -208,14 +208,14 @@ export function CompanyAccountForm({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
           {hasUnsavedChanges && (
             <Button
               type="button"
               variant="ghost"
               disabled={isSaving}
               onClick={handleDiscard}
-              className="rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+              className="h-12 sm:h-9 flex-1 sm:flex-none rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <RotateCcw aria-hidden="true" className="size-4" />
               <span>Descartar</span>
@@ -224,7 +224,7 @@ export function CompanyAccountForm({
           <Button
             type="submit"
             disabled={isSaving || isUploadingAvatar || !hasUnsavedChanges}
-            className="rounded-lg cursor-pointer"
+            className="h-12 sm:h-9 flex-1 sm:flex-none rounded-lg cursor-pointer"
           >
             {isSaving ? (
               <>
@@ -276,7 +276,7 @@ export function CompanyAccountForm({
             <div className="flex items-center gap-2 shrink-0">
               <label
                 className={cn(
-                  "inline-flex items-center justify-center h-8 px-3 rounded-lg border border-input bg-background text-xs font-medium text-foreground hover:bg-accent gap-1.5 cursor-pointer transition-colors",
+                  "inline-flex items-center justify-center h-12 sm:h-8 px-4 sm:px-3 rounded-lg border border-input bg-background text-sm sm:text-xs font-medium text-foreground hover:bg-accent gap-1.5 cursor-pointer transition-colors",
                   (isSaving || isUploadingAvatar) &&
                     "opacity-50 pointer-events-none"
                 )}
@@ -312,7 +312,7 @@ export function CompanyAccountForm({
                   size="sm"
                   disabled={isSaving || isUploadingAvatar}
                   onClick={() => setAvatarUrl("")}
-                  className="h-8 px-2.5 rounded-lg text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+                  className="h-12 sm:h-8 px-3 sm:px-2.5 rounded-lg text-sm sm:text-xs text-muted-foreground hover:text-destructive cursor-pointer"
                 >
                   <Trash2 aria-hidden="true" className="size-3.5" />
                   <span>Quitar</span>
