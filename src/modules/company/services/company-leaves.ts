@@ -31,7 +31,14 @@ import {
 } from "../strategies/company-policies.parser";
 import { resolveCompanyVacationPolicy } from "../strategies/leaves-imss-overtime-policy.engine";
 import type { CompanyWorkRulesConfig, LeaveCatalogueKey } from "../types/company-policies";
+import type { CompanyMemberRole } from "../schemas/tenant.schema";
+import { CompanyAreasService, isEmployeeInManagedScope } from "./company-areas";
 import { LeaveOverlapService } from "./leave-overlap.service";
+
+export interface LeaveResponderContext {
+  userId: string;
+  role: CompanyMemberRole;
+}
 
 export type { CompanyLeaveRow, CompanyLeaveInsert, CompanyLeaveUpdate };
 
@@ -120,7 +127,8 @@ export class CompanyLeavesService {
 
   async respondToLeaveRequest(
     companyId: string,
-    input: RespondToLeaveRequestInput
+    input: RespondToLeaveRequestInput,
+    actorContext?: LeaveResponderContext
   ): Promise<RespondToLeaveResult> {
     if (!companyId) {
       throw new Error("ID de empresa requerido.");
@@ -128,7 +136,9 @@ export class CompanyLeavesService {
 
     const mode = await this.resolveApprovalMode(companyId);
     const strategy = resolveLeaveApprovalStrategy(mode);
-    const actor: LeaveApprovalActor = input.actor ?? "hr";
+    const isAreaLeader = actorContext?.role === "area_leader";
+    // Nunca confiar en actor del cliente cuando el usuario es area_leader
+    const actor: LeaveApprovalActor = isAreaLeader ? "area_leader" : (input.actor ?? "hr");
 
     let existing: CompanyLeaveRow | null = null;
     let currentStatus: LeaveApprovalStatus = "pendiente";
@@ -140,6 +150,32 @@ export class CompanyLeavesService {
         );
       }
       currentStatus = (existing.status as LeaveApprovalStatus) || "pendiente";
+    }
+
+    if (isAreaLeader && actorContext) {
+      if (existing?.candidate_id && existing.candidate_id === actorContext.userId) {
+        throw new Error("No puedes emitir Vo.Bo. sobre tu propia solicitud de permiso.");
+      }
+
+      if (!existing?.employee_id) {
+        throw new Error("No se pudo verificar el área del colaborador de esta solicitud.");
+      }
+
+      const [managed, empRes] = await Promise.all([
+        CompanyAreasService.getManagedDepartments(this.supabase, companyId, actorContext.userId),
+        this.supabase
+          .from("company_employees")
+          .select("id, department, department_id")
+          .eq("company_id", companyId)
+          .eq("id", existing.employee_id)
+          .maybeSingle(),
+      ]);
+
+      if (!isEmployeeInManagedScope(empRes.data, managed)) {
+        throw new Error(
+          "Solo puedes emitir Vo.Bo. sobre solicitudes de colaboradores de tus áreas asignadas."
+        );
+      }
     }
 
     const outcome = strategy.decide(currentStatus, actor, input.decision);
@@ -155,7 +191,11 @@ export class CompanyLeavesService {
 
     const now = `${getMexicoDateISO()}T12:00:00.000Z`;
     const reviewerLabel =
-      actor === "area_leader" ? "Líder de Área (Vo.Bo.)" : "Recursos Humanos";
+      actor === "area_leader"
+        ? !actorContext || isAreaLeader
+          ? "Líder de Área (Vo.Bo.)"
+          : "RH (Vo.Bo. administrativo)"
+        : "Recursos Humanos";
 
     const updatePayload: CompanyLeaveUpdate = {
       status: outcome.status,
@@ -179,6 +219,10 @@ export class CompanyLeavesService {
       outcome.status,
       input.rejectionReason
     );
+
+    if (outcome.status === "visto_bueno") {
+      await this.notifyHrOfVistoBueno(companyId, updatedLeave, actorContext?.userId);
+    }
 
     const message =
       outcome.status === "visto_bueno"
@@ -422,6 +466,48 @@ export class CompanyLeavesService {
       });
     } catch (notifErr) {
       console.error("Error notifying employee of leave resolution:", notifErr);
+    }
+  }
+
+  /**
+   * Notifica a RH (owner/admin) cuando un Jefe de Área otorga Vo.Bo. en modo 2 pasos.
+   */
+  private async notifyHrOfVistoBueno(
+    companyId: string,
+    leave: CompanyLeaveRow,
+    actorUserId?: string
+  ): Promise<void> {
+    try {
+      const membersTable = this.supabase.from("company_members");
+      if (!membersTable || typeof membersTable.select !== "function") return;
+
+      const { data: hrMembers } = await membersTable
+        .select("user_id")
+        .eq("company_id", companyId)
+        .in("role", ["owner", "admin"]);
+
+      const recipients = Array.from(
+        new Set(
+          (hrMembers ?? [])
+            .map((m) => m.user_id)
+            .filter((uid): uid is string => Boolean(uid) && uid !== actorUserId)
+        )
+      );
+      if (recipients.length === 0) return;
+
+      const typeLabel =
+        LEAVE_TYPE_LABELS[leave.request_type as VacationRequestType] || "Permiso";
+
+      await this.supabase.from("notifications").insert(
+        recipients.map((userId) => ({
+          user_id: userId,
+          title: `Solicitud con Vo.Bo. lista para aprobación RH`,
+          description: `La solicitud de ${typeLabel} (${leave.start_date} al ${leave.end_date}) ya recibió Vo.Bo. del líder de área.`,
+          type: "leave_visto_bueno_hr",
+        }))
+      );
+    } catch (notifErr) {
+      console.error("Error notifying HR of visto bueno:", notifErr);
     }
   }
 }

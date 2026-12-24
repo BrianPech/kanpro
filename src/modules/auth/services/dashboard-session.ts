@@ -159,8 +159,8 @@ async function resolveDashboardSession() {
       // Graceful fallback if outside request context or cookies unavailable
     }
 
-    // 4. Resolve multi-tenant companies if role is company
-    if (role === "company") {
+    // 4. Resolve multi-tenant companies (incluye colaboradores con membresía area_leader)
+    if (role === "company" || role === "candidate") {
       const effectiveCompanyUserId = targetUserId || user.id
       try {
         userCompanies = await companyTenantService.getUserCompanies(effectiveCompanyUserId, supabase)
@@ -184,7 +184,9 @@ async function resolveDashboardSession() {
         if (activeCompany) {
           activeCompanyId = activeCompany.companyId
           activeCompanyRole = activeCompany.role
-          plan = `Empresa • ${activeCompany.companyName}`
+          if (role === "company") {
+            plan = `Empresa • ${activeCompany.companyName}`
+          }
         }
       } catch (compErr) {
         console.warn("[resolveDashboardSession] Error resolving company tenant context:", compErr)

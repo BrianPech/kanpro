@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   COMPANY_ADMIN_ROLES,
+  COMPANY_AREA_LEADER_ROLES,
   requireCompanyActionScope,
   sanitizeActionError,
 } from "./_shared/action-guard";
@@ -48,7 +49,7 @@ export async function respondToCompanyLeaveAction(
     return { success: false, error: errorMsg };
   }
 
-  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+  const guard = await requireCompanyActionScope(COMPANY_AREA_LEADER_ROLES, {
     action: "respondToCompanyLeaveAction",
   });
   if (!guard.ok) {
@@ -57,7 +58,10 @@ export async function respondToCompanyLeaveAction(
 
   try {
     const service = new CompanyLeavesService(guard.supabase);
-    const result = await service.respondToLeaveRequest(guard.companyId, parsed.data);
+    const result = await service.respondToLeaveRequest(guard.companyId, parsed.data, {
+      userId: guard.user.id,
+      role: guard.role,
+    });
 
     revalidatePath("/dashboard/company/leaves");
     revalidatePath("/dashboard/company/employees");

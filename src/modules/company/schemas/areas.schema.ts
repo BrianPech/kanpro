@@ -34,6 +34,11 @@ export const createDepartmentSchema = z.object({
     .max(100, "El nombre del responsable no puede exceder 100 caracteres.")
     .optional()
     .or(z.literal("")),
+  manager_user_id: z
+    .string()
+    .uuid("ID de jefe de área inválido.")
+    .nullable()
+    .optional(),
 });
 
 export const updateDepartmentSchema = z.object({
@@ -59,6 +64,11 @@ export const updateDepartmentSchema = z.object({
     .max(100, "El nombre del responsable no puede exceder 100 caracteres.")
     .optional()
     .or(z.literal("")),
+  manager_user_id: z
+    .string()
+    .uuid("ID de jefe de área inválido.")
+    .nullable()
+    .optional(),
   is_active: z.boolean().optional(),
 });
 

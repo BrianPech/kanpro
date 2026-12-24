@@ -48,6 +48,7 @@ import {
   type SingleBonusEvaluation,
 } from "../strategies/payroll-period-bonuses.engine";
 import { getMexicoDateISO } from "@/lib/formatters";
+import type { CompanyMemberRole } from "../schemas/tenant.schema";
 
 interface IncidentsViewProps {
   initialIncidents?: LaborIncident[];
@@ -57,6 +58,8 @@ interface IncidentsViewProps {
     criticalIncidentsCount?: number;
   };
   payrollImpactConfig?: unknown;
+  userRole?: CompanyMemberRole;
+  managedDepartments?: string[];
 }
 
 export function IncidentsView({
@@ -64,7 +67,10 @@ export function IncidentsView({
   employees = [],
   kpis,
   payrollImpactConfig,
+  userRole,
+  managedDepartments = [],
 }: IncidentsViewProps) {
+  const isAreaLeader = userRole === "area_leader";
   const [incidents, setIncidents] = useState<LaborIncident[]>(initialIncidents);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -819,16 +825,18 @@ export function IncidentsView({
                           <span>Ver ficha</span>
                         </Button>
 
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          onClick={() => handleDelete(inc.id)}
-                          className="rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                          aria-label={`Eliminar incidencia ${inc.title}`}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
+                        {!isAreaLeader && (
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            onClick={() => handleDelete(inc.id)}
+                            className="rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                            aria-label={`Eliminar incidencia ${inc.title}`}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -853,6 +861,7 @@ export function IncidentsView({
         onOpenChange={(open) => !open && setSelectedIncident(null)}
         incident={selectedIncident}
         onResolve={handleResolve}
+        readOnly={isAreaLeader}
       />
     </div>
   );

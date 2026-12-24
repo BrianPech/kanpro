@@ -44,6 +44,7 @@ export function resolvePayrollPeriodWithCutoff(options?: {
   refDateISO?: string;
   config?: unknown;
   anchorDateISO?: string;
+  periodicityOverride?: PayrollPeriodicity;
 }): PayrollPeriodWithCutoff {
   const config = parseCompanyWorkRulesConfig(options?.config);
   const rawObj =
@@ -67,7 +68,7 @@ export function resolvePayrollPeriodWithCutoff(options?: {
   const day = parsed.getUTCDate();
   const lastDayOfMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
   const cutoffDay = config.incidentCutoffDay;
-  const periodicity = config.payrollPeriodicity;
+  const periodicity = options?.periodicityOverride ?? config.payrollPeriodicity;
 
   const shiftBeforeEnd = (startStr: string, endStr: string): string => {
     const startDateParsed = parseMexicoCalendarDate(startStr)!;

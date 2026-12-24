@@ -27,14 +27,32 @@ export default async function CompanyAreasPage() {
   const targetCompanyId = activeCompanyId || user.id;
 
   let initialDepartments: Awaited<ReturnType<typeof CompanyAreasService.getCompanyDepartments>> = [];
+  let leaderCandidates: Array<{ userId: string; fullName: string; jobTitle: string | null }> = [];
   try {
-    initialDepartments = await CompanyAreasService.getCompanyDepartments(
-      supabase,
-      targetCompanyId
+    const [depts, empsRes] = await Promise.all([
+      CompanyAreasService.getCompanyDepartments(supabase, targetCompanyId),
+      supabase
+        .from("company_employees")
+        .select("employee_id, full_name, job_title")
+        .eq("company_id", targetCompanyId)
+        .in("status", ["active", "onboarding"])
+        .not("employee_id", "is", null)
+        .order("full_name", { ascending: true }),
+    ]);
+    initialDepartments = depts;
+    leaderCandidates = (empsRes.data ?? []).flatMap((e) =>
+      e.employee_id
+        ? [{ userId: e.employee_id, fullName: e.full_name, jobTitle: e.job_title ?? null }]
+        : []
     );
   } catch (err) {
     console.error("[CompanyAreasPage] Error loading initial departments:", err);
   }
 
-  return <CompanyAreasView initialDepartments={initialDepartments} />;
+  return (
+    <CompanyAreasView
+      initialDepartments={initialDepartments}
+      leaderCandidates={leaderCandidates}
+    />
+  );
 }

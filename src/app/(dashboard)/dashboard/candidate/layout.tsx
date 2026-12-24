@@ -11,8 +11,9 @@ export default async function CandidateDashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { userName, userInitials, plan } = await getDashboardSession();
+  const { userName, userInitials, plan, activeCompanyRole } = await getDashboardSession();
   const isEmployee = plan.startsWith("Empleado");
+  const isAreaLeader = activeCompanyRole === "area_leader";
 
   return (
     <SidebarProvider
@@ -24,7 +25,7 @@ export default async function CandidateDashboardLayout({
       }
       className="h-screen overflow-hidden flex bg-background md:bg-sidebar"
     >
-      <CandidateSidebar isEmployee={isEmployee} />
+      <CandidateSidebar isEmployee={isEmployee} isAreaLeader={isAreaLeader} />
       <SidebarInset className="flex flex-1 flex-col overflow-hidden bg-background md:!bg-sidebar">
         <CandidateTopbar
           userName={userName}

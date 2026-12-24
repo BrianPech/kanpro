@@ -184,12 +184,20 @@ function AreaColorPicker({
   );
 }
 
+export interface AreaLeaderCandidate {
+  userId: string;
+  fullName: string;
+  jobTitle: string | null;
+}
+
 interface CompanyAreasViewProps {
   initialDepartments: DepartmentWithStats[];
+  leaderCandidates?: AreaLeaderCandidate[];
 }
 
 export function CompanyAreasView({
   initialDepartments = [],
+  leaderCandidates = [],
 }: CompanyAreasViewProps) {
   const [departments, setDepartments] =
     React.useState<DepartmentWithStats[]>(initialDepartments);
@@ -218,6 +226,7 @@ export function CompanyAreasView({
   const [createName, setCreateName] = React.useState("");
   const [createDescription, setCreateDescription] = React.useState("");
   const [createColor, setCreateColor] = React.useState(COLOR_PALETTE[0].hex);
+  const [createManagerUserId, setCreateManagerUserId] = React.useState<string>("none");
   const [isCreating, setIsCreating] = React.useState(false);
 
   // Modal Editar
@@ -227,6 +236,7 @@ export function CompanyAreasView({
   const [editName, setEditName] = React.useState("");
   const [editDescription, setEditDescription] = React.useState("");
   const [editColor, setEditColor] = React.useState(COLOR_PALETTE[0].hex);
+  const [editManagerUserId, setEditManagerUserId] = React.useState<string>("none");
   const [isUpdating, setIsUpdating] = React.useState(false);
 
   // Modal Eliminar
@@ -307,6 +317,7 @@ export function CompanyAreasView({
         name: createName.trim(),
         description: createDescription.trim(),
         color: createColor,
+        manager_user_id: createManagerUserId !== "none" ? createManagerUserId : null,
       });
 
       if (!res.success) {
@@ -331,6 +342,7 @@ export function CompanyAreasView({
       setCreateName("");
       setCreateDescription("");
       setCreateColor(COLOR_PALETTE[0].hex);
+      setCreateManagerUserId("none");
       setIsCreateOpen(false);
     } catch {
       toast.error("Error inesperado", {
@@ -347,6 +359,7 @@ export function CompanyAreasView({
     setEditName(dept.name);
     setEditDescription(dept.description || "");
     setEditColor(dept.color || COLOR_PALETTE[0].hex);
+    setEditManagerUserId(dept.manager_user_id || "none");
     setIsEditOpen(true);
   };
 
@@ -368,6 +381,7 @@ export function CompanyAreasView({
         name: editName.trim(),
         description: editDescription.trim(),
         color: editColor,
+        manager_user_id: editManagerUserId !== "none" ? editManagerUserId : null,
       });
 
       if (!res.success) {
@@ -827,6 +841,32 @@ export function CompanyAreasView({
               />
             </div>
 
+            {/* Jefe de Área */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">
+                Jefe de Área (Opcional)
+              </Label>
+              <Select
+                value={createManagerUserId}
+                onValueChange={(v) => setCreateManagerUserId(v || "none")}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Sin jefe de área asignado" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin jefe asignado (solo RH)</SelectItem>
+                  {leaderCandidates.map((cand) => (
+                    <SelectItem key={cand.userId} value={cand.userId}>
+                      {cand.jobTitle ? `${cand.fullName} · ${cand.jobTitle}` : cand.fullName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Podrá dar Vo.Bo. en permisos y reportar incidencias únicamente de esta área.
+              </p>
+            </div>
+
             {/* Paleta de Color con Rueda Cromática */}
             <AreaColorPicker
               color={createColor}
@@ -900,6 +940,32 @@ export function CompanyAreasView({
                 onChange={(e) => setEditName(e.target.value)}
                 required
               />
+            </div>
+
+            {/* Jefe de Área */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">
+                Jefe de Área (Opcional)
+              </Label>
+              <Select
+                value={editManagerUserId}
+                onValueChange={(v) => setEditManagerUserId(v || "none")}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Sin jefe de área asignado" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin jefe asignado (solo RH)</SelectItem>
+                  {leaderCandidates.map((cand) => (
+                    <SelectItem key={cand.userId} value={cand.userId}>
+                      {cand.jobTitle ? `${cand.fullName} · ${cand.jobTitle}` : cand.fullName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Al asignar un colaborador activo se habilita su acceso restringido como Jefe de Área.
+              </p>
             </div>
 
             {/* Paleta de Color con Rueda Cromática */}

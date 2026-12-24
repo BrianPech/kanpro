@@ -45,6 +45,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { CompanySwitcher } from "./company-switcher";
 import { CompanyTopbarUser } from "./company-topbar-user";
 import type { UserCompanyItem } from "@/modules/company/services/company-tenant.service";
+import type { CompanyMemberRole } from "@/modules/company/schemas/tenant.schema";
 import { cn } from "@/lib/utils";
 
 type HugeIconType = typeof Home01Icon;
@@ -150,11 +151,42 @@ const COMPANY_NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+const AREA_LEADER_NAV_GROUPS: NavGroup[] = [
+  {
+    id: "mi-area",
+    label: "Gestión de mi Área",
+    items: [
+      {
+        title: "Permisos y vacaciones",
+        url: "/dashboard/company/leaves",
+        icon: Calendar03Icon,
+      },
+      {
+        title: "Incidencias",
+        url: "/dashboard/company/incidents",
+        icon: Alert02Icon,
+      },
+    ],
+  },
+  {
+    id: "mi-portal",
+    label: "Mi Cuenta",
+    items: [
+      {
+        title: "Mi Portal de Empleado",
+        url: "/dashboard/candidate",
+        icon: Home01Icon,
+      },
+    ],
+  },
+];
+
 export interface CompanySidebarProps
   extends React.ComponentProps<typeof Sidebar> {
   enabledModules?: string[];
   companies?: UserCompanyItem[];
   activeCompanyId?: string;
+  activeCompanyRole?: CompanyMemberRole;
   userName?: string;
   userInitials?: string;
 }
@@ -164,12 +196,15 @@ export function CompanySidebar({
   enabledModules,
   companies = [],
   activeCompanyId,
+  activeCompanyRole,
   userName,
   userInitials,
   ...props
 }: CompanySidebarProps) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
+  const isAreaLeader = activeCompanyRole === "area_leader";
+  const navGroups = isAreaLeader ? AREA_LEADER_NAV_GROUPS : COMPANY_NAV_GROUPS;
 
   const isItemActive = React.useCallback(
     (url: string) => {
@@ -248,7 +283,7 @@ export function CompanySidebar({
       <SidebarContent className="bg-sidebar overflow-hidden">
         <ScrollArea className="h-full px-3">
           <div className="flex flex-col gap-4 pb-4">
-            {COMPANY_NAV_GROUPS.map((group) => (
+            {navGroups.map((group) => (
               <SidebarGroup key={group.id} className="p-0 gap-0.5">
                 <SidebarGroupLabel className="h-auto px-2 pb-1 text-[12px] font-semibold leading-[15px] text-muted-foreground">
                   {group.label}
@@ -256,10 +291,9 @@ export function CompanySidebar({
                 <SidebarMenu className="gap-0.5">
                   {group.items.map((item) => {
                     const active = isItemActive(item.url);
-                    const allowed = isCompanyRouteAllowed(
-                      item.url,
-                      enabledModules
-                    );
+                    const allowed =
+                      isAreaLeader ||
+                      isCompanyRouteAllowed(item.url, enabledModules);
                     const lockedBadge = !allowed
                       ? getLockedModuleBadge(item.url, enabledModules)
                       : null;

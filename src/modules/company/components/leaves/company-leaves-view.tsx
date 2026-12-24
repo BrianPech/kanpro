@@ -58,12 +58,15 @@ import type {
   LeaveApprovalMode,
   LeaveApprovalActor,
 } from "../../strategies/leave-approval.strategy";
+import type { CompanyMemberRole } from "../../schemas/tenant.schema";
 
 interface CompanyLeavesViewProps {
   initialRequests: VacationRequest[];
   companyName: string;
   initialApprovalMode?: LeaveApprovalMode;
   employees?: CompanyEmployeeRosterItem[];
+  userRole?: CompanyMemberRole;
+  managedDepartments?: string[];
   stats: {
     pendingCount: number;
     approvedThisMonth: number;
@@ -118,8 +121,11 @@ export function CompanyLeavesView({
   initialRequests,
   initialApprovalMode = "single_step",
   employees = [],
+  userRole,
+  managedDepartments = [],
   stats: initialStats,
 }: CompanyLeavesViewProps) {
+  const isAreaLeader = userRole === "area_leader";
   const [requests, setRequests] = useState<VacationRequest[]>(initialRequests);
   const [approvalMode, setApprovalMode] =
     useState<LeaveApprovalMode>(initialApprovalMode);
@@ -372,60 +378,70 @@ export function CompanyLeavesView({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap shrink-0">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="rounded-lg text-muted-foreground hover:text-foreground"
+          {isAreaLeader && (
+            <span className="inline-flex items-center rounded-lg border border-primary/30 bg-primary/5 text-primary text-xs font-medium px-2.5 py-1.5">
+              {managedDepartments.length > 0
+                ? `Jefe de Área · ${managedDepartments.join(", ")}`
+                : "Vista de Jefe de Área"}
+            </span>
+          )}
+
+          {!isAreaLeader && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="rounded-lg text-muted-foreground hover:text-foreground"
+                  >
+                    <SlidersHorizontal aria-hidden="true" className="size-4" />
+                    <span>
+                      {approvalMode === "two_step" ? "Flujo: 2 pasos" : "Flujo: 1 paso"}
+                    </span>
+                  </Button>
+                }
+              />
+              <DropdownMenuContent
+                align="end"
+                sideOffset={4}
+                className="w-64 rounded-lg p-1"
+              >
+                <DropdownMenuItem
+                  onClick={() => handleModeChange("single_step")}
+                  className="gap-2 p-2 rounded-md text-sm cursor-pointer"
                 >
-                  <SlidersHorizontal aria-hidden="true" className="size-4" />
-                  <span>
-                    {approvalMode === "two_step" ? "Flujo: 2 pasos" : "Flujo: 1 paso"}
-                  </span>
-                </Button>
-              }
-            />
-            <DropdownMenuContent
-              align="end"
-              sideOffset={4}
-              className="w-64 rounded-lg p-1"
-            >
-              <DropdownMenuItem
-                onClick={() => handleModeChange("single_step")}
-                className="gap-2 p-2 rounded-md text-sm cursor-pointer"
-              >
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium leading-tight text-foreground">
-                    Flujo 1 paso
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    RH aprueba directamente
-                  </p>
-                </div>
-                {approvalMode === "single_step" && (
-                  <Check aria-hidden="true" className="size-4 text-foreground shrink-0" />
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleModeChange("two_step")}
-                className="gap-2 p-2 rounded-md text-sm cursor-pointer"
-              >
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium leading-tight text-foreground">
-                    Flujo 2 pasos
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Vo.Bo. de líder y aprobación final RH
-                  </p>
-                </div>
-                {approvalMode === "two_step" && (
-                  <Check aria-hidden="true" className="size-4 text-foreground shrink-0" />
-                )}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium leading-tight text-foreground">
+                      Flujo 1 paso
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      RH aprueba directamente
+                    </p>
+                  </div>
+                  {approvalMode === "single_step" && (
+                    <Check aria-hidden="true" className="size-4 text-foreground shrink-0" />
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => handleModeChange("two_step")}
+                  className="gap-2 p-2 rounded-md text-sm cursor-pointer"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium leading-tight text-foreground">
+                      Flujo 2 pasos
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Vo.Bo. de líder y aprobación final RH
+                    </p>
+                  </div>
+                  {approvalMode === "two_step" && (
+                    <Check aria-hidden="true" className="size-4 text-foreground shrink-0" />
+                  )}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           <Button
             type="button"
@@ -441,15 +457,17 @@ export function CompanyLeavesView({
             <span>{isExporting ? "Exportando..." : "Exportar CSV"}</span>
           </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setIsModalOpen(true)}
-            className="rounded-lg"
-          >
-            <Plus aria-hidden="true" className="size-4 text-muted-foreground" />
-            <span>Registrar ausencia manual</span>
-          </Button>
+          {!isAreaLeader && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsModalOpen(true)}
+              className="rounded-lg"
+            >
+              <Plus aria-hidden="true" className="size-4 text-muted-foreground" />
+              <span>Registrar ausencia manual</span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -804,70 +822,76 @@ export function CompanyLeavesView({
                       <TableCell className="py-2.5 px-3 pr-1 align-middle text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           {isOpen ? (
-                            <>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  handleDecision(
-                                    req.id,
-                                    "rechazada",
-                                    approvalMode === "two_step" && isPending
-                                      ? "area_leader"
-                                      : "hr"
-                                  )
-                                }
-                                disabled={processingId === req.id}
-                                className="rounded-lg text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                              >
-                                {processingId === req.id ? (
-                                  <Loader2 className="size-3.5 animate-spin" />
-                                ) : (
-                                  "Rechazar"
-                                )}
-                              </Button>
-
-                              {approvalMode === "two_step" && isPending ? (
+                            isAreaLeader && !isPending ? (
+                              <span className="text-xs text-muted-foreground px-2">
+                                En revisión por RH
+                              </span>
+                            ) : (
+                              <>
                                 <Button
                                   type="button"
                                   size="sm"
+                                  variant="outline"
                                   onClick={() =>
                                     handleDecision(
                                       req.id,
-                                      "aprobada",
-                                      "area_leader"
+                                      "rechazada",
+                                      isAreaLeader || (approvalMode === "two_step" && isPending)
+                                        ? "area_leader"
+                                        : "hr"
                                     )
                                   }
                                   disabled={processingId === req.id}
-                                  className="rounded-lg text-xs"
+                                  className="rounded-lg text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                                 >
                                   {processingId === req.id ? (
                                     <Loader2 className="size-3.5 animate-spin" />
                                   ) : (
-                                    "Dar Vo.Bo."
+                                    "Rechazar"
                                   )}
                                 </Button>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() =>
-                                    handleDecision(req.id, "aprobada", "hr")
-                                  }
-                                  disabled={processingId === req.id}
-                                  className="rounded-lg text-xs"
-                                >
-                                  {processingId === req.id ? (
-                                    <Loader2 className="size-3.5 animate-spin" />
-                                  ) : approvalMode === "two_step" ? (
-                                    "Aprobar RH"
-                                  ) : (
-                                    "Aprobar"
-                                  )}
-                                </Button>
-                              )}
-                            </>
+
+                                {isAreaLeader || (approvalMode === "two_step" && isPending) ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() =>
+                                      handleDecision(
+                                        req.id,
+                                        "aprobada",
+                                        "area_leader"
+                                      )
+                                    }
+                                    disabled={processingId === req.id}
+                                    className="rounded-lg text-xs"
+                                  >
+                                    {processingId === req.id ? (
+                                      <Loader2 className="size-3.5 animate-spin" />
+                                    ) : (
+                                      "Dar Vo.Bo."
+                                    )}
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() =>
+                                      handleDecision(req.id, "aprobada", "hr")
+                                    }
+                                    disabled={processingId === req.id}
+                                    className="rounded-lg text-xs"
+                                  >
+                                    {processingId === req.id ? (
+                                      <Loader2 className="size-3.5 animate-spin" />
+                                    ) : approvalMode === "two_step" ? (
+                                      "Aprobar RH"
+                                    ) : (
+                                      "Aprobar"
+                                    )}
+                                  </Button>
+                                )}
+                              </>
+                            )
                           ) : (
                             req.status === "aprobada" && (
                               <Button

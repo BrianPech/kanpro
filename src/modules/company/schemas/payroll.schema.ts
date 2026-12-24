@@ -25,6 +25,7 @@ export const adjustBonusesSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha inválido (YYYY-MM-DD)")
     .optional(),
+  periodType: periodTypeEnum.optional(),
 });
 
 export const payrollEmployeeItemSchema = z.object({

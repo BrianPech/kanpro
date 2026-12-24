@@ -22,6 +22,8 @@ import { parseCompanyWorkRulesConfig } from "../strategies/company-policies.pars
 import { resolveCompanyVacationPolicy } from "../strategies/leaves-imss-overtime-policy.engine";
 import { calculatePunctualityRate } from "../utils/attendance-utils";
 import { LEAVE_TYPE_LABELS } from "./company-leaves";
+import { CompanyAreasService, isEmployeeInManagedScope } from "./company-areas";
+import type { CompanyMemberRole } from "../schemas/tenant.schema";
 
 /**
  * Convierte una fecha o timestamp ISO a YYYY-MM-DD en la zona horaria de negocio.
@@ -602,10 +604,12 @@ export interface CompanyEmployeeRosterItem {
 
 export async function getCompanyVacationRequests(
   supabase: SupabaseClient<Database>,
-  companyId: string
+  companyId: string,
+  scope?: { userId: string; role: CompanyMemberRole }
 ): Promise<{
   companyName: string;
   approvalMode: "single_step" | "two_step";
+  managedDepartments: string[];
   requests: VacationRequest[];
   employees: CompanyEmployeeRosterItem[];
   stats: {
@@ -621,6 +625,7 @@ export async function getCompanyVacationRequests(
     return {
       companyName,
       approvalMode,
+      managedDepartments: [],
       requests: [],
       employees: [],
       stats: {
@@ -631,6 +636,12 @@ export async function getCompanyVacationRequests(
       },
     };
   }
+
+  const isAreaLeader = scope?.role === "area_leader";
+  const managedScope =
+    isAreaLeader && scope?.userId
+      ? await CompanyAreasService.getManagedDepartments(supabase, companyId, scope.userId)
+      : null;
 
   const { data: profile } = await supabase
     .from("company_profiles")
@@ -671,6 +682,7 @@ export async function getCompanyVacationRequests(
         id,
         full_name,
         department,
+        department_id,
         avatar_url
       )
     `)
@@ -720,7 +732,13 @@ export async function getCompanyVacationRequests(
     luto: "Permiso por Luto",
   };
 
-  const requests: VacationRequest[] = rawLeaves.map((l) => {
+  const allRequests: VacationRequest[] = rawLeaves
+    .filter((l) => {
+      if (!managedScope) return true;
+      const emp = Array.isArray(l.employee) ? l.employee[0] : l.employee;
+      return isEmployeeInManagedScope(emp, managedScope);
+    })
+    .map((l) => {
     const emp = Array.isArray(l.employee) ? l.employee[0] : l.employee;
     const cand = l.candidate_id ? candidateProfilesMap[l.candidate_id] : null;
 
@@ -751,6 +769,7 @@ export async function getCompanyVacationRequests(
       rejectionReason: l.rejection_reason || undefined,
     };
   });
+  const requests = allRequests;
 
   // 2. Compute accurate stats
   const todayStr = getMexicoDateISO();
@@ -773,17 +792,19 @@ export async function getCompanyVacationRequests(
   // Compute average vacation balance across company employees and gather roster
   const { data: employees } = await supabase
     .from("company_employees")
-    .select("id, full_name, department, hire_date")
+    .select("id, full_name, department, department_id, hire_date")
     .eq("company_id", companyId)
     .eq("status", "active")
     .order("full_name", { ascending: true });
 
-  const roster: CompanyEmployeeRosterItem[] = (employees || []).map((e) => ({
-    id: e.id,
-    fullName: e.full_name,
-    department: e.department || null,
-    hireDate: e.hire_date || null,
-  }));
+  const roster: CompanyEmployeeRosterItem[] = (employees || [])
+    .filter((e) => (!managedScope ? true : isEmployeeInManagedScope(e, managedScope)))
+    .map((e) => ({
+      id: e.id,
+      fullName: e.full_name,
+      department: e.department || null,
+      hireDate: e.hire_date || null,
+    }));
 
   let averageVacationBalance = 0;
   if (roster.length > 0) {
@@ -797,6 +818,7 @@ export async function getCompanyVacationRequests(
   return {
     companyName,
     approvalMode,
+    managedDepartments: managedScope?.names ?? [],
     requests,
     employees: roster,
     stats: {

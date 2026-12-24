@@ -11,16 +11,69 @@ import {
   resolveModuleFromPath,
 } from "@/modules/company/config/demo-rollout";
 
+import type { CompanyMemberRole } from "@/modules/company/schemas/tenant.schema";
+
+const AREA_LEADER_ALLOWED_PREFIXES = [
+  "/dashboard/company/leaves",
+  "/dashboard/company/incidents",
+] as const;
+
 interface CompanyRouteGuardProps {
   enabledModules?: string[];
+  companyRole?: CompanyMemberRole;
   children: React.ReactNode;
 }
 
 export function CompanyRouteGuard({
   enabledModules,
+  companyRole,
   children,
 }: CompanyRouteGuardProps) {
   const pathname = usePathname();
+  const isAreaLeader = companyRole === "area_leader";
+  if (isAreaLeader) {
+    const allowedForLeader = AREA_LEADER_ALLOWED_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    );
+    if (allowedForLeader) {
+      return <>{children}</>;
+    }
+    return (
+      <div className="flex flex-1 items-center justify-center p-6 min-h-[65vh]">
+        <div className="max-w-md w-full rounded-3xl border border-border/60 bg-card p-8 text-center shadow-lg space-y-5">
+          <div className="mx-auto size-14 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center">
+            <Lock className="size-6" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-xl font-bold tracking-tight text-foreground">
+              Acceso exclusivo de Recursos Humanos
+            </h2>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Tu perfil de Jefe de Área tiene acceso únicamente a Permisos y Vacaciones e Incidencias de tus áreas asignadas.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/company/leaves" />}
+              className="w-full sm:w-auto min-h-12 h-12 sm:min-h-9 sm:h-9 rounded-xl font-semibold text-sm sm:text-xs cursor-pointer"
+            >
+              <span>Ir a Permisos de mi Área</span>
+            </Button>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/dashboard/candidate" />}
+              className="w-full sm:w-auto min-h-12 h-12 sm:min-h-9 sm:h-9 rounded-xl font-semibold text-sm sm:text-xs cursor-pointer"
+            >
+              <span>Mi Portal de Empleado</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const isAllowed = isCompanyRouteAllowed(pathname, enabledModules);
 
   if (isAllowed) {

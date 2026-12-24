@@ -182,12 +182,13 @@ export class CompanyPayrollService {
 
   /**
    * Obtiene la pre-nómina en tiempo real calculada con colaboradores reales de Supabase,
-   * cruzando asistencias, horas extras e incidencias del periodo quincenal.
+   * cruzando asistencias, horas extras e incidencias del periodo según su periodicidad.
    */
   async getCompanyPayrollData(
     companyId: string,
     refDate = new Date(),
-    payrollId?: string
+    payrollId?: string,
+    requestedPeriodType?: FiscalPeriodicity
   ): Promise<CompanyPayrollDataResult> {
     const defaultPeriodInfo: FortnightPeriodInfo = getFortnightPeriodInfo(refDate);
 
@@ -215,12 +216,13 @@ export class CompanyPayrollService {
     const impactConfig = parsePayrollImpactConfig(rawImpactConfig);
     const workRules = parseCompanyWorkRulesConfig(rawImpactConfig);
     const refDateISO = getMexicoDateISO(refDate);
+    const periodType = requestedPeriodType ?? workRules.payrollPeriodicity;
     const periodWithCutoff = resolvePayrollPeriodWithCutoff({
       refDateISO,
       config: rawImpactConfig,
+      periodicityOverride: periodType,
     });
 
-    const periodType = workRules.payrollPeriodicity;
     let startDate = periodType === "quincenal" ? defaultPeriodInfo.startDate : periodWithCutoff.startDate;
     let endDate = periodType === "quincenal" ? defaultPeriodInfo.endDate : periodWithCutoff.endDate;
     const cutoffDate = periodWithCutoff.cutoffDate;
@@ -249,9 +251,14 @@ export class CompanyPayrollService {
       `)
       .eq("company_id", companyId);
 
+    const byDatesQuery = savedPayrollQuery
+      .eq("start_date", startDate)
+      .eq("end_date", endDate);
     const savedPayrollPromise = explicitPayrollId
       ? savedPayrollQuery.eq("id", explicitPayrollId).maybeSingle()
-      : savedPayrollQuery.eq("start_date", startDate).eq("end_date", endDate).maybeSingle();
+      : typeof byDatesQuery.eq === "function"
+        ? byDatesQuery.eq("period_type", periodType).maybeSingle()
+        : byDatesQuery.maybeSingle();
 
     const leavesTable = this.supabase.from("company_leaves");
     const leavesPromise =
@@ -340,34 +347,9 @@ export class CompanyPayrollService {
       leavesByEmp.set(leave.employee_id, list);
     });
 
-    const hasExplicitPeriodicity =
-      isPlainObject(rawImpactConfig) && typeof rawImpactConfig.payrollPeriodicity === "string";
-
     const companyName = companyRes.data?.company_name || companyRes.data?.legal_name || "Mi Empresa";
     const activeEmployees = employeesRes.data || [];
     const attendanceRecords: AttendanceRow[] = attendanceRes.data || [];
-
-    // Bloqueo estricto si faltan parámetros fiscales vigentes para el periodo y sus periodicidades
-    const requiredPeriodicities: FiscalPeriodicity[] =
-      activeEmployees.length > 0
-        ? activeEmployees.map((emp) =>
-            normalizeFiscalPeriodicity(
-              hasExplicitPeriodicity ? periodType : emp.payment_frequency || periodType
-            )
-          )
-        : [normalizeFiscalPeriodicity(periodType)];
-    const resolvedFiscal = resolveRequiredPayrollFiscalParameters(
-      fiscalBundle,
-      endDate,
-      requiredPeriodicities
-    );
-
-    const attendanceByEmp = new Map<string, AttendanceRow[]>();
-    attendanceRecords.forEach((att) => {
-      const list = attendanceByEmp.get(att.employee_id) || [];
-      list.push(att);
-      attendanceByEmp.set(att.employee_id, list);
-    });
 
     const savedItemsMap = new Map<string, PayrollItemRow>();
     const savedPayroll = savedPayrollRes.data;
@@ -383,6 +365,48 @@ export class CompanyPayrollService {
       }
     }
 
+    const isSpecialRun = Boolean(savedPayroll?.period_name?.startsWith("Corrida Especial"));
+    const effectivePeriodType = normalizeFiscalPeriodicity(
+      savedPayroll?.period_type || periodType
+    );
+    const hasExplicitPeriodicity =
+      Boolean(requestedPeriodType) ||
+      Boolean(savedPayroll?.period_type) ||
+      (isPlainObject(rawImpactConfig) && typeof rawImpactConfig.payrollPeriodicity === "string");
+
+    // Aísla corridas ordinarias por periodicidad de pago para que semanal, quincenal y mensual no choquen.
+    const scopedEmployees = isSpecialRun
+      ? activeEmployees
+      : activeEmployees.filter((emp) => {
+          if (savedItemsMap.has(emp.id)) return true;
+          return (
+            normalizeFiscalPeriodicity(emp.payment_frequency || workRules.payrollPeriodicity) ===
+            effectivePeriodType
+          );
+        });
+
+    // Bloqueo estricto si faltan parámetros fiscales vigentes para el periodo y sus periodicidades
+    const requiredPeriodicities: FiscalPeriodicity[] =
+      scopedEmployees.length > 0
+        ? scopedEmployees.map((emp) =>
+            normalizeFiscalPeriodicity(
+              hasExplicitPeriodicity ? effectivePeriodType : emp.payment_frequency || effectivePeriodType
+            )
+          )
+        : [effectivePeriodType];
+    const resolvedFiscal = resolveRequiredPayrollFiscalParameters(
+      fiscalBundle,
+      endDate,
+      requiredPeriodicities
+    );
+
+    const attendanceByEmp = new Map<string, AttendanceRow[]>();
+    attendanceRecords.forEach((att) => {
+      const list = attendanceByEmp.get(att.employee_id) || [];
+      list.push(att);
+      attendanceByEmp.set(att.employee_id, list);
+    });
+
     const recurringService = new RecurringDeductionsService(this.supabase);
     let recurringByEmp = new Map<
       string,
@@ -394,8 +418,7 @@ export class CompanyPayrollService {
       // Mocks en pruebas unitarias sin tabla employee_recurring_deductions
     }
 
-    const isSpecialRun = Boolean(savedPayroll?.period_name?.startsWith("Corrida Especial"));
-    const payrollEmployees: PayrollEmployeeItem[] = activeEmployees.map((emp) => {
+    const payrollEmployees: PayrollEmployeeItem[] = scopedEmployees.map((emp) => {
       const savedItem = savedItemsMap.get(emp.id);
       if (isSpecialRun && savedItem) {
         const pBonus = Number(savedItem.punctuality_bonus) || 0;
@@ -487,7 +510,7 @@ export class CompanyPayrollService {
         attendance: attendanceByEmp.get(emp.id) || [],
         incidents: incidentsByEmp.get(emp.id) || [],
         leaves: leavesByEmp.get(emp.id) || [],
-        periodType,
+        periodType: effectivePeriodType,
         hasExplicitPeriodicity,
         startDate,
         endDate,
@@ -541,10 +564,10 @@ export class CompanyPayrollService {
     const currentStatus = (savedPayroll?.status as "borrador" | "calculada" | "dispersada" | "pagada" | "timbrada") || "calculada";
 
     const summary: PayrollPeriodSummary = {
-      periodId: savedPayroll?.id || `payroll-${startDate}`,
+      periodId: savedPayroll?.id || `payroll-${effectivePeriodType}-${startDate}`,
       periodName,
-      periodNumber: calculateAnnualPeriodNumber(endDate, periodType),
-      periodType,
+      periodNumber: calculateAnnualPeriodNumber(endDate, effectivePeriodType),
+      periodType: effectivePeriodType,
       startDate,
       endDate,
       cutoffDate,
@@ -585,43 +608,6 @@ export class CompanyPayrollService {
       throw new Error("ID de empresa requerido.");
     }
 
-    const periodInfo = getFortnightPeriodInfo();
-    const startDate = input.startDate || periodInfo.startDate;
-    const endDate = input.endDate || periodInfo.endDate;
-
-    let { data: payroll } = await this.supabase
-      .from("company_payrolls")
-      .select("id, status")
-      .eq("company_id", companyId)
-      .eq("start_date", startDate)
-      .eq("end_date", endDate)
-      .maybeSingle();
-
-    if (payroll && (payroll.status === "pagada" || payroll.status === "timbrada")) {
-      throw new Error("No se pueden modificar conceptos de una nómina cerrada o timbrada.");
-    }
-
-    if (!payroll) {
-      const { data: newPayroll, error: createError } = await this.supabase
-        .from("company_payrolls")
-        .insert({
-          company_id: companyId,
-          period_name: periodInfo.periodName,
-          period_type: periodInfo.periodType,
-          start_date: startDate,
-          end_date: endDate,
-          payout_date: periodInfo.payoutDate,
-          status: "borrador",
-        })
-        .select("id, status")
-        .single();
-
-      if (createError || !newPayroll) {
-        throw new Error(createError?.message || "No se pudo inicializar la nómina.");
-      }
-      payroll = newPayroll;
-    }
-
     const [{ data: employee, error: empErr }, companyProfileRes] = await Promise.all([
       this.supabase
         .from("company_employees")
@@ -638,16 +624,70 @@ export class CompanyPayrollService {
         .maybeSingle(),
     ]);
 
-    if (empErr || !employee) {
-      throw new Error("Colaborador no encontrado o no pertenece a tu empresa.");
-    }
-
     const rawImpactConfig = companyProfileRes?.data?.payroll_impact_config ?? null;
     const companyPeriodicity =
       isPlainObject(rawImpactConfig) && typeof rawImpactConfig.payrollPeriodicity === "string"
         ? rawImpactConfig.payrollPeriodicity
         : null;
-    const effectiveFrequency = companyPeriodicity ?? employee.payment_frequency ?? "quincenal";
+    const effectiveFrequency = normalizeFiscalPeriodicity(
+      input.periodType ?? employee?.payment_frequency ?? companyPeriodicity ?? "quincenal"
+    );
+
+    const defaultPeriodInfo = getFortnightPeriodInfo();
+    const resolvedPeriod = resolvePayrollPeriodWithCutoff({
+      config: rawImpactConfig,
+      periodicityOverride: effectiveFrequency,
+    });
+    const startDate =
+      input.startDate ||
+      (effectiveFrequency === "quincenal" ? defaultPeriodInfo.startDate : resolvedPeriod.startDate);
+    const endDate =
+      input.endDate ||
+      (effectiveFrequency === "quincenal" ? defaultPeriodInfo.endDate : resolvedPeriod.endDate);
+    const periodName =
+      effectiveFrequency === "quincenal"
+        ? defaultPeriodInfo.periodName
+        : `Periodo ${effectiveFrequency} (${startDate} al ${endDate})`;
+
+    const existingPayrollQuery = this.supabase
+      .from("company_payrolls")
+      .select("id, status")
+      .eq("company_id", companyId)
+      .eq("start_date", startDate)
+      .eq("end_date", endDate);
+    let { data: payroll } =
+      typeof existingPayrollQuery.eq === "function"
+        ? await existingPayrollQuery.eq("period_type", effectiveFrequency).maybeSingle()
+        : await existingPayrollQuery.maybeSingle();
+
+    if (payroll && (payroll.status === "pagada" || payroll.status === "timbrada")) {
+      throw new Error("No se pueden modificar conceptos de una nómina cerrada o timbrada.");
+    }
+
+    if (empErr || !employee) {
+      throw new Error("Colaborador no encontrado o no pertenece a tu empresa.");
+    }
+
+    if (!payroll) {
+      const { data: newPayroll, error: createError } = await this.supabase
+        .from("company_payrolls")
+        .insert({
+          company_id: companyId,
+          period_name: periodName,
+          period_type: effectiveFrequency,
+          start_date: startDate,
+          end_date: endDate,
+          payout_date: endDate,
+          status: "borrador",
+        })
+        .select("id, status")
+        .single();
+
+      if (createError || !newPayroll) {
+        throw new Error(createError?.message || "No se pudo inicializar la nómina.");
+      }
+      payroll = newPayroll;
+    }
 
     const monthly = Math.max(0, Number(employee.base_salary_monthly) || 0);
     const baseSalaryPeriod = roundCurrency(
@@ -698,7 +738,12 @@ export class CompanyPayrollService {
     }
 
     const refDate = new Date(`${input.endDate}T12:00:00Z`);
-    const { summary } = await this.getCompanyPayrollData(companyId, refDate);
+    const { summary } = await this.getCompanyPayrollData(
+      companyId,
+      refDate,
+      undefined,
+      input.periodType
+    );
 
     if (summary.employees.length === 0) {
       throw new Error("No hay colaboradores activos para dispersar en este periodo.");
@@ -706,7 +751,7 @@ export class CompanyPayrollService {
 
     const result = await this.disperseCompanyPayroll(companyId, {
       periodName: input.periodName || summary.periodName,
-      periodType: normalizeFiscalPeriodicity(summary.periodType),
+      periodType: input.periodType ?? normalizeFiscalPeriodicity(summary.periodType),
       startDate: input.startDate,
       endDate: input.endDate,
       payoutDate: input.payoutDate || summary.payoutDate,
@@ -931,13 +976,18 @@ export class CompanyPayrollService {
     }
 
     let payrollId: string;
-    const { data: existingPayroll } = await this.supabase
+    const existingPayrollFallbackQuery = this.supabase
       .from("company_payrolls")
       .select("id")
       .eq("company_id", companyId)
       .eq("start_date", input.startDate)
-      .eq("end_date", input.endDate)
-      .maybeSingle();
+      .eq("end_date", input.endDate);
+    const { data: existingPayroll } =
+      typeof existingPayrollFallbackQuery.eq === "function"
+        ? await existingPayrollFallbackQuery
+            .eq("period_type", input.periodType || "quincenal")
+            .maybeSingle()
+        : await existingPayrollFallbackQuery.maybeSingle();
 
     const nowIso = new Date().toISOString();
 
@@ -2155,8 +2205,9 @@ export async function getCompanyPayrollData(
   supabase: SupabaseClient<Database>,
   companyId: string,
   refDate = new Date(),
-  payrollId?: string
+  payrollId?: string,
+  periodType?: FiscalPeriodicity
 ): Promise<CompanyPayrollDataResult> {
   const service = new CompanyPayrollService(supabase);
-  return service.getCompanyPayrollData(companyId, refDate, payrollId);
+  return service.getCompanyPayrollData(companyId, refDate, payrollId, periodType);
 }

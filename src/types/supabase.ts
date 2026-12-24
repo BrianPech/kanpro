@@ -401,14 +401,14 @@ isOneToOne: false
                   ]
                 },"company_departments": {
                   Row: {
-                    "color": string | null,"company_id": string,"created_at": string,"description": string | null,"id": string,"is_active": boolean,"manager_name": string | null,"name": string,"updated_at": string
+                    "color": string | null,"company_id": string,"created_at": string,"description": string | null,"id": string,"is_active": boolean,"manager_name": string | null,"manager_user_id": string | null,"name": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "color"?: string | null,"company_id": string,"created_at"?: string,"description"?: string | null,"id"?: string,"is_active"?: boolean,"manager_name"?: string | null,"name": string,"updated_at"?: string
+                    "color"?: string | null,"company_id": string,"created_at"?: string,"description"?: string | null,"id"?: string,"is_active"?: boolean,"manager_name"?: string | null,"manager_user_id"?: string | null,"name": string,"updated_at"?: string
                   }
                   Update: {
-                    "color"?: string | null,"company_id"?: string,"created_at"?: string,"description"?: string | null,"id"?: string,"is_active"?: boolean,"manager_name"?: string | null,"name"?: string,"updated_at"?: string
+                    "color"?: string | null,"company_id"?: string,"created_at"?: string,"description"?: string | null,"id"?: string,"is_active"?: boolean,"manager_name"?: string | null,"manager_user_id"?: string | null,"name"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {

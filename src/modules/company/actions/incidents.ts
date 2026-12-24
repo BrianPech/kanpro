@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   COMPANY_ADMIN_ROLES,
+  COMPANY_AREA_LEADER_ROLES,
   requireCompanyActionScope,
   sanitizeActionError,
 } from "./_shared/action-guard";
@@ -62,7 +63,7 @@ export async function createIncidentAction(
     return { success: false, error: errorMsg };
   }
 
-  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+  const guard = await requireCompanyActionScope(COMPANY_AREA_LEADER_ROLES, {
     action: "createIncidentAction",
     unauthenticatedMessage: "No autorizado. Inicia sesión para registrar la incidencia.",
   });
@@ -72,7 +73,10 @@ export async function createIncidentAction(
 
   try {
     const service = new CompanyIncidentsService(guard.supabase);
-    const incident = await service.createIncident(guard.companyId, parsed.data);
+    const incident = await service.createIncident(guard.companyId, parsed.data, {
+      userId: guard.user.id,
+      role: guard.role,
+    });
 
     revalidatePath("/dashboard/company/incidents");
     revalidatePath("/dashboard/company");
@@ -184,7 +188,7 @@ export async function deleteIncidentAction(
  * Obtiene todas las incidencias de la empresa desde la base de datos
  */
 export async function getCompanyIncidentsAction(): Promise<GetCompanyIncidentsActionResult> {
-  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+  const guard = await requireCompanyActionScope(COMPANY_AREA_LEADER_ROLES, {
     action: "getCompanyIncidentsAction",
   });
   if (!guard.ok) {
@@ -193,7 +197,10 @@ export async function getCompanyIncidentsAction(): Promise<GetCompanyIncidentsAc
 
   try {
     const service = new CompanyIncidentsService(guard.supabase);
-    const incidents = await service.getCompanyIncidents(guard.companyId);
+    const incidents = await service.getCompanyIncidents(guard.companyId, new Date(), {
+      userId: guard.user.id,
+      role: guard.role,
+    });
 
     return {
       success: true,
@@ -223,7 +230,7 @@ export async function prepareIncidentEvidenceUploadAction(
     return { success: false, error: parsed.error.issues[0]?.message || "Archivo inválido." };
   }
 
-  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+  const guard = await requireCompanyActionScope(COMPANY_AREA_LEADER_ROLES, {
     action: "prepareIncidentEvidenceUploadAction",
   });
   if (!guard.ok) {
@@ -258,7 +265,7 @@ export async function getIncidentEvidenceUrlAction(
     return { success: false, error: parsed.error.issues[0]?.message || "ID de incidencia inválido." };
   }
 
-  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+  const guard = await requireCompanyActionScope(COMPANY_AREA_LEADER_ROLES, {
     action: "getIncidentEvidenceUrlAction",
   });
   if (!guard.ok) {

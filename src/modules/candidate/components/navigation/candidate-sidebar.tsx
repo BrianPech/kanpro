@@ -170,20 +170,42 @@ const EMPLOYEE_NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+const AREA_LEADER_PORTAL_GROUP: NavGroup = {
+  id: "jefe-area",
+  label: "Modo Jefe de Área",
+  items: [
+    {
+      title: "Permisos de mi área",
+      url: "/dashboard/company/leaves",
+      icon: Calendar03Icon,
+    },
+    {
+      title: "Incidencias de mi área",
+      url: "/dashboard/company/incidents",
+      icon: Alert02Icon,
+    },
+  ],
+};
+
 export interface CandidateSidebarProps
   extends React.ComponentProps<typeof Sidebar> {
   isEmployee?: boolean;
+  isAreaLeader?: boolean;
 }
 
 export function CandidateSidebar({
   isEmployee = false,
+  isAreaLeader = false,
   className,
   ...props
 }: CandidateSidebarProps) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
 
-  const navGroups = isEmployee ? EMPLOYEE_NAV_GROUPS : CANDIDATE_NAV_GROUPS;
+  const baseGroups = isEmployee ? EMPLOYEE_NAV_GROUPS : CANDIDATE_NAV_GROUPS;
+  const navGroups = isAreaLeader
+    ? [AREA_LEADER_PORTAL_GROUP, ...baseGroups]
+    : baseGroups;
 
   const isItemActive = React.useCallback(
     (url: string) => {

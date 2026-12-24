@@ -11,7 +11,14 @@ import type {
   CreateIncidentInput,
   UpdateIncidentStatusInput,
 } from "../schemas/incidents.schema";
+import type { CompanyMemberRole } from "../schemas/tenant.schema";
+import { CompanyAreasService, isEmployeeInManagedScope } from "./company-areas";
 import { resolveEmployeeUserId } from "./employee-user-resolver";
+
+export interface IncidentActorContext {
+  userId: string;
+  role: CompanyMemberRole;
+}
 import {
   SupabaseIncidentsRepository,
   type IncidentsRepository,
@@ -58,10 +65,16 @@ export class CompanyIncidentsService {
 
   async createIncident(
     companyId: string,
-    input: CreateIncidentInput
+    input: CreateIncidentInput,
+    actorContext?: IncidentActorContext
   ): Promise<LaborIncident> {
     if (!companyId) {
       throw new Error("ID de empresa requerido.");
+    }
+
+    const isAreaLeader = actorContext?.role === "area_leader";
+    if (isAreaLeader && !input.employeeId?.trim()) {
+      throw new Error("Debes seleccionar un colaborador de tu área para reportar la incidencia.");
     }
 
     let finalEmployeeName = input.employeeName.trim();
@@ -70,11 +83,12 @@ export class CompanyIncidentsService {
     let avatarUrl: string | null = null;
     let validEmployeeId: string | null = null;
     let employeeContact: { employee_id?: string | null; email?: string | null } | null = null;
+    let employeeDeptInfo: { department?: string | null; department_id?: string | null } | null = null;
 
     if (input.employeeId && input.employeeId.trim()) {
       const { data: employee } = await this.supabase
         .from("company_employees")
-        .select("id, full_name, job_title, department, avatar_url, employee_id, email")
+        .select("id, full_name, job_title, department, department_id, avatar_url, employee_id, email")
         .eq("id", input.employeeId)
         .eq("company_id", companyId)
         .maybeSingle();
@@ -86,6 +100,26 @@ export class CompanyIncidentsService {
         finalDepartment = employee.department || finalDepartment;
         avatarUrl = employee.avatar_url;
         employeeContact = { employee_id: employee.employee_id, email: employee.email };
+        employeeDeptInfo = {
+          department: employee.department,
+          department_id: employee.department_id,
+        };
+      }
+    }
+
+    if (isAreaLeader && actorContext) {
+      if (!validEmployeeId) {
+        throw new Error("El colaborador seleccionado no pertenece a tu empresa.");
+      }
+      const managed = await CompanyAreasService.getManagedDepartments(
+        this.supabase,
+        companyId,
+        actorContext.userId
+      );
+      if (!isEmployeeInManagedScope(employeeDeptInfo, managed)) {
+        throw new Error(
+          "Solo puedes reportar incidencias de colaboradores de tus áreas asignadas."
+        );
       }
     }
 
@@ -100,8 +134,10 @@ export class CompanyIncidentsService {
       "Incidencia Laboral";
     const incidentDate = input.incidentDate || getMexicoDateISO();
     const severity = input.severity || "media";
-    const status =
-      input.status || (category === "reconocimiento" ? "resuelto" : "pendiente");
+    // El Jefe de Área solo puede reportar en estado 'pendiente'; RH decide el impacto final.
+    const status = isAreaLeader
+      ? "pendiente"
+      : input.status || (category === "reconocimiento" ? "resuelto" : "pendiente");
     const clarificationDeadline = await this.resolveClarificationDeadline(
       companyId,
       status,
@@ -122,7 +158,8 @@ export class CompanyIncidentsService {
       incident_date: incidentDate,
       severity,
       responsible_supervisor:
-        input.responsibleSupervisor?.trim() || "Recursos Humanos",
+        input.responsibleSupervisor?.trim() ||
+        (isAreaLeader ? "Líder de Área" : "Recursos Humanos"),
       evidence_url: input.evidenceUrl || null,
       evidence_file_name: input.evidenceFileName || null,
       evidence_type: input.evidenceType || null,
@@ -141,11 +178,50 @@ export class CompanyIncidentsService {
       ? await this.notifyEmployee(data, employeeContact)
       : null;
 
+    if (isAreaLeader) {
+      await this.notifyHrOfReportedIncident(companyId, data, actorContext?.userId);
+    }
+
     return this.mapIncidentRow(
       notifiedAt ? { ...data, notified_at: notifiedAt } : data,
       avatarUrl,
       categoryLabel
     );
+  }
+
+  private async notifyHrOfReportedIncident(
+    companyId: string,
+    incident: IncidentRow,
+    actorUserId?: string
+  ): Promise<void> {
+    try {
+      const membersTable = this.supabase.from("company_members");
+      if (!membersTable || typeof membersTable.select !== "function") return;
+      const { data: hrMembers } = await membersTable
+        .select("user_id")
+        .eq("company_id", companyId)
+        .in("role", ["owner", "admin"]);
+
+      const recipients = Array.from(
+        new Set(
+          (hrMembers ?? [])
+            .map((m) => m.user_id)
+            .filter((uid): uid is string => Boolean(uid) && uid !== actorUserId)
+        )
+      );
+      if (recipients.length === 0) return;
+
+      await this.supabase.from("notifications").insert(
+        recipients.map((userId) => ({
+          user_id: userId,
+          title: `Incidencia reportada por Jefe de Área`,
+          description: `${incident.employee_name} (${incident.department || "Área"}): ${incident.title}. Pendiente de revisión de RH.`,
+          type: "incident_reported_area_leader",
+        }))
+      );
+    } catch (err) {
+      console.error("[CompanyIncidentsService] Error notifying HR:", err);
+    }
   }
 
   /**
@@ -290,21 +366,39 @@ export class CompanyIncidentsService {
 
   async getCompanyIncidents(
     companyId: string,
-    now: Date = new Date()
+    now: Date = new Date(),
+    actorContext?: IncidentActorContext
   ): Promise<LaborIncident[]> {
     if (!companyId) {
       return [];
     }
 
-    try {
-      await this.expireOverdueClarifications(companyId, now);
-    } catch {
-      // Mejor esfuerzo: si la expiración en lote falla, resolvemos en lectura.
+    const isAreaLeader = actorContext?.role === "area_leader";
+    if (!isAreaLeader) {
+      try {
+        await this.expireOverdueClarifications(companyId, now);
+      } catch {
+        // Mejor esfuerzo: si la expiración en lote falla, resolvemos en lectura.
+      }
     }
 
-    const data = await this.repository.listByCompany(companyId);
+    const [data, managedScope] = await Promise.all([
+      this.repository.listByCompany(companyId),
+      isAreaLeader && actorContext?.userId
+        ? CompanyAreasService.getManagedDepartments(
+            this.supabase,
+            companyId,
+            actorContext.userId
+          )
+        : Promise.resolve(null),
+    ]);
 
-    return data.map((rawRow) => {
+    return data
+      .filter((rawRow) => {
+        if (!managedScope) return true;
+        return isEmployeeInManagedScope({ department: rawRow.department }, managedScope);
+      })
+      .map((rawRow) => {
       const row = resolveExpiredClarificationIncident(rawRow, now);
       const emp = Array.isArray(row.company_employees)
         ? row.company_employees[0]

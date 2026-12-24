@@ -182,6 +182,10 @@ export function PayrollView({
   const startDate = payrollSummary?.startDate || fallbackPeriod.startDate;
   const endDate = payrollSummary?.endDate || fallbackPeriod.endDate;
   const payoutDate = payrollSummary?.payoutDate || endDate;
+  const activePeriodType: "semanal" | "quincenal" | "mensual" =
+    payrollSummary?.periodType === "semanal" || payrollSummary?.periodType === "mensual"
+      ? payrollSummary.periodType
+      : "quincenal";
   const fiscalVersion = payrollSummary?.fiscalParametersVersion;
 
   const [periodId, setPeriodId] = useState(payrollSummary?.periodId || "");
@@ -372,6 +376,7 @@ export function PayrollView({
               unjustifiedAbsences: item.unjustifiedAbsences,
               startDate,
               endDate,
+              periodType: activePeriodType,
             })
           )
         );
@@ -421,6 +426,7 @@ export function PayrollView({
           performanceBonus: performance,
           startDate,
           endDate,
+          periodType: activePeriodType,
         }),
         infonavit
           ? updateEmployeeInfonavitAction({
@@ -548,6 +554,7 @@ export function PayrollView({
         startDate,
         endDate,
         payoutDate,
+        periodType: activePeriodType,
       });
 
       if (!res.success) {
@@ -807,7 +814,7 @@ export function PayrollView({
                           <div className="flex items-center justify-between gap-3 w-full">
                             <span className="truncate">{opt.periodName}</span>
                             <span className="text-[11px] text-muted-foreground shrink-0">
-                              {getPeriodStatusLabel(opt.status)}
+                              {`${PERIODICITY_LABELS[opt.periodType ?? "quincenal"] ?? "Quincenal"} · ${getPeriodStatusLabel(opt.status)}`}
                             </span>
                           </div>
                         </SelectItem>

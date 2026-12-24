@@ -12,7 +12,7 @@ export const metadata = {
 };
 
 export default async function CompanyLeavesPage() {
-  const [{ activeCompanyId }, supabase] = await Promise.all([
+  const [{ activeCompanyId, activeCompanyRole }, supabase] = await Promise.all([
     getDashboardSession(),
     createClient(),
   ]);
@@ -22,7 +22,13 @@ export default async function CompanyLeavesPage() {
   } = await supabase.auth.getUser();
 
   const targetCompanyId = activeCompanyId || user?.id || "";
-  const data = await getCompanyVacationRequests(supabase, targetCompanyId);
+  const data = await getCompanyVacationRequests(
+    supabase,
+    targetCompanyId,
+    user && activeCompanyRole
+      ? { userId: user.id, role: activeCompanyRole }
+      : undefined
+  );
 
   return (
     <CompanyLeavesView
@@ -31,6 +37,8 @@ export default async function CompanyLeavesPage() {
       initialApprovalMode={data.approvalMode}
       stats={data.stats}
       employees={data.employees}
+      userRole={activeCompanyRole}
+      managedDepartments={data.managedDepartments}
     />
   );
 }

@@ -8,9 +8,14 @@ import {
 import {
   MissingFiscalParametersError,
   SupabaseFiscalParametersRepository,
+  normalizeFiscalPeriodicity,
   type FiscalParameterBundle,
+  type FiscalPeriodicity,
 } from "@/modules/company/repositories/fiscal-parameters.repository";
+import { getMexicoDateISO } from "@/lib/formatters";
 import { getFortnightPeriodInfo } from "@/modules/company/utils/payroll-calculator";
+import { parseCompanyWorkRulesConfig } from "@/modules/company/strategies/company-policies.parser";
+import { resolvePayrollPeriodWithCutoff } from "@/modules/company/strategies/payroll-period-bonuses.engine";
 import { PayrollView } from "@/modules/company/components/payroll-view";
 import type { PayrollPeriodOption, PayrollPeriodSummary } from "@/modules/company/types/payroll";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
@@ -60,49 +65,133 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
   const requestedYear = resolvedParams.year?.trim() || "all";
   const requestedPeriodicity = resolvedParams.periodicity?.trim() || "all";
 
-  const savedPeriodsRes = targetCompanyId
-    ? await supabase
-        .from("company_payrolls")
-        .select("id, period_name, period_type, start_date, end_date, status")
-        .eq("company_id", targetCompanyId)
-        .order("start_date", { ascending: false })
-        .limit(36)
-    : {
-        data: [] as Array<{
-          id: string;
-          period_name: string | null;
-          period_type: string | null;
-          start_date: string;
-          end_date: string;
-          status: string | null;
-        }>,
+  const [savedPeriodsRes, employeeFreqsRes, companyConfigRes] = targetCompanyId
+    ? await Promise.all([
+        supabase
+          .from("company_payrolls")
+          .select("id, period_name, period_type, start_date, end_date, status")
+          .eq("company_id", targetCompanyId)
+          .order("start_date", { ascending: false })
+          .limit(36),
+        supabase
+          .from("company_employees")
+          .select("payment_frequency")
+          .eq("company_id", targetCompanyId)
+          .in("status", ["active", "onboarding"]),
+        supabase
+          .from("company_profiles")
+          .select("payroll_impact_config")
+          .eq("id", targetCompanyId)
+          .maybeSingle(),
+      ])
+    : [
+        {
+          data: [] as Array<{
+            id: string;
+            period_name: string | null;
+            period_type: string | null;
+            start_date: string;
+            end_date: string;
+            status: string | null;
+          }>,
+        },
+        { data: [] as Array<{ payment_frequency: string | null }> },
+        { data: null as { payroll_impact_config: unknown } | null },
+      ];
+
+  const rawImpactConfig = companyConfigRes.data?.payroll_impact_config ?? null;
+  const workRules = parseCompanyWorkRulesConfig(rawImpactConfig);
+  const defaultPeriodicity = normalizeFiscalPeriodicity(workRules.payrollPeriodicity);
+  const todayISO = getMexicoDateISO();
+
+  const activePeriodicitiesSet = new Set<FiscalPeriodicity>();
+  for (const emp of employeeFreqsRes.data ?? []) {
+    activePeriodicitiesSet.add(
+      normalizeFiscalPeriodicity(emp.payment_frequency || defaultPeriodicity)
+    );
+  }
+  if (activePeriodicitiesSet.size === 0) {
+    activePeriodicitiesSet.add(defaultPeriodicity);
+  }
+  if (
+    requestedPeriodicity === "semanal" ||
+    requestedPeriodicity === "quincenal" ||
+    requestedPeriodicity === "mensual"
+  ) {
+    activePeriodicitiesSet.add(requestedPeriodicity);
+  }
+
+  const orderedPeriodicities: FiscalPeriodicity[] = (
+    ["semanal", "quincenal", "mensual"] as const
+  ).filter((p) => activePeriodicitiesSet.has(p));
+
+  const currentPeriodByFreq = new Map<
+    FiscalPeriodicity,
+    { startDate: string; endDate: string; periodName: string }
+  >();
+  for (const freq of orderedPeriodicities) {
+    if (freq === "quincenal") {
+      currentPeriodByFreq.set(freq, {
+        startDate: defaultPeriod.startDate,
+        endDate: defaultPeriod.endDate,
+        periodName: defaultPeriod.periodName,
+      });
+    } else {
+      const resolved = resolvePayrollPeriodWithCutoff({
+        refDateISO: todayISO,
+        config: rawImpactConfig,
+        periodicityOverride: freq,
+      });
+      currentPeriodByFreq.set(freq, {
+        startDate: resolved.startDate,
+        endDate: resolved.endDate,
+        periodName: `Periodo ${freq} (${resolved.startDate} al ${resolved.endDate})`,
+      });
+    }
+  }
+
+  const savedPeriods: PayrollPeriodOption[] = (savedPeriodsRes.data ?? []).map((row) => {
+    const pType = normalizePeriodType(row.period_type);
+    const currentForFreq = currentPeriodByFreq.get(normalizeFiscalPeriodicity(pType));
+    return {
+      id: row.id,
+      periodName: row.period_name || `Periodo (${row.start_date} al ${row.end_date})`,
+      periodType: pType,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      status: normalizePeriodStatus(row.status),
+      isCurrent: Boolean(
+        currentForFreq &&
+          row.start_date === currentForFreq.startDate &&
+          row.end_date === currentForFreq.endDate
+      ),
+    };
+  });
+
+  const missingCurrentOptions: PayrollPeriodOption[] = orderedPeriodicities
+    .filter((freq) => {
+      const cur = currentPeriodByFreq.get(freq)!;
+      return !savedPeriods.some(
+        (p) =>
+          normalizeFiscalPeriodicity(p.periodType) === freq &&
+          p.startDate === cur.startDate &&
+          p.endDate === cur.endDate
+      );
+    })
+    .map((freq) => {
+      const cur = currentPeriodByFreq.get(freq)!;
+      return {
+        id: `payroll-${freq}-${cur.startDate}`,
+        periodName: cur.periodName,
+        periodType: freq,
+        startDate: cur.startDate,
+        endDate: cur.endDate,
+        status: "calculada",
+        isCurrent: true,
       };
+    });
 
-  const savedPeriods: PayrollPeriodOption[] = (savedPeriodsRes.data ?? []).map((row) => ({
-    id: row.id,
-    periodName: row.period_name || `Periodo (${row.start_date} al ${row.end_date})`,
-    periodType: normalizePeriodType(row.period_type),
-    startDate: row.start_date,
-    endDate: row.end_date,
-    status: normalizePeriodStatus(row.status),
-    isCurrent:
-      row.start_date === defaultPeriod.startDate && row.end_date === defaultPeriod.endDate,
-  }));
-
-  const hasCurrentInSaved = savedPeriods.some((p) => p.isCurrent);
-  const currentFallbackOption: PayrollPeriodOption = {
-    id: `payroll-${defaultPeriod.startDate}`,
-    periodName: defaultPeriod.periodName,
-    periodType: defaultPeriod.periodType,
-    startDate: defaultPeriod.startDate,
-    endDate: defaultPeriod.endDate,
-    status: "calculada",
-    isCurrent: true,
-  };
-
-  const allPeriods: PayrollPeriodOption[] = hasCurrentInSaved
-    ? savedPeriods
-    : [currentFallbackOption, ...savedPeriods];
+  const allPeriods: PayrollPeriodOption[] = [...missingCurrentOptions, ...savedPeriods];
 
   const availableYears = Array.from(
     new Set([currentYear, ...allPeriods.map((p) => p.startDate.slice(0, 4))])
@@ -123,13 +212,21 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
   const refDate = matchedPeriod ? new Date(`${matchedPeriod.startDate}T12:00:00`) : new Date();
   const explicitPayrollId =
     matchedPeriod && !matchedPeriod.id.startsWith("payroll-") ? matchedPeriod.id : undefined;
+  const matchedPeriodicity = normalizeFiscalPeriodicity(
+    matchedPeriod?.periodType ?? defaultPeriodicity
+  );
 
   let payrollData: CompanyPayrollDataResult | null = null;
   let fiscalBlockError: { periodDate: string; missingParameters: string[] } | null = null;
 
   const [payrollResult, dashboardData] = await Promise.all([
-    getCompanyPayrollData(supabase, targetCompanyId, refDate, explicitPayrollId).catch(
-      (err: unknown) => {
+    getCompanyPayrollData(
+      supabase,
+      targetCompanyId,
+      refDate,
+      explicitPayrollId,
+      matchedPeriodicity
+    ).catch((err: unknown) => {
       if (err instanceof MissingFiscalParametersError) {
         fiscalBlockError = {
           periodDate: err.periodDate,

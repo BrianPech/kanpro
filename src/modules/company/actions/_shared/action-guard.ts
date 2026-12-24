@@ -6,8 +6,9 @@ import type { CompanyMemberRole } from "../../schemas/tenant.schema";
 import { companyTenantService } from "../../services/company-tenant.service";
 
 export const COMPANY_ADMIN_ROLES = ["owner", "admin"] as const;
+export const COMPANY_AREA_LEADER_ROLES = ["owner", "admin", "area_leader"] as const;
 export const COMPANY_ATS_ROLES = ["owner", "admin", "recruiter"] as const;
-export const COMPANY_ALL_ROLES = ["owner", "admin", "recruiter", "viewer"] as const;
+export const COMPANY_ALL_ROLES = ["owner", "admin", "recruiter", "area_leader", "viewer"] as const;
 
 export type CompanyActionGuardResult =
   | {

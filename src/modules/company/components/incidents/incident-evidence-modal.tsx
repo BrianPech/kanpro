@@ -37,6 +37,7 @@ interface IncidentEvidenceModalProps {
   onOpenChange: (open: boolean) => void;
   incident: LaborIncident | null;
   onResolve: (id: string, newStatus: "aprobado" | "rechazado" | "resuelto") => void;
+  readOnly?: boolean;
 }
 
 export function IncidentEvidenceModal({
@@ -44,6 +45,7 @@ export function IncidentEvidenceModal({
   onOpenChange,
   incident,
   onResolve,
+  readOnly = false,
 }: IncidentEvidenceModalProps) {
   const [isBusy, setIsBusy] = React.useState(false);
 
@@ -194,7 +196,7 @@ export function IncidentEvidenceModal({
             Cerrar
           </Button>
 
-          {!isRecognition && (
+          {!readOnly && !isRecognition && (
             <Button
               type="button"
               variant="outline"
@@ -208,7 +210,7 @@ export function IncidentEvidenceModal({
             </Button>
           )}
 
-          {incident.status === "pendiente" && !isRecognition && (
+          {!readOnly && incident.status === "pendiente" && !isRecognition && (
             <>
               <Button
                 type="button"
@@ -236,7 +238,7 @@ export function IncidentEvidenceModal({
             </>
           )}
 
-          {isRecognition && (
+          {!readOnly && isRecognition && (
             <Button
               type="button"
               onClick={() => {

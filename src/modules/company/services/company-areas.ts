@@ -11,7 +11,126 @@ export interface DepartmentWithStats extends CompanyDepartmentRow {
   employee_count: number;
 }
 
+export interface ManagedDepartmentsScope {
+  ids: string[];
+  names: string[];
+  normalizedNames: Set<string>;
+}
+
+export function isEmployeeInManagedScope(
+  employee: { department_id?: string | null; department?: string | null } | null | undefined,
+  scope: ManagedDepartmentsScope
+): boolean {
+  if (!employee) return false;
+  if (employee.department_id && scope.ids.includes(employee.department_id)) {
+    return true;
+  }
+  const normalized = employee.department?.trim().toLowerCase() ?? "";
+  return Boolean(normalized && scope.normalizedNames.has(normalized));
+}
+
 export class CompanyAreasService {
+  /**
+   * Devuelve los departamentos activos que gestiona un Jefe de Área en una empresa.
+   */
+  static async getManagedDepartments(
+    supabase: SupabaseClient<Database>,
+    companyId: string,
+    userId: string
+  ): Promise<ManagedDepartmentsScope> {
+    if (!companyId || !userId) {
+      return { ids: [], names: [], normalizedNames: new Set<string>() };
+    }
+    const { data, error } = await supabase
+      .from("company_departments")
+      .select("id, name")
+      .eq("company_id", companyId)
+      .eq("manager_user_id", userId)
+      .eq("is_active", true);
+
+    if (error || !data) {
+      return { ids: [], names: [], normalizedNames: new Set<string>() };
+    }
+
+    const ids = data.map((d) => d.id);
+    const names = data.map((d) => d.name.trim()).filter(Boolean);
+    const normalizedNames = new Set(names.map((n) => n.toLowerCase()));
+    return { ids, names, normalizedNames };
+  }
+
+  /**
+   * Valida que el manager_user_id pertenezca a la empresa y sincroniza su membresía area_leader
+   * sin degradar roles administrativos existentes (owner/admin).
+   */
+  private static async resolveAndSyncManager(
+    supabase: SupabaseClient<Database>,
+    companyId: string,
+    newManagerUserId: string | null | undefined,
+    previousManagerUserId: string | null | undefined,
+    excludeDepartmentId?: string
+  ): Promise<{ managerUserId: string | null; resolvedManagerName: string | null }> {
+    const cleanNewId = newManagerUserId?.trim() || null;
+    let resolvedManagerName: string | null = null;
+
+    if (cleanNewId) {
+      const [{ data: empRow }, { data: memberRow }] = await Promise.all([
+        supabase
+          .from("company_employees")
+          .select("full_name, employee_id")
+          .eq("company_id", companyId)
+          .eq("employee_id", cleanNewId)
+          .in("status", ["active", "onboarding"])
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from("company_members")
+          .select("role")
+          .eq("company_id", companyId)
+          .eq("user_id", cleanNewId)
+          .maybeSingle(),
+      ]);
+
+      if (!empRow && !memberRow) {
+        throw new Error(
+          "El Jefe de Área seleccionado debe ser un colaborador activo con cuenta vinculada o miembro de la empresa."
+        );
+      }
+
+      resolvedManagerName = empRow?.full_name?.trim() || null;
+
+      if (!memberRow) {
+        await supabase.from("company_members").insert({
+          company_id: companyId,
+          user_id: cleanNewId,
+          role: "area_leader",
+        });
+      }
+    }
+
+    if (previousManagerUserId && previousManagerUserId !== cleanNewId) {
+      let remainingQuery = supabase
+        .from("company_departments")
+        .select("id")
+        .eq("company_id", companyId)
+        .eq("manager_user_id", previousManagerUserId)
+        .eq("is_active", true);
+      if (excludeDepartmentId) {
+        remainingQuery = remainingQuery.neq("id", excludeDepartmentId);
+      }
+      const { data: remaining } = await remainingQuery.limit(1);
+
+      if (!remaining || remaining.length === 0) {
+        await supabase
+          .from("company_members")
+          .delete()
+          .eq("company_id", companyId)
+          .eq("user_id", previousManagerUserId)
+          .eq("role", "area_leader");
+      }
+    }
+
+    return { managerUserId: cleanNewId, resolvedManagerName };
+  }
   /**
    * Obtiene todos los departamentos/áreas de la empresa con el recuento de colaboradores asignados.
    */
@@ -120,6 +239,19 @@ export class CompanyAreasService {
       throw new Error(`El área "${existing.name}" ya se encuentra registrada en tu empresa.`);
     }
 
+    let managerUserId: string | null = null;
+    let resolvedManagerName: string | null = null;
+    if (input.manager_user_id) {
+      const synced = await this.resolveAndSyncManager(
+        supabase,
+        companyId,
+        input.manager_user_id,
+        null
+      );
+      managerUserId = synced.managerUserId;
+      resolvedManagerName = synced.resolvedManagerName;
+    }
+
     const { data, error } = await supabase
       .from("company_departments")
       .insert({
@@ -127,7 +259,8 @@ export class CompanyAreasService {
         name: cleanName,
         description: input.description?.trim() || null,
         color: input.color || "#6366f1",
-        manager_name: input.manager_name?.trim() || null,
+        manager_name: input.manager_name?.trim() || resolvedManagerName || null,
+        manager_user_id: managerUserId,
         is_active: true,
       })
       .select("*")
@@ -251,6 +384,19 @@ export class CompanyAreasService {
     if (input.manager_name !== undefined) {
       updatePayload.manager_name = input.manager_name?.trim() || null;
     }
+    if (input.manager_user_id !== undefined) {
+      const { managerUserId, resolvedManagerName } = await this.resolveAndSyncManager(
+        supabase,
+        companyId,
+        input.manager_user_id,
+        current.manager_user_id,
+        input.id
+      );
+      updatePayload.manager_user_id = managerUserId;
+      if (input.manager_name === undefined) {
+        updatePayload.manager_name = managerUserId ? resolvedManagerName : null;
+      }
+    }
     if (input.is_active !== undefined) {
       updatePayload.is_active = input.is_active;
     }
@@ -291,7 +437,7 @@ export class CompanyAreasService {
   ): Promise<{ success: boolean; deletedName: string }> {
     const { data: dept, error: findError } = await supabase
       .from("company_departments")
-      .select("id, name")
+      .select("id, name, manager_user_id")
       .eq("company_id", companyId)
       .eq("id", departmentId)
       .single();
@@ -323,6 +469,10 @@ export class CompanyAreasService {
     if (deleteError) {
       console.error("Error al eliminar área:", deleteError);
       throw new Error("No se pudo eliminar el área.");
+    }
+
+    if (dept.manager_user_id) {
+      await this.resolveAndSyncManager(supabase, companyId, null, dept.manager_user_id);
     }
 
     return { success: true, deletedName: dept.name };
