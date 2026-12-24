@@ -48,8 +48,8 @@ export default async function CompanyDashboardLayout({
       }
       className={
         isImpersonated
-          ? "h-[calc(100vh-49px)] overflow-hidden flex bg-background"
-          : "h-screen overflow-hidden flex bg-background"
+          ? "h-[calc(100dvh-49px)] max-h-[calc(100dvh-49px)] min-h-0 overflow-hidden flex bg-background"
+          : "h-dvh max-h-dvh min-h-0 overflow-hidden flex bg-background"
       }
     >
       <CompanySidebar
@@ -59,7 +59,7 @@ export default async function CompanyDashboardLayout({
         userName={userName}
         userInitials={userInitials}
       />
-      <SidebarInset className="flex flex-1 flex-col overflow-hidden">
+      <SidebarInset className="flex flex-1 h-full min-h-0 flex-col overflow-hidden">
         <CompanyTopbar
           userName={userName}
           userInitials={userInitials}
@@ -88,9 +88,9 @@ export default async function CompanyDashboardLayout({
             </CompanyRouteGuard>
           </div>
         </ScrollArea>
-
-        <CompanyBottomNav enabledModules={enabledCompanyModules} />
       </SidebarInset>
+
+      <CompanyBottomNav enabledModules={enabledCompanyModules} />
     </SidebarProvider>
   );
 }

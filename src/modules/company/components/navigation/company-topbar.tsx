@@ -31,6 +31,7 @@ const companyRouteNames: Record<string, string> = {
   "/dashboard/company/profile": "Perfil de empresa",
   "/dashboard/company/verification": "Verificación",
   "/dashboard/company/notifications": "Notificaciones",
+  "/dashboard/company/new": "Registrar empresa",
 };
 
 export function DashboardTopbar({}: {
@@ -62,7 +63,7 @@ export function DashboardTopbar({}: {
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
 
   return (
-    <header className="flex h-14 md:h-12 shrink-0 items-center justify-between gap-2 bg-background px-4 md:px-5">
+    <header className="sticky top-0 z-30 flex min-h-14 md:min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border/50 bg-background/95 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)] md:px-5">
       {/* Ruta actual + trigger móvil */}
       <div className="flex items-center gap-1.5 md:gap-2 min-w-0">
         <SidebarTrigger className="md:hidden -ml-2 size-12 hover:bg-accent shrink-0" />
