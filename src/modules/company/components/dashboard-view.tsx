@@ -11,16 +11,27 @@ import {
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
-import { Lock } from "@/components/ui/icons";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronRight,
+  HelpCircle,
+  Lock,
+  Plus,
+} from "@/components/ui/icons";
 import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 import {
   getLockedModuleBadge,
   isCompanyRouteAllowed,
 } from "@/modules/company/config/demo-rollout";
+import { cn } from "@/lib/utils";
 import type { CompanyDashboardData, KpiComparison } from "../types/dashboard";
 import { CompanyDashboardTour } from "./dashboard/company-dashboard-tour";
 
-const PAYROLL_STATUS_LABELS: Record<CompanyDashboardData["payrollSummary"]["status"], string> = {
+const PAYROLL_STATUS_LABELS: Record<
+  CompanyDashboardData["payrollSummary"]["status"],
+  string
+> = {
   preparacion: "En preparación",
   calculada: "Calculada",
   dispersada: "Dispersada",
@@ -50,9 +61,19 @@ function formatRelativeDay(value: string): string {
   if (Number.isNaN(parsed.getTime())) return value;
 
   const today = new Date();
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const startOfTarget = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
-  const diffDays = Math.round((startOfToday.getTime() - startOfTarget.getTime()) / 86_400_000);
+  const startOfToday = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate()
+  );
+  const startOfTarget = new Date(
+    parsed.getFullYear(),
+    parsed.getMonth(),
+    parsed.getDate()
+  );
+  const diffDays = Math.round(
+    (startOfToday.getTime() - startOfTarget.getTime()) / 86_400_000
+  );
 
   if (diffDays <= 0) return "Hoy";
   if (diffDays === 1) return "Ayer";
@@ -61,28 +82,40 @@ function formatRelativeDay(value: string): string {
 }
 
 function SectionCardHeader({
+  id,
   title,
   href,
   linkLabel,
   enabledModules,
 }: {
+  id: string;
   title: string;
   href: string;
   linkLabel: string;
   enabledModules?: string[];
 }) {
   const allowed = isCompanyRouteAllowed(href, enabledModules);
-  const lockedBadge = !allowed ? getLockedModuleBadge(href, enabledModules) : null;
+  const lockedBadge = !allowed
+    ? getLockedModuleBadge(href, enabledModules)
+    : null;
 
   return (
-    <div className="flex items-center justify-between gap-3">
-      <h2 className="text-[18px] font-semibold leading-[24px] text-foreground">{title}</h2>
+    <div className="flex items-center justify-between gap-2">
+      <h2
+        id={id}
+        className="text-[17px] sm:text-[18px] font-semibold leading-[24px] text-foreground"
+      >
+        {title}
+      </h2>
       {allowed ? (
         <Link
           href={href}
-          className="min-h-12 sm:min-h-0 inline-flex items-center px-1 text-[13px] font-medium text-link hover:underline shrink-0"
+          className="min-h-12 sm:min-h-0 inline-flex items-center px-1.5 text-[13px] font-medium text-link hover:underline shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring scroll-mt-20 scroll-mb-28"
         >
-          {linkLabel} →
+          <span>{linkLabel}</span>
+          <span aria-hidden="true" className="ml-1">
+            →
+          </span>
         </Link>
       ) : (
         <button
@@ -93,9 +126,9 @@ function SectionCardHeader({
                 "Este módulo se habilitará progresivamente en una próxima fase del despliegue.",
             })
           }
-          className="inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+          className="min-h-12 sm:min-h-0 inline-flex items-center gap-1 px-1.5 text-[12px] font-medium text-muted-foreground hover:text-foreground shrink-0 cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring scroll-mt-20 scroll-mb-28"
         >
-          <Lock className="size-3" />
+          <Lock className="size-3.5" aria-hidden="true" />
           <span>{lockedBadge || "Próximamente"}</span>
         </button>
       )}
@@ -122,9 +155,15 @@ export function DashboardView(props: DashboardViewProps) {
 
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [isTourManual, setIsTourManual] = useState(false);
+  const [mobileSectionTab, setMobileSectionTab] = useState<
+    "operacion" | "talento"
+  >("operacion");
 
   const todayAttendanceCount = todayAttendance.filter(
-    (item) => item.status === "presente" || item.status === "retardo" || Boolean(item.checkInTime),
+    (item) =>
+      item.status === "presente" ||
+      item.status === "retardo" ||
+      Boolean(item.checkInTime)
   ).length;
 
   const stageItems = [
@@ -173,20 +212,62 @@ export function DashboardView(props: DashboardViewProps) {
     },
   ];
 
+  // Pendientes accionables priorizados (Bloque "Requiere atención hoy")
+  const attentionItems = [
+    kpis.pendingIncidentsCount > 0 && {
+      id: "incidents",
+      label: "Incidencias por revisar",
+      count: kpis.pendingIncidentsCount,
+      href: "/dashboard/company/incidents",
+    },
+    expiringContracts.length > 0 && {
+      id: "contracts",
+      label: "Contratos por vencer",
+      count: expiringContracts.length,
+      href: "/dashboard/company/contracts",
+    },
+    (applicationsSummary?.pending ?? 0) > 0 && {
+      id: "applications",
+      label: "Postulaciones nuevas sin revisar",
+      count: applicationsSummary?.pending ?? 0,
+      href: "/dashboard/company/applications",
+    },
+  ].filter(Boolean) as Array<{
+    id: string;
+    label: string;
+    count: number;
+    href: string;
+  }>;
+
   return (
-    <div className="flex flex-col gap-6 w-full">
-      {/* Título y acciones */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[32px] sm:text-[36px] font-bold leading-[1.2] sm:leading-[50px] tracking-tight text-foreground">
-            Panel de {companyName}
-          </h1>
-          <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-            Resumen de personal y operación · {formatLongDate(new Date())}
+    <div className="flex flex-col gap-5 sm:gap-6 w-full">
+      {/* 1. Cabecera concisa + 1 sola acción principal */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1 min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="text-[24px] sm:text-[34px] font-bold leading-[32px] sm:leading-[44px] tracking-tight text-foreground">
+              Panel de {companyName}
+            </h1>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Abrir guía del panel"
+              onClick={() => {
+                setIsTourManual(true);
+                setIsTourOpen(true);
+              }}
+              className="sm:hidden size-12 shrink-0 rounded-full text-muted-foreground hover:text-foreground cursor-pointer scroll-mt-20 scroll-mb-28"
+            >
+              <HelpCircle className="size-5" aria-hidden="true" />
+            </Button>
+          </div>
+          <p className="text-[13px] sm:text-[14px] font-normal leading-[19px] text-muted-foreground">
+            Resumen operativo · {formatLongDate(new Date())}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="ghost"
@@ -194,76 +275,264 @@ export function DashboardView(props: DashboardViewProps) {
               setIsTourManual(true);
               setIsTourOpen(true);
             }}
-            className="rounded-lg text-muted-foreground hover:text-foreground"
+            className="hidden sm:inline-flex min-h-10 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
           >
             Guía del panel
           </Button>
           <Button
             nativeButton={false}
             render={<Link href="/dashboard/company/vacancies/new" />}
-            className="rounded-lg"
+            className="w-full sm:w-auto min-h-12 sm:min-h-10 px-4 rounded-xl sm:rounded-lg text-[15px] sm:text-sm font-semibold gap-2 cursor-pointer scroll-mt-20 scroll-mb-28"
           >
-            + Nueva vacante
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Nueva vacante</span>
           </Button>
         </div>
       </div>
 
-      {/* Indicadores */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {kpiCards.map((card) => {
-          const { trend, label } = card.comparison;
-          const TrendIcon =
-            trend === "up"
-              ? TrendingUp
-              : trend === "down"
-                ? TrendingDown
-                : Minus;
-          const trendClassName =
-            trend === "up"
-              ? "text-success-foreground"
-              : trend === "down"
-                ? "text-error-foreground"
-                : "text-muted-foreground";
+      {/* 2. Indicadores clave en cuadrícula 2×2 en móvil (visibles arriba del pliegue) */}
+      <section aria-label="Indicadores principales">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3">
+          {kpiCards.map((card) => {
+            const { trend, label } = card.comparison;
+            const TrendIcon =
+              trend === "up"
+                ? TrendingUp
+                : trend === "down"
+                  ? TrendingDown
+                  : Minus;
+            const trendClassName =
+              trend === "up"
+                ? "text-success-foreground"
+                : trend === "down"
+                  ? "text-error-foreground"
+                  : "text-muted-foreground";
 
-          return (
-            <Link
-              key={card.label}
-              href={card.href}
-              className="bg-card border border-border rounded-xl px-4 py-3 flex flex-col gap-1.5 hover:border-foreground/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground truncate">
-                  {card.label}
-                </span>
-                <HugeiconsIcon
-                  icon={card.icon}
-                  size={16}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                  className="text-muted-foreground shrink-0"
-                />
-              </div>
-              <span className="text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
-                {card.value}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 text-xs font-medium leading-tight ${trendClassName}`}
+            return (
+              <Link
+                key={card.label}
+                href={card.href}
+                className="bg-card border border-border rounded-2xl p-3.5 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-2 min-h-[104px] hover:border-foreground/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 scroll-mt-20 scroll-mb-28"
               >
-                <TrendIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                <span className="truncate">{label}</span>
-              </span>
-            </Link>
-          );
-        })}
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-medium leading-[16px] text-muted-foreground">
+                    {card.label}
+                  </span>
+                  <HugeiconsIcon
+                    icon={card.icon}
+                    size={18}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="text-muted-foreground shrink-0"
+                  />
+                </div>
+                <span className="text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-foreground tabular-nums">
+                  {card.value}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium leading-tight ${trendClassName}`}
+                >
+                  <TrendIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                  <span className="line-clamp-1">{label}</span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. Bloque prioritario: Requiere atención hoy */}
+      <section
+        aria-labelledby="heading-attention-today"
+        className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2
+            id="heading-attention-today"
+            className="text-[15px] sm:text-base font-semibold text-foreground"
+          >
+            Requiere atención hoy
+          </h2>
+          {attentionItems.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-warning px-2.5 py-0.5 text-xs font-semibold text-warning-foreground tabular-nums">
+              <AlertCircle className="size-3.5" aria-hidden="true" />
+              <span>{attentionItems.length}</span>
+            </span>
+          )}
+        </div>
+
+        {attentionItems.length > 0 ? (
+          <div className="flex flex-col divide-y divide-border">
+            {attentionItems.map((item) => (
+              <Link
+                key={item.id}
+                href={item.href}
+                className="min-h-12 flex items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-link transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg scroll-mt-20 scroll-mb-28"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <AlertCircle
+                    className="size-4 text-warning-foreground shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold text-foreground tabular-nums">
+                  <span>{item.count}</span>
+                  <ChevronRight
+                    className="size-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5 py-1 text-[13px] text-muted-foreground">
+            <CheckCircle2
+              className="size-4 text-success-foreground shrink-0"
+              aria-hidden="true"
+            />
+            <span>
+              Todo al día hoy. No tienes incidencias, contratos ni postulaciones urgentes pendientes.
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* 4. Selector móvil M3 (Operación | Talento) — reduce el scroll a la mitad en < lg */}
+      <div
+        role="tablist"
+        aria-label="Secciones del panel"
+        className="lg:hidden grid grid-cols-2 gap-1.5 rounded-2xl bg-muted p-1 border border-border/60"
+      >
+        <button
+          type="button"
+          role="tab"
+          id="tab-operacion"
+          aria-selected={mobileSectionTab === "operacion"}
+          aria-controls="panel-operacion"
+          onClick={() => setMobileSectionTab("operacion")}
+          className={cn(
+            "min-h-12 rounded-xl text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring scroll-mt-20 scroll-mb-28",
+            mobileSectionTab === "operacion"
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          Operación
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-talento"
+          aria-selected={mobileSectionTab === "talento"}
+          aria-controls="panel-talento"
+          onClick={() => setMobileSectionTab("talento")}
+          className={cn(
+            "min-h-12 rounded-xl text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring scroll-mt-20 scroll-mb-28",
+            mobileSectionTab === "talento"
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          Talento
+        </button>
       </div>
 
-      {/* Operación y talento */}
+      {/* Operación y talento (2 columnas en desktop; pestaña activa en móvil) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Columna izquierda */}
-        <div className="lg:col-span-7 flex flex-col gap-4">
-          {/* Contratos por vencer */}
-          <section className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3">
+        {/* Columna izquierda: Operación */}
+        <div
+          id="panel-operacion"
+          role="tabpanel"
+          aria-labelledby="tab-operacion"
+          className={cn(
+            "lg:col-span-7 flex flex-col gap-4",
+            mobileSectionTab !== "operacion" && "hidden lg:flex"
+          )}
+        >
+          {/* Asistencia e incidencias */}
+          <section
+            aria-labelledby="heading-attendance"
+            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+          >
             <SectionCardHeader
+              id="heading-attendance"
+              title="Asistencia e incidencias"
+              href="/dashboard/company/attendance"
+              linkLabel="Ver asistencia"
+            />
+            <div className="flex flex-col">
+              <div className="flex items-center justify-between gap-3 py-3 pt-1">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[14px] font-medium text-foreground">
+                    Marcajes registrados
+                  </span>
+                  <span className="text-[12px] text-muted-foreground">
+                    Asistencia de hoy
+                  </span>
+                </div>
+                <span className="text-[15px] font-bold text-foreground tabular-nums">
+                  {todayAttendanceCount}
+                </span>
+              </div>
+              <div className="h-px bg-border" />
+              <div className="flex items-center justify-between gap-3 py-3 pb-1">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[14px] font-medium text-foreground">
+                    Incidencias por revisar
+                  </span>
+                  <span className="text-[12px] text-muted-foreground">
+                    Solicitudes en seguimiento
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[15px] font-bold text-warning-foreground tabular-nums">
+                  {kpis.pendingIncidentsCount > 0 && (
+                    <AlertCircle className="size-4" aria-hidden="true" />
+                  )}
+                  <span>{kpis.pendingIncidentsCount}</span>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* Nómina */}
+          <section
+            aria-labelledby="heading-payroll"
+            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+          >
+            <SectionCardHeader
+              id="heading-payroll"
+              title="Nómina"
+              href="/dashboard/company/payroll"
+              linkLabel="Ver nómina"
+              enabledModules={enabledModules}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="text-[14px] font-medium text-foreground truncate">
+                  {payrollSummary.periodName || "Periodo actual"}
+                </span>
+                <span className="text-[12px] text-muted-foreground truncate">
+                  {payrollSummary.periodDates ||
+                    (payrollSummary.cutoffDate
+                      ? `Corte: ${formatShortDate(payrollSummary.cutoffDate)}`
+                      : "Sin periodo configurado")}
+                </span>
+              </div>
+              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-link shrink-0">
+                {PAYROLL_STATUS_LABELS[payrollSummary.status]}
+              </span>
+            </div>
+          </section>
+
+          {/* Contratos por vencer */}
+          <section
+            aria-labelledby="heading-contracts"
+            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+          >
+            <SectionCardHeader
+              id="heading-contracts"
               title="Contratos por vencer"
               href="/dashboard/company/contracts"
               linkLabel="Ver contratos"
@@ -280,13 +549,19 @@ export function DashboardView(props: DashboardViewProps) {
                           {contract.employeeName}
                         </span>
                         <span className="text-[12px] text-muted-foreground truncate">
-                          {contract.jobTitle || contract.department} · {formatShortDate(contract.endDate)}
+                          {contract.jobTitle || contract.department} ·{" "}
+                          {formatShortDate(contract.endDate)}
                         </span>
                       </div>
-                      <span className="text-[13px] font-semibold text-warning-foreground shrink-0">
-                        {contract.daysRemaining <= 0
-                          ? "Vence hoy"
-                          : `En ${contract.daysRemaining} ${contract.daysRemaining === 1 ? "día" : "días"}`}
+                      <span className="inline-flex items-center gap-1 rounded-full bg-warning px-2.5 py-0.5 text-xs font-semibold text-warning-foreground shrink-0">
+                        <AlertCircle className="size-3.5" aria-hidden="true" />
+                        <span>
+                          {contract.daysRemaining <= 0
+                            ? "Vence hoy"
+                            : `En ${contract.daysRemaining} ${
+                                contract.daysRemaining === 1 ? "día" : "días"
+                              }`}
+                        </span>
                       </span>
                     </div>
                   </React.Fragment>
@@ -298,75 +573,25 @@ export function DashboardView(props: DashboardViewProps) {
               </p>
             )}
           </section>
-
-          {/* Asistencia e incidencias */}
-          <section className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3">
-            <SectionCardHeader
-              title="Asistencia e incidencias"
-              href="/dashboard/company/attendance"
-              linkLabel="Ver asistencia"
-            />
-            <div className="flex flex-col">
-              <div className="flex items-center justify-between gap-3 py-3 pt-1">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[14px] font-medium text-foreground">
-                    Marcajes registrados
-                  </span>
-                  <span className="text-[12px] text-muted-foreground">Asistencia de hoy</span>
-                </div>
-                <span className="text-[15px] font-bold text-foreground tabular-nums">
-                  {todayAttendanceCount}
-                </span>
-              </div>
-              <div className="h-px bg-border" />
-              <div className="flex items-center justify-between gap-3 py-3 pb-1">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[14px] font-medium text-foreground">
-                    Incidencias por revisar
-                  </span>
-                  <span className="text-[12px] text-muted-foreground">
-                    Solicitudes en seguimiento
-                  </span>
-                </div>
-                <span className="text-[15px] font-bold text-warning-foreground tabular-nums">
-                  {kpis.pendingIncidentsCount}
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* Nómina */}
-          <section className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3">
-            <SectionCardHeader
-              title="Nómina"
-              href="/dashboard/company/payroll"
-              linkLabel="Ver nómina"
-              enabledModules={enabledModules}
-            />
-            <div className="flex items-center justify-between gap-3 py-1">
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <span className="text-[14px] font-medium text-foreground truncate">
-                  {payrollSummary.periodName || "Periodo actual"}
-                </span>
-                <span className="text-[12px] text-muted-foreground truncate">
-                  {payrollSummary.periodDates ||
-                    (payrollSummary.cutoffDate
-                      ? `Corte: ${formatShortDate(payrollSummary.cutoffDate)}`
-                      : "Sin periodo configurado")}
-                </span>
-              </div>
-              <span className="text-[13px] font-semibold text-link shrink-0">
-                {PAYROLL_STATUS_LABELS[payrollSummary.status]}
-              </span>
-            </div>
-          </section>
         </div>
 
-        {/* Columna derecha */}
-        <div className="lg:col-span-5 flex flex-col gap-4">
+        {/* Columna derecha: Talento */}
+        <div
+          id="panel-talento"
+          role="tabpanel"
+          aria-labelledby="tab-talento"
+          className={cn(
+            "lg:col-span-5 flex flex-col gap-4",
+            mobileSectionTab !== "talento" && "hidden lg:flex"
+          )}
+        >
           {/* Postulaciones por etapa */}
-          <section className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3">
+          <section
+            aria-labelledby="heading-applications-stage"
+            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+          >
             <SectionCardHeader
+              id="heading-applications-stage"
               title="Postulaciones por etapa"
               href="/dashboard/company/applications"
               linkLabel="Ver bandeja"
@@ -374,16 +599,30 @@ export function DashboardView(props: DashboardViewProps) {
             <div className="flex flex-col gap-3">
               {stageItems.map((stage) => {
                 const widthPercent =
-                  stage.count > 0 ? Math.max(6, Math.round((stage.count / maxStageCount) * 100)) : 0;
+                  stage.count > 0
+                    ? Math.max(
+                        6,
+                        Math.round((stage.count / maxStageCount) * 100)
+                      )
+                    : 0;
                 return (
                   <div key={stage.label} className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between text-[13px]">
-                      <span className="font-medium text-foreground">{stage.label}</span>
+                      <span className="font-medium text-foreground">
+                        {stage.label}
+                      </span>
                       <span className="font-semibold text-foreground tabular-nums">
                         {stage.count}
                       </span>
                     </div>
-                    <div className="h-[6px] w-full rounded-[8px] bg-muted overflow-hidden">
+                    <div
+                      role="progressbar"
+                      aria-label={`Postulaciones ${stage.label.toLowerCase()}`}
+                      aria-valuenow={stage.count}
+                      aria-valuemin={0}
+                      aria-valuemax={maxStageCount}
+                      className="h-[6px] w-full rounded-[8px] bg-muted overflow-hidden"
+                    >
                       <div
                         className="h-full rounded-[8px] bg-[#009689] dark:bg-[#00bba7] transition-all"
                         style={{ width: `${widthPercent}%` }}
@@ -396,8 +635,12 @@ export function DashboardView(props: DashboardViewProps) {
           </section>
 
           {/* Vacantes activas */}
-          <section className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3">
+          <section
+            aria-labelledby="heading-open-vacancies"
+            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+          >
             <SectionCardHeader
+              id="heading-open-vacancies"
               title="Vacantes activas"
               href="/dashboard/company/vacancies"
               linkLabel="Ver vacantes"
@@ -413,12 +656,15 @@ export function DashboardView(props: DashboardViewProps) {
                           {vacancy.title}
                         </span>
                         <span className="text-[12px] text-muted-foreground truncate">
-                          {vacancy.location || "Remoto"} · {vacancy.category || "General"}
+                          {vacancy.location || "Remoto"} ·{" "}
+                          {vacancy.category || "General"}
                         </span>
                       </div>
                       <span className="text-[13px] font-semibold text-foreground shrink-0 tabular-nums">
                         {vacancy.applicationsCount}{" "}
-                        {vacancy.applicationsCount === 1 ? "perfil" : "perfiles"}
+                        {vacancy.applicationsCount === 1
+                          ? "perfil"
+                          : "perfiles"}
                       </span>
                     </div>
                   </React.Fragment>
@@ -432,8 +678,12 @@ export function DashboardView(props: DashboardViewProps) {
           </section>
 
           {/* Candidaturas recientes */}
-          <section className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3">
+          <section
+            aria-labelledby="heading-recent-candidates"
+            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+          >
             <SectionCardHeader
+              id="heading-recent-candidates"
               title="Candidaturas recientes"
               href="/dashboard/company/applications"
               linkLabel="Ver todas"

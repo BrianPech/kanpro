@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { Bell, ChevronRight } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 import { NotificationBell } from "@/modules/notifications/components/notification-bell";
 import type { UserCompanyItem } from "@/modules/company/services/company-tenant.service";
 
@@ -64,25 +63,22 @@ export function DashboardTopbar({}: {
 
   return (
     <header className="sticky top-0 z-30 flex min-h-14 md:min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border/50 bg-background/95 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)] md:px-5">
-      {/* Ruta actual + trigger móvil */}
-      <div className="flex items-center gap-1.5 md:gap-2 min-w-0">
-        <SidebarTrigger className="md:hidden -ml-2 size-12 hover:bg-accent shrink-0" />
-        <nav
-          aria-label="Ruta actual"
-          className="flex items-center gap-1.5 md:gap-2 text-[13.5px] leading-[19px] min-w-0"
+      {/* Ruta actual (solo escritorio; en móvil queda únicamente Notificaciones) */}
+      <nav
+        aria-label="Ruta actual"
+        className="hidden md:flex items-center gap-2 text-[13.5px] leading-[19px] min-w-0"
+      >
+        <Link
+          href="/dashboard/company"
+          className="font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
         >
-          <Link
-            href="/dashboard/company"
-            className="min-h-12 md:min-h-0 inline-flex items-center px-1 font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
-          >
-            Empresas
-          </Link>
-          <ChevronRight className="size-4 text-muted-foreground shrink-0" />
-          <span className="font-semibold text-foreground truncate">
-            {currentTitle}
-          </span>
-        </nav>
-      </div>
+          Empresas
+        </Link>
+        <ChevronRight className="size-4 text-muted-foreground shrink-0" aria-hidden="true" />
+        <span className="font-semibold text-foreground truncate">
+          {currentTitle}
+        </span>
+      </nav>
 
       {/* Controles globales: Notificaciones */}
       <div className="ml-auto flex items-center justify-end shrink-0">
