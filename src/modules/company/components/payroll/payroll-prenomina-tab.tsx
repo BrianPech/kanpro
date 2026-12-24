@@ -569,7 +569,7 @@ export function PayrollPrenominaTab({
                   type="button"
                   onClick={() => setDensity("standard")}
                   aria-pressed={!isCompact}
-                  className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                  className={`min-h-12 sm:min-h-0 px-3 sm:px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                     !isCompact
                       ? "bg-background text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -581,7 +581,7 @@ export function PayrollPrenominaTab({
                   type="button"
                   onClick={() => setDensity("compact")}
                   aria-pressed={isCompact}
-                  className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                  className={`min-h-12 sm:min-h-0 px-3 sm:px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                     isCompact
                       ? "bg-background text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"

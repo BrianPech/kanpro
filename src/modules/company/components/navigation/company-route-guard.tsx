@@ -63,19 +63,17 @@ export function CompanyRouteGuard({
         <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
           <Button
             variant="outline"
-            size="sm"
             nativeButton={false}
             render={<Link href="/dashboard/company" />}
-            className="w-full sm:w-auto rounded-xl font-semibold text-xs gap-1.5 cursor-pointer"
+            className="w-full sm:w-auto min-h-12 h-12 sm:min-h-9 sm:h-9 rounded-xl font-semibold text-sm sm:text-xs gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="size-3.5" />
             <span>Ir al Inicio</span>
           </Button>
           <Button
-            size="sm"
             nativeButton={false}
             render={<Link href="/dashboard/company/vacancies" />}
-            className="w-full sm:w-auto rounded-xl font-semibold text-xs gap-1.5 cursor-pointer"
+            className="w-full sm:w-auto min-h-12 h-12 sm:min-h-9 sm:h-9 rounded-xl font-semibold text-sm sm:text-xs gap-1.5 cursor-pointer"
           >
             <Briefcase className="size-3.5" />
             <span>Ir a Mis Vacantes</span>

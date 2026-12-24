@@ -193,12 +193,12 @@ export function CompanyBottomNavDrawer({
         {/* Cabecera del Drawer */}
         <DrawerHeader className="px-5 pt-3 pb-3 border-b border-border/40 flex flex-row items-center justify-between shrink-0">
           <div className="text-left min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <DrawerTitle className="text-base font-extrabold tracking-tight text-foreground">
                 Módulos & Herramientas RH
               </DrawerTitle>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
-                <Sparkles className="size-2.5" />
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 whitespace-nowrap shrink-0">
+                <Sparkles className="size-2.5 shrink-0" />
                 Canary Early Access
               </span>
             </div>
@@ -234,11 +234,11 @@ export function CompanyBottomNavDrawer({
                 <UserPlus className="size-5" />
               </div>
               <div className="text-left min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-black tracking-tight block truncate">
-                    Registrar Nuevo Empleado
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm font-black tracking-tight">
+                    Registrar Empleado
                   </span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-white/25 text-white">
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-white/25 text-white shrink-0">
                     Directo
                   </span>
                 </div>

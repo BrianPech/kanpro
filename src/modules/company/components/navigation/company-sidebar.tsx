@@ -272,7 +272,7 @@ export function CompanySidebar({
                             onClick={handleNavClick}
                             aria-current={active ? "page" : undefined}
                             className={cn(
-                              "flex items-center gap-2 min-h-[36px] w-full px-2 py-2 rounded-[8px] text-[13.5px] leading-[19px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+                              "flex items-center gap-2 min-h-12 md:min-h-[36px] w-full px-2 py-2 rounded-[8px] text-[13.5px] leading-[19px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                               active
                                 ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
                                 : "font-medium text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -298,7 +298,7 @@ export function CompanySidebar({
                                 }
                               )
                             }
-                            className="flex items-center gap-2 min-h-[36px] w-full px-2 py-2 rounded-[8px] text-[13.5px] font-medium leading-[19px] text-muted-foreground opacity-70 hover:bg-background/40 transition-colors cursor-pointer text-left"
+                            className="flex items-center gap-2 min-h-12 md:min-h-[36px] w-full px-2 py-2 rounded-[8px] text-[13.5px] font-medium leading-[19px] text-muted-foreground opacity-70 hover:bg-background/40 transition-colors cursor-pointer text-left"
                           >
                             <HugeiconsIcon
                               icon={item.icon}
@@ -326,7 +326,7 @@ export function CompanySidebar({
         <Link
           href="/contact"
           onClick={handleNavClick}
-          className="flex items-center gap-2 min-h-9 w-full px-2 py-1.5 rounded-lg text-[13.5px] font-medium leading-[19px] text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
+          className="flex items-center gap-2 min-h-12 md:min-h-9 w-full px-2 py-1.5 rounded-lg text-[13.5px] font-medium leading-[19px] text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
         >
           <HugeiconsIcon
             icon={HelpCircleIcon}

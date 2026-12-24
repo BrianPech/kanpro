@@ -145,10 +145,11 @@ export function DatePicker({
               tabIndex={0}
               onClick={handleClear}
               onKeyDown={(e) => e.key === "Enter" && handleClear(e as unknown as React.MouseEvent)}
-              className="p-0.5 rounded-md hover:text-foreground hover:bg-muted cursor-pointer transition-colors"
+              className="size-11 sm:size-6 -mr-2 sm:mr-0 inline-flex items-center justify-center rounded-md hover:text-foreground hover:bg-muted cursor-pointer transition-colors"
               title="Limpiar fecha"
+              aria-label="Limpiar fecha"
             >
-              <X className="size-3.5" />
+              <X className="size-4 sm:size-3.5" />
             </span>
           )}
         </div>

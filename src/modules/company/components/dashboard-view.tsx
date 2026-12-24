@@ -80,7 +80,7 @@ function SectionCardHeader({
       {allowed ? (
         <Link
           href={href}
-          className="text-[13px] font-medium text-link hover:underline shrink-0"
+          className="min-h-12 sm:min-h-0 inline-flex items-center px-1 text-[13px] font-medium text-link hover:underline shrink-0"
         >
           {linkLabel} →
         </Link>

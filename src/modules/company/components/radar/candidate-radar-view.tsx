@@ -187,14 +187,14 @@ export function CandidateRadarView({
                 placeholder="Buscar por habilidad"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-[44px] pl-[36px] pr-[36px] rounded-[8px] border-input bg-card text-[14px] font-normal placeholder:text-muted-foreground"
+                className="h-12 sm:h-[44px] pl-[36px] pr-12 sm:pr-[36px] rounded-[8px] border-input bg-card text-base sm:text-[14px] font-normal placeholder:text-muted-foreground"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
                   aria-label="Borrar búsqueda"
-                  className="absolute right-[12px] top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="absolute right-0 sm:right-[12px] top-1/2 -translate-y-1/2 size-12 sm:size-auto flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   <X className="size-[16px]" />
                 </button>
@@ -213,7 +213,7 @@ export function CandidateRadarView({
             >
               <SelectTrigger
                 aria-label="Filtrar por ciudad"
-                className="h-[44px] w-full rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal"
+                className="min-h-12 sm:min-h-[44px] data-[size=default]:h-12 sm:data-[size=default]:h-[44px] w-full rounded-[8px] border-input bg-card px-[12px] text-base sm:text-[14px] font-normal"
               >
                 <div className="flex items-center gap-[8px] min-w-0">
                   <MapPin className="size-[16px] text-muted-foreground shrink-0" />
