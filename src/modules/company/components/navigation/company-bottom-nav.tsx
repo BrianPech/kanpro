@@ -6,16 +6,15 @@ import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon,
   Clock01Icon,
   GridViewIcon,
   Home01Icon,
+  InboxIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { getLockedModuleBadge } from "@/modules/company/config/demo-rollout";
 import { CompanyBottomNavDrawer } from "./company-bottom-nav-drawer";
-import { CompanyQuickActionsSheet } from "./company-quick-actions-sheet";
 import { CompanySettingsModal } from "../company-settings-dialog";
 
 export interface CompanyBottomNavProps {
@@ -25,10 +24,12 @@ export interface CompanyBottomNavProps {
 export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
   const pathname = usePathname();
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
-  const [isQuickActionsOpen, setIsQuickActionsOpen] = React.useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
 
   const isHomeActive = pathname === "/dashboard/company";
+  const isApplicationsActive =
+    pathname.startsWith("/dashboard/company/applications") ||
+    pathname.startsWith("/dashboard/company/vacancies");
   const isEmployeesActive = pathname.startsWith("/dashboard/company/employees");
   const isAttendanceActive = pathname.startsWith("/dashboard/company/attendance");
   const attendanceLockBadge = getLockedModuleBadge(
@@ -40,6 +41,7 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
   const isOtherRouteActive =
     pathname.startsWith("/dashboard/company") &&
     !isHomeActive &&
+    !isApplicationsActive &&
     !isEmployeesActive &&
     !isAttendanceActive;
 
@@ -47,7 +49,7 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
 
   return (
     <>
-      {/* Píldora flotante M3 (mismo lenguaje visual que el módulo de candidatos) */}
+      {/* Píldora flotante M3: 5 destinos de primer nivel de uso diario */}
       <div className="md:hidden fixed bottom-0 inset-x-0 z-50 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pointer-events-none">
         <nav
           aria-label="Navegación principal móvil de la empresa"
@@ -86,9 +88,44 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
             </span>
           </Link>
 
-          {/* 2. Empleados */}
+          {/* 2. Talento (Postulaciones) */}
+          <Link
+            href="/dashboard/company/applications"
+            aria-label="Talento y postulaciones"
+            aria-current={isApplicationsActive ? "page" : undefined}
+            className="min-h-[56px] min-w-[48px] flex flex-col items-center justify-center gap-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full transition-colors"
+          >
+            <span
+              className={cn(
+                "w-12 h-7 rounded-full flex items-center justify-center transition-colors",
+                isApplicationsActive
+                  ? "bg-primary/15 text-primary"
+                  : "bg-transparent text-muted-foreground"
+              )}
+            >
+              <HugeiconsIcon
+                icon={InboxIcon}
+                size={20}
+                strokeWidth={isApplicationsActive ? 2 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span
+              className={cn(
+                "text-[11px] leading-[14px] text-center truncate max-w-full px-0.5",
+                isApplicationsActive
+                  ? "font-semibold text-primary"
+                  : "font-medium text-muted-foreground"
+              )}
+            >
+              Talento
+            </span>
+          </Link>
+
+          {/* 3. Equipo (Empleados) */}
           <Link
             href="/dashboard/company/employees"
+            aria-label="Equipo y empleados"
             aria-current={isEmployeesActive ? "page" : undefined}
             className="min-h-[56px] min-w-[48px] flex flex-col items-center justify-center gap-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full transition-colors"
           >
@@ -115,35 +152,9 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
                   : "font-medium text-muted-foreground"
               )}
             >
-              Empleados
+              Equipo
             </span>
           </Link>
-
-          {/* 3. Acción rápida RH (+) integrada en la píldora */}
-          <button
-            type="button"
-            onClick={() => setIsQuickActionsOpen(true)}
-            aria-label="Abrir acciones rápidas de Recursos Humanos"
-            aria-expanded={isQuickActionsOpen}
-            className="min-h-[56px] min-w-[48px] flex flex-col items-center justify-center gap-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full transition-transform active:scale-95"
-          >
-            <span
-              className={cn(
-                "w-12 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-xs transition-transform duration-200",
-                isQuickActionsOpen && "rotate-45"
-              )}
-            >
-              <HugeiconsIcon
-                icon={Add01Icon}
-                size={20}
-                strokeWidth={2.2}
-                aria-hidden="true"
-              />
-            </span>
-            <span className="text-[11px] font-semibold leading-[14px] text-primary text-center truncate max-w-full px-0.5">
-              Acción
-            </span>
-          </button>
 
           {/* 4. Asistencia */}
           <Link
@@ -189,7 +200,7 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
             </span>
           </Link>
 
-          {/* 5. Más RH (Drawer de módulos) */}
+          {/* 5. Más (Drawer de módulos) */}
           <button
             type="button"
             onClick={() => setIsDrawerOpen(true)}
@@ -220,18 +231,11 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
                   : "font-medium text-muted-foreground"
               )}
             >
-              Más RH
+              Más
             </span>
           </button>
         </nav>
       </div>
-
-      {/* Action Sheet rápido para acciones frecuentes con el pulgar */}
-      <CompanyQuickActionsSheet
-        open={isQuickActionsOpen}
-        onOpenChange={setIsQuickActionsOpen}
-        enabledModules={enabledModules}
-      />
 
       {/* Bottom Sheet Drawer para el catálogo completo de módulos */}
       <CompanyBottomNavDrawer
