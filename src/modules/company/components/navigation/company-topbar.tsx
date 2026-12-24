@@ -62,17 +62,17 @@ export function DashboardTopbar({}: {
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 bg-background px-4 md:px-5">
+    <header className="flex h-14 md:h-12 shrink-0 items-center justify-between gap-2 bg-background px-4 md:px-5">
       {/* Ruta actual + trigger móvil */}
-      <div className="flex items-center gap-2 min-w-0">
-        <SidebarTrigger className="md:hidden -ml-1 size-9 hover:bg-accent shrink-0" />
+      <div className="flex items-center gap-1.5 md:gap-2 min-w-0">
+        <SidebarTrigger className="md:hidden -ml-2 size-12 hover:bg-accent shrink-0" />
         <nav
           aria-label="Ruta actual"
-          className="flex items-center gap-2 text-[13.5px] leading-[19px] min-w-0"
+          className="flex items-center gap-1.5 md:gap-2 text-[13.5px] leading-[19px] min-w-0"
         >
           <Link
             href="/dashboard/company"
-            className="font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
+            className="min-h-12 md:min-h-0 inline-flex items-center px-1 font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
           >
             Empresas
           </Link>
@@ -95,7 +95,7 @@ export function DashboardTopbar({}: {
             variant="ghost"
             size="icon"
             aria-label="Notificaciones"
-            className="relative size-9 rounded-[8px] text-foreground hover:bg-accent cursor-pointer"
+            className="relative size-12 md:size-9 rounded-[8px] text-foreground hover:bg-accent cursor-pointer"
           >
             <Bell className="size-[18px]" />
           </Button>

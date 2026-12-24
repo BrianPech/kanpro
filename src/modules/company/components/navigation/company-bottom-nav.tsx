@@ -4,13 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
-import { Plus } from "@/components/ui/icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+  Add01Icon,
+  Clock01Icon,
+  GridViewIcon,
+  Home01Icon,
+  UserGroupIcon,
+} from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { getLockedModuleBadge } from "@/modules/company/config/demo-rollout";
 import { CompanyBottomNavDrawer } from "./company-bottom-nav-drawer";
@@ -46,195 +47,183 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
 
   return (
     <>
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-50 w-full border-t border-border/80 bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.3)]">
-        <TooltipProvider delay={100}>
-          <nav
-            aria-label="Navegación principal móvil de la empresa"
-            className="h-16 max-w-lg mx-auto px-3 flex items-center justify-around select-none"
+      {/* Píldora flotante M3 (mismo lenguaje visual que el módulo de candidatos) */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-50 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pointer-events-none">
+        <nav
+          aria-label="Navegación principal móvil de la empresa"
+          className="pointer-events-auto h-[68px] max-w-[420px] mx-auto px-1.5 rounded-full border border-border bg-card/95 backdrop-blur-md shadow-lg grid grid-cols-5 items-center select-none"
+        >
+          {/* 1. Inicio */}
+          <Link
+            href="/dashboard/company"
+            aria-current={isHomeActive ? "page" : undefined}
+            className="min-h-[56px] min-w-[48px] flex flex-col items-center justify-center gap-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full transition-colors"
           >
-            {/* 1. Inicio */}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Link
-                    href="/dashboard/company"
-                    aria-current={isHomeActive ? "page" : undefined}
-                    aria-label="Inicio"
-                    className={cn(
-                      "size-12 flex flex-col items-center justify-center rounded-2xl transition-all duration-150 active:scale-90 cursor-pointer gap-0.5",
-                      isHomeActive
-                        ? "text-primary font-bold"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                    )}
-                  />
-                }
-              >
-                <div className="flex items-center justify-center shrink-0">
-                  {isHomeActive ? (
-                    <svg viewBox="0 0 24 24" className="size-[22px] fill-current" aria-hidden="true">
-                      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" className="size-[22px] fill-none stroke-current stroke-[2]" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 22V12h6v10" />
-                    </svg>
-                  )}
-                </div>
-                <span className="text-[10px] font-semibold leading-none">Inicio</span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={8}>
-                Inicio
-              </TooltipContent>
-            </Tooltip>
+            <span
+              className={cn(
+                "w-12 h-7 rounded-full flex items-center justify-center transition-colors",
+                isHomeActive
+                  ? "bg-primary/15 text-primary"
+                  : "bg-transparent text-muted-foreground"
+              )}
+            >
+              <HugeiconsIcon
+                icon={Home01Icon}
+                size={20}
+                strokeWidth={isHomeActive ? 2 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span
+              className={cn(
+                "text-[11px] leading-[14px] text-center truncate max-w-full px-0.5",
+                isHomeActive
+                  ? "font-semibold text-primary"
+                  : "font-medium text-muted-foreground"
+              )}
+            >
+              Inicio
+            </span>
+          </Link>
 
-            {/* 2. Empleados */}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Link
-                    href="/dashboard/company/employees"
-                    aria-current={isEmployeesActive ? "page" : undefined}
-                    aria-label="Empleados"
-                    className={cn(
-                      "size-12 flex flex-col items-center justify-center rounded-2xl transition-all duration-150 active:scale-90 cursor-pointer gap-0.5",
-                      isEmployeesActive
-                        ? "text-primary font-bold"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                    )}
-                  />
-                }
-              >
-                <div className="flex items-center justify-center shrink-0">
-                  {isEmployeesActive ? (
-                    <svg viewBox="0 0 24 24" className="size-[22px] fill-current" aria-hidden="true">
-                      <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" className="size-[22px] fill-none stroke-current stroke-[2]" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M17 21v-2a4 4 0 0 0-3-3.87" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 21v-2a4 4 0 0 0-4-4H3" />
-                      <circle cx="9" cy="7" r="4" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                      <circle cx="17" cy="7" r="3" />
-                    </svg>
-                  )}
-                </div>
-                <span className="text-[10px] font-semibold leading-none">Empleados</span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={8}>
-                Empleados
-              </TooltipContent>
-            </Tooltip>
+          {/* 2. Empleados */}
+          <Link
+            href="/dashboard/company/employees"
+            aria-current={isEmployeesActive ? "page" : undefined}
+            className="min-h-[56px] min-w-[48px] flex flex-col items-center justify-center gap-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full transition-colors"
+          >
+            <span
+              className={cn(
+                "w-12 h-7 rounded-full flex items-center justify-center transition-colors",
+                isEmployeesActive
+                  ? "bg-primary/15 text-primary"
+                  : "bg-transparent text-muted-foreground"
+              )}
+            >
+              <HugeiconsIcon
+                icon={UserGroupIcon}
+                size={20}
+                strokeWidth={isEmployeesActive ? 2 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span
+              className={cn(
+                "text-[11px] leading-[14px] text-center truncate max-w-full px-0.5",
+                isEmployeesActive
+                  ? "font-semibold text-primary"
+                  : "font-medium text-muted-foreground"
+              )}
+            >
+              Empleados
+            </span>
+          </Link>
 
-            {/* 3. BOTÓN CENTRAL ELEVADO RH (+) */}
-            <div className="relative -top-3 flex flex-col items-center shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsQuickActionsOpen(true)}
-                aria-label="Abrir acciones rápidas de Recursos Humanos"
-                aria-expanded={isQuickActionsOpen}
-                className={cn(
-                  "size-13 rounded-full bg-gradient-to-tr from-primary to-primary/85 text-primary-foreground flex items-center justify-center shadow-lg shadow-primary/30 border-4 border-background transition-all duration-200 active:scale-90 hover:scale-105 cursor-pointer",
-                  isQuickActionsOpen && "rotate-45"
-                )}
-              >
-                <Plus className="size-6 stroke-[2.5]" />
-              </button>
-              <span className="text-[10px] font-extrabold text-primary mt-0.5 select-none tracking-tight">
-                Acción RH
-              </span>
-            </div>
+          {/* 3. Acción rápida RH (+) integrada en la píldora */}
+          <button
+            type="button"
+            onClick={() => setIsQuickActionsOpen(true)}
+            aria-label="Abrir acciones rápidas de Recursos Humanos"
+            aria-expanded={isQuickActionsOpen}
+            className="min-h-[56px] min-w-[48px] flex flex-col items-center justify-center gap-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full transition-transform active:scale-95"
+          >
+            <span
+              className={cn(
+                "w-12 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-xs transition-transform duration-200",
+                isQuickActionsOpen && "rotate-45"
+              )}
+            >
+              <HugeiconsIcon
+                icon={Add01Icon}
+                size={20}
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
+            </span>
+            <span className="text-[11px] font-semibold leading-[14px] text-primary text-center truncate max-w-full px-0.5">
+              Acción
+            </span>
+          </button>
 
-            {/* 4. Asistencia */}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Link
-                    href={attendanceLockBadge ? "#" : "/dashboard/company/attendance"}
-                    onClick={(e) => {
-                      if (attendanceLockBadge) {
-                        e.preventDefault();
-                        toast.info(
-                          `Asistencia & Checador se habilitará en la ${attendanceLockBadge} de la DEMO.`
-                        );
-                      }
-                    }}
-                    aria-current={isAttendanceActive ? "page" : undefined}
-                    aria-label="Asistencia y checador"
-                    className={cn(
-                      "size-12 flex flex-col items-center justify-center rounded-2xl transition-all duration-150 active:scale-90 cursor-pointer gap-0.5",
-                      attendanceLockBadge
-                        ? "opacity-55 text-muted-foreground"
-                        : isAttendanceActive
-                        ? "text-primary font-bold"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                    )}
-                  />
-                }
-              >
-                <div className="flex items-center justify-center shrink-0">
-                  {isAttendanceActive ? (
-                    <svg viewBox="0 0 24 24" className="size-[22px] fill-current" aria-hidden="true">
-                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm.5 13H11V7h1.5v5.25l4.5 2.67-.75 1.23-3.75-2.15z" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" className="size-[22px] fill-none stroke-current stroke-[2]" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" />
-                      <polyline points="12 6 12 12 16 14" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  )}
-                </div>
-                <span className="text-[10px] font-semibold leading-none">Asistencia</span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={8}>
-                {attendanceLockBadge ? `Asistencia (${attendanceLockBadge})` : "Asistencia"}
-              </TooltipContent>
-            </Tooltip>
+          {/* 4. Asistencia */}
+          <Link
+            href={attendanceLockBadge ? "#" : "/dashboard/company/attendance"}
+            onClick={(e) => {
+              if (attendanceLockBadge) {
+                e.preventDefault();
+                toast.info(
+                  `Asistencia & Checador se habilitará en la ${attendanceLockBadge} de la DEMO.`
+                );
+              }
+            }}
+            aria-current={isAttendanceActive ? "page" : undefined}
+            className={cn(
+              "min-h-[56px] min-w-[48px] flex flex-col items-center justify-center gap-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full transition-colors",
+              attendanceLockBadge && "opacity-55"
+            )}
+          >
+            <span
+              className={cn(
+                "w-12 h-7 rounded-full flex items-center justify-center transition-colors",
+                !attendanceLockBadge && isAttendanceActive
+                  ? "bg-primary/15 text-primary"
+                  : "bg-transparent text-muted-foreground"
+              )}
+            >
+              <HugeiconsIcon
+                icon={Clock01Icon}
+                size={20}
+                strokeWidth={isAttendanceActive ? 2 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span
+              className={cn(
+                "text-[11px] leading-[14px] text-center truncate max-w-full px-0.5",
+                !attendanceLockBadge && isAttendanceActive
+                  ? "font-semibold text-primary"
+                  : "font-medium text-muted-foreground"
+              )}
+            >
+              Asistencia
+            </span>
+          </Link>
 
-            {/* 5. Menú Módulos RH (Drawer) */}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    onClick={() => setIsDrawerOpen(true)}
-                    aria-label="Abrir panel de módulos y herramientas de la empresa"
-                    aria-expanded={isDrawerOpen}
-                    className={cn(
-                      "size-12 flex flex-col items-center justify-center rounded-2xl transition-all duration-150 active:scale-90 cursor-pointer gap-0.5",
-                      isMenuSelected
-                        ? "text-primary font-bold"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                    )}
-                  />
-                }
-              >
-                <div className="flex items-center justify-center shrink-0">
-                  {isMenuSelected ? (
-                    <svg viewBox="0 0 24 24" className="size-[22px] fill-current" aria-hidden="true">
-                      <rect x="3" y="3" width="7" height="7" rx="2" />
-                      <rect x="14" y="3" width="7" height="7" rx="2" />
-                      <rect x="14" y="14" width="7" height="7" rx="2" />
-                      <rect x="3" y="14" width="7" height="7" rx="2" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" className="size-[22px] fill-none stroke-current stroke-[2]" aria-hidden="true">
-                      <rect x="3" y="3" width="7" height="7" rx="2" strokeLinecap="round" strokeLinejoin="round" />
-                      <rect x="14" y="3" width="7" height="7" rx="2" strokeLinecap="round" strokeLinejoin="round" />
-                      <rect x="14" y="14" width="7" height="7" rx="2" strokeLinecap="round" strokeLinejoin="round" />
-                      <rect x="3" y="14" width="7" height="7" rx="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  )}
-                </div>
-                <span className="text-[10px] font-semibold leading-none">Más RH</span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={8}>
-                Módulos & Más
-              </TooltipContent>
-            </Tooltip>
-          </nav>
-        </TooltipProvider>
+          {/* 5. Más RH (Drawer de módulos) */}
+          <button
+            type="button"
+            onClick={() => setIsDrawerOpen(true)}
+            aria-label="Abrir panel de módulos y herramientas de la empresa"
+            aria-expanded={isDrawerOpen}
+            className="min-h-[56px] min-w-[48px] flex flex-col items-center justify-center gap-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full transition-colors"
+          >
+            <span
+              className={cn(
+                "w-12 h-7 rounded-full flex items-center justify-center transition-colors",
+                isMenuSelected
+                  ? "bg-primary/15 text-primary"
+                  : "bg-transparent text-muted-foreground"
+              )}
+            >
+              <HugeiconsIcon
+                icon={GridViewIcon}
+                size={20}
+                strokeWidth={isMenuSelected ? 2 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span
+              className={cn(
+                "text-[11px] leading-[14px] text-center truncate max-w-full px-0.5",
+                isMenuSelected
+                  ? "font-semibold text-primary"
+                  : "font-medium text-muted-foreground"
+              )}
+            >
+              Más RH
+            </span>
+          </button>
+        </nav>
       </div>
 
       {/* Action Sheet rápido para acciones frecuentes con el pulgar */}

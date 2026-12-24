@@ -133,12 +133,12 @@ export function CompanyQuickActionsSheet({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-8 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted shrink-0 ml-2 cursor-pointer"
+                className="size-12 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted shrink-0 ml-2 cursor-pointer"
                 aria-label="Cerrar acciones rápidas"
               />
             }
           >
-            <X className="size-4" />
+            <X className="size-5" />
           </DrawerClose>
         </DrawerHeader>
 

@@ -426,7 +426,7 @@ export function RegisterEmployeeModal({
         <DialogContent
           showCloseButton={false}
           className={cn(
-            "max-h-[90vh] overflow-y-auto rounded-[16px] border border-border bg-card p-[24px] shadow-[0px_12px_38px_0px_rgba(0,0,0,0.28)] gap-[18px] ring-0",
+            "w-[calc(100vw-1rem)] max-w-full max-h-[92dvh] overflow-y-auto overflow-x-hidden rounded-[16px] border border-border bg-card p-4 sm:p-[24px] shadow-[0px_12px_38px_0px_rgba(0,0,0,0.28)] gap-[18px] ring-0",
             registeredSummary ? "sm:max-w-[480px]" : "sm:max-w-[560px]"
           )}
         >
@@ -654,8 +654,8 @@ export function RegisterEmployeeModal({
                     </div>
 
                     {/* Área de trabajo */}
-                    <div className="flex flex-col gap-[6px]">
-                      <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-col gap-[6px] min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                         <label
                           htmlFor="employee_dept"
                           className="text-[14px] font-medium leading-[20px] text-foreground"
@@ -665,7 +665,7 @@ export function RegisterEmployeeModal({
                         <button
                           type="button"
                           onClick={() => setShowNewAreaInput((prev) => !prev)}
-                          className="text-[12px] font-semibold text-link hover:underline cursor-pointer"
+                          className="min-h-10 sm:min-h-0 inline-flex items-center text-[12px] font-semibold text-link hover:underline cursor-pointer shrink-0"
                         >
                           {showNewAreaInput ? "Cancelar nueva área" : "+ Crear nueva área"}
                         </button>

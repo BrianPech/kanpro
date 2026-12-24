@@ -499,7 +499,7 @@ export function CompanySettingsModal({
     <>
       <AlertDialog open={open} onOpenChange={onOpenChange}>
         {trigger && <AlertDialogTrigger render={trigger} />}
-        <AlertDialogContent className="!fixed !inset-0 !m-auto !w-[94vw] !max-w-[980px] !h-[660px] !max-h-[88vh] !translate-x-0 !translate-y-0 rounded-3xl sm:rounded-4xl p-0 bg-card text-card-foreground border border-border/40 overflow-hidden outline-none relative data-[size=default]:max-w-[980px] data-[size=default]:sm:max-w-[980px]">
+        <AlertDialogContent className="!fixed !inset-0 !m-0 !w-screen !max-w-none !h-dvh !max-h-dvh !translate-x-0 !translate-y-0 !rounded-none md:!m-auto md:!w-[94vw] md:!max-w-[980px] md:!h-[660px] md:!max-h-[88vh] md:!rounded-3xl p-0 bg-card text-card-foreground border-0 md:border md:border-border/40 overflow-hidden outline-none relative data-[size=default]:max-w-none md:data-[size=default]:max-w-[980px]">
           
           {/* Accessible header for screen readers */}
           <AlertDialogHeader className="sr-only">
@@ -509,13 +509,13 @@ export function CompanySettingsModal({
             </AlertDialogDescription>
           </AlertDialogHeader>
 
-          {/* Modal Layout with Sidebar */}
-          <SidebarProvider className="items-start h-full min-h-0 w-full flex-row">
+          {/* Modal Layout with Sidebar (desktop) / Full-screen M3 Dialog (mobile) */}
+          <SidebarProvider className="items-start h-full min-h-0 w-full max-w-full min-w-0 overflow-hidden flex-row">
             
-            {/* Modal Sidebar */}
+            {/* Modal Sidebar (Desktop only) */}
             <Sidebar
               collapsible="none"
-              className="w-[240px] shrink-0 border-r border-border/30 bg-muted/20 dark:bg-muted/10 h-full flex flex-col justify-start"
+              className="hidden md:flex w-[240px] shrink-0 border-r border-border/30 bg-muted/20 dark:bg-muted/10 h-full flex-col justify-start"
             >
               <SidebarHeader className="p-4 pb-3 border-b border-border/20">
                 <h2 className="text-base font-[800] text-foreground text-left tracking-tight">
@@ -564,11 +564,52 @@ export function CompanySettingsModal({
             </Sidebar>
 
             {/* Main Area: Centered Section Content with ScrollArea */}
-            <main className="flex-1 min-w-0 h-full min-h-0 relative flex flex-col overflow-hidden bg-background">
+            <main className="flex-1 w-full max-w-full min-w-0 h-full min-h-0 relative flex flex-col overflow-hidden bg-background">
+
+              {/* Mobile M3 Full-Screen Dialog Top App Bar + Scrollable Section Tabs */}
+              <div className="md:hidden w-full max-w-full min-w-0 shrink-0 border-b border-border/60 bg-card pt-[env(safe-area-inset-top,0px)]">
+                <div className="flex items-center justify-between gap-2 px-3 h-14 w-full min-w-0">
+                  <h2 className="text-base font-bold text-foreground tracking-tight pl-1 truncate">
+                    Configuraciones
+                  </h2>
+                  <AlertDialogCancel
+                    className="size-12 rounded-full p-0 flex items-center justify-center hover:bg-muted text-foreground cursor-pointer transition-colors shrink-0"
+                    render={<Button variant="ghost" size="icon" />}
+                  >
+                    <X className="size-5" />
+                    <span className="sr-only">Cerrar</span>
+                  </AlertDialogCancel>
+                </div>
+                <nav
+                  aria-label="Secciones de configuración"
+                  className="flex w-full max-w-full items-center gap-1.5 overflow-x-auto px-3 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {SETTINGS_SECTIONS.map((section) => {
+                    const Icon = section.icon;
+                    const isActive = activeSection === section.id;
+                    return (
+                      <button
+                        key={section.id}
+                        type="button"
+                        onClick={() => setActiveSection(section.id)}
+                        className={cn(
+                          "min-h-12 shrink-0 inline-flex items-center gap-2 rounded-full px-4 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
+                          isActive
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        <Icon className="size-4 shrink-0" />
+                        <span>{section.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
               
-              {/* Top-Right 'X' Close Button */}
+              {/* Top-Right 'X' Close Button (Desktop) */}
               <AlertDialogCancel
-                className="absolute top-4 right-4 sm:top-5 sm:right-5 rounded-full size-8 p-0 flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground border border-border/30 cursor-pointer transition-colors z-20"
+                className="hidden md:flex absolute top-4 right-4 sm:top-5 sm:right-5 rounded-full size-9 p-0 items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground border border-border/30 cursor-pointer transition-colors z-20"
                 render={<Button variant="ghost" size="icon" />}
               >
                 <X className="size-4" />
@@ -576,8 +617,8 @@ export function CompanySettingsModal({
               </AlertDialogCancel>
 
               {/* ScrollArea for Smooth and Custom Modal Scrolling */}
-              <ScrollArea className="h-full w-full min-w-0 [&_[data-slot=scroll-area-content]]:min-w-0 [&>div>div]:!block">
-                <div className="p-6 sm:p-9 min-w-0 overflow-x-hidden">
+              <ScrollArea className="flex-1 min-h-0 w-full min-w-0 [&_[data-slot=scroll-area-content]]:min-w-0 [&>div>div]:!block">
+                <div className="p-4 sm:p-6 md:p-9 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] min-w-0 overflow-x-hidden">
                   
                   {/* 1. SECCIÓN: APARIENCIA E IDIOMA */}
                   {activeSection === "appearance" && (

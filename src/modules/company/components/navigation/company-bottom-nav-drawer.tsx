@@ -212,12 +212,12 @@ export function CompanyBottomNavDrawer({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-8 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted shrink-0 ml-2 cursor-pointer"
+                className="size-12 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted shrink-0 ml-2 cursor-pointer"
                 aria-label="Cerrar menú de módulos"
               />
             }
           >
-            <X className="size-4" />
+            <X className="size-5" />
           </DrawerClose>
         </DrawerHeader>
 
