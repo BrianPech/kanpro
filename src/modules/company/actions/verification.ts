@@ -1,8 +1,10 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+} from "./_shared/action-guard";
 import {
   saveCompanyVerificationSchema,
   type SaveCompanyVerificationInput,
@@ -28,35 +30,25 @@ export async function saveCompanyVerificationAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "save_company_verification",
+    unauthenticatedMessage:
+      "No autorizado. Inicie sesión para guardar los datos de la empresa.",
+    forbiddenMessage:
+      "No tienes permisos de administrador para guardar los datos de esta empresa.",
+  });
 
-  if (authError || !user) {
+  if (!guard.ok) {
     return {
       success: false,
-      error: "No autorizado. Inicie sesión para guardar los datos de la empresa.",
+      error: guard.error,
     };
   }
 
+  const { supabase, user, companyId: companyScopeId } = guard;
   const data = parsed.data;
 
   try {
-    const scope = await companyTenantService.resolveAuthorizedCompanyScope(
-      user.id,
-      supabase,
-      ["owner", "admin"]
-    );
-    if (!scope) {
-      return {
-        success: false,
-        error: "No tienes permisos de administrador para guardar los datos de esta empresa.",
-      };
-    }
-
-    const companyScopeId = scope.companyId;
     const companyPayload: Database["public"]["Tables"]["company_profiles"]["Update"] = {
       updated_at: new Date().toISOString(),
     };

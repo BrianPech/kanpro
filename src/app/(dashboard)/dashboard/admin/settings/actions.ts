@@ -2,7 +2,6 @@
 
 import { requireAdminAuth } from "@/lib/auth/require-admin";
 import * as nextCache from "next/cache";
-import { invalidateDemoRolloutMemoryCache } from "@/modules/auth/services/dashboard-session";
 import { z } from "zod";
 import type { Json } from "@/types/supabase";
 import type { DemoRolloutConfig } from "@/modules/company/config/demo-rollout";
@@ -87,7 +86,6 @@ export async function saveSystemSettings(settings: Record<string, unknown>) {
     }
   }
 
-  invalidateDemoRolloutMemoryCache();
   nextCache.revalidatePath("/dashboard/admin");
   nextCache.revalidatePath("/dashboard/admin/settings");
   nextCache.revalidatePath("/dashboard/company", "layout");

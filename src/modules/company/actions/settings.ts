@@ -1,12 +1,11 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { isValidUuid } from "../services/company-tenant.service";
 import {
-  companyTenantService,
-  isCompanyAdminRole,
-  isValidUuid,
-} from "../services/company-tenant.service";
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+} from "./_shared/action-guard";
 import {
   toggleGlobalRecruitmentSchema,
   updateContactChannelSchema,
@@ -46,23 +45,16 @@ export async function toggleGlobalRecruitment(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "toggle_global_recruitment",
+    cookieCompanyId: companyId,
+    forbiddenMessage:
+      "No tienes permisos para modificar la configuración de esta empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const membershipRole = await companyTenantService.verifyUserMembership(user.id, companyId, supabase);
-  if (!isCompanyAdminRole(membershipRole)) {
-    return {
-      success: false,
-      error: "No tienes permisos para modificar la configuración de esta empresa.",
-    };
-  }
+  const { supabase } = guard;
 
   try {
     await CompanySettingsService.toggleGlobalRecruitment(
@@ -99,23 +91,16 @@ export async function updateContactChannel(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "update_contact_channel",
+    cookieCompanyId: companyId,
+    forbiddenMessage:
+      "No tienes permisos para modificar la configuración de esta empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const membershipRole = await companyTenantService.verifyUserMembership(user.id, companyId, supabase);
-  if (!isCompanyAdminRole(membershipRole)) {
-    return {
-      success: false,
-      error: "No tienes permisos para modificar la configuración de esta empresa.",
-    };
-  }
+  const { supabase } = guard;
 
   try {
     await CompanySettingsService.updateContactChannel(
@@ -151,23 +136,16 @@ export async function updateSubscriptionPlan(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "update_subscription_plan",
+    cookieCompanyId: companyId,
+    forbiddenMessage:
+      "No tienes permisos para modificar la suscripción de esta empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const membershipRole = await companyTenantService.verifyUserMembership(user.id, companyId, supabase);
-  if (!isCompanyAdminRole(membershipRole)) {
-    return {
-      success: false,
-      error: "No tienes permisos para modificar la suscripción de esta empresa.",
-    };
-  }
+  const { supabase } = guard;
 
   if (parsed.data.plan !== "basic") {
     return {
@@ -211,23 +189,16 @@ export async function updateCompanyBranchesAction(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "update_company_branches",
+    cookieCompanyId: companyId,
+    forbiddenMessage:
+      "No tienes permisos para modificar las sucursales de esta empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const membershipRole = await companyTenantService.verifyUserMembership(user.id, companyId, supabase);
-  if (!isCompanyAdminRole(membershipRole)) {
-    return {
-      success: false,
-      error: "No tienes permisos para modificar las sucursales de esta empresa.",
-    };
-  }
+  const { supabase } = guard;
 
   try {
     const result = await CompanySettingsService.updateCompanyBranches(
@@ -264,26 +235,20 @@ export async function getCompanyInvoices(companyId: string): Promise<CompanyInvo
     throw new Error("Identificador de empresa inválido.");
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error("No autorizado. Inicie sesión para continuar.");
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "get_company_invoices",
+    cookieCompanyId: parsed.data.companyId,
+    forbiddenMessage:
+      "No tienes permisos para consultar las facturas de esta empresa.",
+  });
+  if (!guard.ok) {
+    throw new Error(guard.error);
   }
 
-  const membershipRole = await companyTenantService.verifyUserMembership(
-    user.id,
-    parsed.data.companyId,
-    supabase
+  return await CompanySettingsService.getCompanyInvoices(
+    guard.supabase,
+    parsed.data.companyId
   );
-  if (!isCompanyAdminRole(membershipRole)) {
-    throw new Error("No tienes permisos para consultar las facturas de esta empresa.");
-  }
-
-  return await CompanySettingsService.getCompanyInvoices(supabase, parsed.data.companyId);
 }
 
 /**
@@ -294,26 +259,20 @@ export async function getCompanyBranches(companyId: string): Promise<BranchGeofe
     throw new Error("Identificador de empresa inválido.");
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error("No autorizado. Inicie sesión para continuar.");
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "get_company_branches",
+    cookieCompanyId: companyId,
+    forbiddenMessage:
+      "No tienes permisos para consultar las sucursales de esta empresa.",
+  });
+  if (!guard.ok) {
+    throw new Error(guard.error);
   }
 
-  const membershipRole = await companyTenantService.verifyUserMembership(
-    user.id,
-    companyId,
-    supabase
+  return await CompanySettingsService.getCompanyBranches(
+    guard.supabase,
+    companyId
   );
-  if (!isCompanyAdminRole(membershipRole)) {
-    throw new Error("No tienes permisos para consultar las sucursales de esta empresa.");
-  }
-
-  return await CompanySettingsService.getCompanyBranches(supabase, companyId);
 }
 
 /**
@@ -331,23 +290,16 @@ export async function updateCompanyAccountPhone(
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "update_company_account_phone",
+    cookieCompanyId: companyId,
+    forbiddenMessage:
+      "No tienes permisos para actualizar el teléfono de esta empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const membershipRole = await companyTenantService.verifyUserMembership(user.id, companyId, supabase);
-  if (!isCompanyAdminRole(membershipRole)) {
-    return {
-      success: false,
-      error: "No tienes permisos para actualizar el teléfono de esta empresa.",
-    };
-  }
+  const { supabase, user } = guard;
 
   try {
     const result = await CompanySettingsService.updateAccountPhone(
@@ -394,33 +346,19 @@ export async function updatePayrollImpactConfigAction(
     return { success: false, error: "Modo de aprobación de permisos inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const explicitCompanyId =
+    input.companyId && isValidUuid(input.companyId) ? input.companyId : undefined;
 
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "update_payroll_impact_config",
+    cookieCompanyId: explicitCompanyId,
+    forbiddenMessage:
+      "No tienes permisos para modificar las reglas de esta empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const resolvedScope = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
-  const targetCompanyId =
-    input.companyId && isValidUuid(input.companyId)
-      ? input.companyId
-      : resolvedScope.companyId;
-
-  const membershipRole = await companyTenantService.verifyUserMembership(
-    user.id,
-    targetCompanyId,
-    supabase
-  );
-  if (!isCompanyAdminRole(membershipRole)) {
-    return {
-      success: false,
-      error: "No tienes permisos para modificar las reglas de esta empresa.",
-    };
-  }
+  const { supabase, companyId: targetCompanyId } = guard;
 
   try {
     await CompanySettingsService.updateWorkRulesConfig(

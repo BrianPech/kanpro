@@ -1,4 +1,5 @@
 import { cache } from "react"
+import * as nextCache from "next/cache"
 import { cookies } from "next/headers"
 import { createClient } from "@/lib/supabase/server"
 import { getImpersonationState } from "@/lib/auth/impersonation"
@@ -17,11 +18,39 @@ import {
   type CompanyMemberRole,
 } from "@/modules/company/schemas/tenant.schema"
 
-let rolloutCacheEntry: { data: DemoRolloutConfig; expiresAt: number } | null = null
-const ROLLOUT_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
+let cachedDemoRolloutLoader: (() => Promise<DemoRolloutConfig>) | null = null
 
-export function invalidateDemoRolloutMemoryCache(): void {
-  rolloutCacheEntry = null
+async function fetchDemoRolloutViaAdmin(): Promise<DemoRolloutConfig> {
+  try {
+    const { createAdminClient } = await import("@/lib/supabase/admin")
+    const adminClient = createAdminClient()
+    const { data: rolloutRow } = await adminClient
+      .from("system_settings")
+      .select("value")
+      .eq("key", "demo_rollout")
+      .maybeSingle()
+
+    if (rolloutRow?.value) {
+      return normalizeDemoRollout(rolloutRow.value)
+    }
+  } catch {
+    // Fallback to DEFAULT_DEMO_ROLLOUT when service role or table is unavailable
+  }
+  return DEFAULT_DEMO_ROLLOUT
+}
+
+async function getCachedDemoRollout(): Promise<DemoRolloutConfig> {
+  if (!cachedDemoRolloutLoader) {
+    cachedDemoRolloutLoader =
+      typeof nextCache.unstable_cache === "function"
+        ? nextCache.unstable_cache(
+            fetchDemoRolloutViaAdmin,
+            ["system-settings-demo-rollout"],
+            { tags: ["system-settings"], revalidate: 300 }
+          )
+        : fetchDemoRolloutViaAdmin
+  }
+  return cachedDemoRolloutLoader()
 }
 
 async function resolveDashboardSession() {
@@ -194,11 +223,7 @@ async function resolveDashboardSession() {
     }
 
     if (role === "company" || role === "admin") {
-      const now = Date.now()
-      if (!process.env.VITEST && rolloutCacheEntry && rolloutCacheEntry.expiresAt > now) {
-        demoPhase = rolloutCacheEntry.data.activePhase
-        enabledCompanyModules = rolloutCacheEntry.data.enabledModules
-      } else {
+      if (process.env.VITEST) {
         try {
           const { data: rolloutRow } = await supabase
             .from("system_settings")
@@ -210,14 +235,14 @@ async function resolveDashboardSession() {
             const normalized = normalizeDemoRollout(rolloutRow.value)
             demoPhase = normalized.activePhase
             enabledCompanyModules = normalized.enabledModules
-            rolloutCacheEntry = {
-              data: normalized,
-              expiresAt: now + ROLLOUT_CACHE_TTL_MS,
-            }
           }
         } catch {
           // Fallback to DEFAULT_DEMO_ROLLOUT
         }
+      } else {
+        const cachedRollout = await getCachedDemoRollout()
+        demoPhase = cachedRollout.activePhase
+        enabledCompanyModules = cachedRollout.enabledModules
       }
     }
   }

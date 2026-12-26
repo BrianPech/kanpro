@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { getVacanciesByLocation } from "../services/get-vacancies-by-location";
+import { getVacanciesByLocationAction } from "../actions/vacancies-feed";
 import type { Job } from "@/modules/discovery/types";
 
 export function useVacanciesFeed(initialJobs: Job[] = []) {
@@ -28,14 +28,18 @@ export function useVacanciesFeed(initialJobs: Job[] = []) {
     queryKey: ["vacancies", { search: debouncedSearch, location: debouncedLocation, category, modality }],
     queryFn: async ({ pageParam = 0 }) => {
       const PAGE_SIZE = 10;
-      const results = await getVacanciesByLocation(
-        debouncedSearch,
-        debouncedLocation,
-        category,
-        modality,
-        pageParam as number,
-        PAGE_SIZE
-      );
+      const response = await getVacanciesByLocationAction({
+        searchQuery: debouncedSearch || undefined,
+        locationQuery: debouncedLocation || undefined,
+        categoryQuery: category || undefined,
+        modalityQuery: modality || undefined,
+        page: pageParam as number,
+        limit: PAGE_SIZE,
+      });
+      if (!response.success) {
+        throw new Error(response.error);
+      }
+      const results = response.data;
       return {
         jobs: results,
         nextPage: results.length === PAGE_SIZE ? (pageParam as number) + 1 : undefined,

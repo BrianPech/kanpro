@@ -3,7 +3,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+} from "./_shared/action-guard";
 import {
   getInvitationByToken,
   acceptEmployeeInvitation,
@@ -139,16 +142,11 @@ export type BulkImportActionResult =
 const ADMIN_PERMISSION_ERROR =
   "No tienes permisos de administrador para operar sobre esta empresa.";
 
-async function resolveAdminCompanyScope(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string
-): Promise<string | null> {
-  const scope = await companyTenantService.resolveAuthorizedCompanyScope(
-    userId,
-    supabase,
-    ["owner", "admin"]
-  );
-  return scope?.companyId ?? null;
+async function requireEmployeeAdminScope(action: string) {
+  return requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action,
+    forbiddenMessage: ADMIN_PERMISSION_ERROR,
+  });
 }
 
 /**
@@ -163,20 +161,11 @@ export async function createCompanyEmployeeAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("create_company_employee");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     const employee = await CompanyEmployeeService.createEmployee(
@@ -219,20 +208,11 @@ export async function updateCompanyEmployeeAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("update_company_employee");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     await CompanyEmployeeService.updateEmployee(
@@ -276,20 +256,11 @@ export async function terminateCompanyEmployeeAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("terminate_company_employee");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     await CompanyEmployeeService.terminateEmployee(
@@ -325,20 +296,11 @@ export async function reactivateCompanyEmployeeAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("reactivate_company_employee");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     await CompanyEmployeeService.reactivateEmployee(
@@ -375,20 +337,11 @@ export async function updateEmployeeStartDate(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("update_employee_start_date");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     await CompanyEmployeeService.updateEmployeeStartDate(
@@ -424,20 +377,11 @@ export async function assignEmployeeDepartmentAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicia sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("assign_employee_department");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     const targetDepartment = parsed.data.department?.trim() || null;
@@ -501,20 +445,11 @@ export async function createEmployeeInvitationAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("create_employee_invitation");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, user, companyId: companyScopeId } = guard;
 
   try {
     const result = await CompanyEmployeeService.createEmployeeInvitation(
@@ -554,20 +489,11 @@ export async function bulkImportEmployeesAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("bulk_import_employees");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, user, companyId: companyScopeId } = guard;
 
   try {
     const results = await CompanyEmployeeService.bulkImportEmployees(
@@ -596,22 +522,15 @@ export async function bulkImportEmployeesAction(
  * Consulta la lista de invitaciones activas o históricas creadas por la empresa.
  */
 export async function getCompanyInvitationsAction() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error("No autorizado.");
+  const guard = await requireEmployeeAdminScope("get_company_invitations");
+  if (!guard.ok) {
+    throw new Error(guard.error);
   }
 
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    throw new Error(ADMIN_PERMISSION_ERROR);
-  }
-
-  return CompanyEmployeeService.getCompanyInvitations(supabase, companyScopeId);
+  return CompanyEmployeeService.getCompanyInvitations(
+    guard.supabase,
+    guard.companyId
+  );
 }
 
 /**
@@ -624,20 +543,11 @@ export async function resendEmployeeInvitationAction(
     return { success: false, error: "Identificador de invitación inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireEmployeeAdminScope("resend_employee_invitation");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     const result = await CompanyEmployeeService.resendEmployeeInvitation(
@@ -670,20 +580,11 @@ export async function cancelEmployeeInvitationAction(
     return { success: false, error: "Identificador de invitación inválido." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado." };
+  const guard = await requireEmployeeAdminScope("cancel_employee_invitation");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     await CompanyEmployeeService.cancelEmployeeInvitation(
@@ -774,20 +675,11 @@ export async function hireCandidateAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("hire_candidate");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
-  }
+  const { supabase, companyId: companyScopeId } = guard;
 
   try {
     let adminClient;
@@ -836,15 +728,11 @@ export async function registerDirectEmployeeAction(
     return { success: false, error: errorMsg };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "No autorizado. Inicie sesión para continuar." };
+  const guard = await requireEmployeeAdminScope("register_direct_employee");
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
   }
+  const { supabase, user, companyId: companyScopeId } = guard;
 
   // Verificar que el usuario tenga rol de empresa activa antes de usar privilegios administrativos
   const { data: profile } = await supabase
@@ -858,11 +746,6 @@ export async function registerDirectEmployeeAction(
       success: false,
       error: "Acceso denegado: Solo empresas activas pueden registrar colaboradores directamente.",
     };
-  }
-
-  const companyScopeId = await resolveAdminCompanyScope(supabase, user.id);
-  if (!companyScopeId) {
-    return { success: false, error: ADMIN_PERMISSION_ERROR };
   }
 
   try {

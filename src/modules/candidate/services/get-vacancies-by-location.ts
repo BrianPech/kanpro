@@ -1,21 +1,51 @@
-"use server";
-
-import { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/supabase";
 import type { Job } from "@/modules/discovery/types";
+import type { GetVacanciesByLocationInput } from "../schemas/vacancies-feed.schema";
+
+interface EmbeddedCompanyInfo {
+  id: string;
+  company_name: string | null;
+  logo_url: string | null;
+}
+
+interface DBVacancyItem {
+  id: string;
+  title: string;
+  location: string | null;
+  modality: string | null;
+  salary_min: number | null;
+  salary_max: number | null;
+  employment_type: string | null;
+  category: string | null;
+  seniority: string | null;
+  skills: string[] | null;
+  created_at: string;
+  description: string;
+  benefits: string[] | null;
+  status: string | null;
+  company_id: string;
+  company?: EmbeddedCompanyInfo | EmbeddedCompanyInfo[] | null;
+}
 
 export async function getVacanciesByLocation(
-  searchQuery?: string,
-  locationQuery?: string,
-  categoryQuery?: string,
-  modalityQuery?: string,
-  page: number = 0,
-  limit: number = 20
+  supabase: SupabaseClient<Database>,
+  input: GetVacanciesByLocationInput
 ): Promise<Job[]> {
-  const supabase = await createClient();
+  const {
+    searchQuery,
+    locationQuery,
+    categoryQuery,
+    modalityQuery,
+    page = 0,
+    limit = 20,
+  } = input;
 
   // Paso A: Filtro Duro por Ciudad (default to candidate's city)
   let candidateCity = "";
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (user) {
     const { data: profile } = await supabase
       .from("profiles")
@@ -34,7 +64,8 @@ export async function getVacanciesByLocation(
 
   let query = supabase
     .from("vacancies")
-    .select(`
+    .select(
+      `
       id,
       title,
       location,
@@ -55,7 +86,8 @@ export async function getVacanciesByLocation(
         company_name,
         logo_url
       )
-    `)
+    `
+    )
     .eq("is_active", true);
 
   if (searchQuery) {
@@ -89,7 +121,7 @@ export async function getVacanciesByLocation(
   const { data: vacancies, error } = await query;
 
   if (error) {
-    console.error("Error fetching vacancies in Server Action:", error);
+    console.error("Error fetching vacancies:", error);
     throw new Error("Error al consultar las vacantes");
   }
 
@@ -97,32 +129,6 @@ export async function getVacanciesByLocation(
     return [];
   }
 
-  interface EmbeddedCompanyInfo {
-    id: string;
-    company_name: string | null;
-    logo_url: string | null;
-  }
-
-  interface DBVacancyItem {
-    id: string;
-    title: string;
-    location: string | null;
-    modality: string | null;
-    salary_min: number | null;
-    salary_max: number | null;
-    employment_type: string | null;
-    category: string | null;
-    seniority: string | null;
-    skills: string[] | null;
-    created_at: string;
-    description: string;
-    benefits: string[] | null;
-    status: string | null;
-    company_id: string;
-    company?: EmbeddedCompanyInfo | EmbeddedCompanyInfo[] | null;
-  }
-
-  // 2. Format result to conform with Job interface using embedded company info
   return (vacancies as unknown as DBVacancyItem[]).map((vac) => {
     const comp = Array.isArray(vac.company) ? vac.company[0] : vac.company;
     const companyName = comp?.company_name || "Empresa";
@@ -150,7 +156,7 @@ export async function getVacanciesByLocation(
       title: vac.title,
       company: companyName,
       companyLogo: companyInitials,
-      logoUrl: logoUrl,
+      logoUrl,
       location: vac.location || vac.modality || "Remoto",
       salaryMin: Number(vac.salary_min) || 0,
       salaryMax: Number(vac.salary_max) || 0,

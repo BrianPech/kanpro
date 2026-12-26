@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { companyTenantService } from "../services/company-tenant.service";
+import {
+  COMPANY_ADMIN_ROLES,
+  requireCompanyActionScope,
+} from "./_shared/action-guard";
 import {
   provisionFacturapiOrgSchema,
   switchPacEnvironmentSchema,
@@ -17,36 +19,23 @@ import {
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
 
-async function resolveAdminCompanyId(): Promise<
+async function resolveAdminCompanyId(action: string): Promise<
   { ok: true; companyId: string } | { ok: false; error: string }
 > {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { ok: false, error: "No autorizado. Inicia sesión para continuar." };
-  }
-
-  const scope = await companyTenantService.resolveAuthorizedCompanyScope(
-    user.id,
-    supabase,
-    ["owner", "admin"]
-  );
-  if (!scope) {
-    return {
-      ok: false,
-      error: "Solo administradores de la empresa pueden configurar Facturapi Multi-RFC.",
-    };
-  }
-  return { ok: true, companyId: scope.companyId };
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action,
+    unauthenticatedMessage: "No autorizado. Inicia sesión para continuar.",
+    forbiddenMessage:
+      "Solo administradores de la empresa pueden configurar Facturapi Multi-RFC.",
+  });
+  if (!guard.ok) return { ok: false, error: guard.error };
+  return { ok: true, companyId: guard.companyId };
 }
 
 export async function getCompanyPacConfigAction(): Promise<
   ActionResult<CompanyPacPublicConfig | null>
 > {
-  const auth = await resolveAdminCompanyId();
+  const auth = await resolveAdminCompanyId("get_company_pac_config");
   if (!auth.ok) return { success: false, error: auth.error };
 
   try {
@@ -72,7 +61,8 @@ export async function provisionFacturapiOrgAction(
     };
   }
 
-  const auth = await resolveAdminCompanyId();
+  const auth = await resolveAdminCompanyId("provision_facturapi_org");
+
   if (!auth.ok) return { success: false, error: auth.error };
 
   try {
@@ -92,7 +82,7 @@ export async function provisionFacturapiOrgAction(
 export async function uploadCompanyCsdAction(
   formData: FormData
 ): Promise<ActionResult<CompanyPacPublicConfig>> {
-  const auth = await resolveAdminCompanyId();
+  const auth = await resolveAdminCompanyId("upload_company_csd");
   if (!auth.ok) return { success: false, error: auth.error };
 
   const cerFile = formData.get("cerFile");
@@ -128,7 +118,7 @@ export async function uploadCompanyCsdAction(
 export async function syncFacturapiOrgStatusAction(): Promise<
   ActionResult<CompanyPacPublicConfig>
 > {
-  const auth = await resolveAdminCompanyId();
+  const auth = await resolveAdminCompanyId("sync_facturapi_org_status");
   if (!auth.ok) return { success: false, error: auth.error };
 
   try {
@@ -153,7 +143,7 @@ export async function switchCompanyPacEnvironmentAction(
     return { success: false, error: "Ambiente PAC inválido (usa 'test' o 'live')." };
   }
 
-  const auth = await resolveAdminCompanyId();
+  const auth = await resolveAdminCompanyId("switch_company_pac_environment");
   if (!auth.ok) return { success: false, error: auth.error };
 
   try {
