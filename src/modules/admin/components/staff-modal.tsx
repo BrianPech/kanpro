@@ -46,7 +46,7 @@ import {
   createAdminStaffMember,
   updateAdminStaffMember,
   deleteAdminStaffMember,
-} from "@/app/(dashboard)/dashboard/admin/staff/actions";
+} from "@/modules/admin/actions/staff.actions";
 import {
   BarChart3,
   Briefcase,

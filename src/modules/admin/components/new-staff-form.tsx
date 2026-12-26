@@ -43,7 +43,7 @@ import {
   type AdminSubRole,
   type AdminPermissionKey,
 } from "@/modules/admin/types/staff";
-import { createAdminStaffMember } from "@/app/(dashboard)/dashboard/admin/staff/actions";
+import { createAdminStaffMember } from "@/modules/admin/actions/staff.actions";
 import { cn } from "@/lib/utils";
 
 const STEPS = [

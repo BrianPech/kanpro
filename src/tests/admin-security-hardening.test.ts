@@ -361,7 +361,7 @@ describe("Staff Actions (src/app/(dashboard)/dashboard/admin/staff/actions.ts)",
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -477,7 +477,7 @@ describe("Staff Actions (src/app/(dashboard)/dashboard/admin/staff/actions.ts)",
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     const result = await createAdminStaffMember({
@@ -571,7 +571,7 @@ describe("Staff Actions (src/app/(dashboard)/dashboard/admin/staff/actions.ts)",
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(

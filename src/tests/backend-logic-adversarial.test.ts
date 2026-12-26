@@ -76,7 +76,7 @@ describe("Adversarial Challenge 1: Account Collision & Silent Promotion Rejectio
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     // Act & Assert
@@ -160,7 +160,7 @@ describe("Adversarial Challenge 1: Account Collision & Silent Promotion Rejectio
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -229,7 +229,7 @@ describe("Adversarial Challenge 1: Account Collision & Silent Promotion Rejectio
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -266,7 +266,7 @@ describe("Adversarial Challenge 1: Account Collision & Silent Promotion Rejectio
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -325,7 +325,7 @@ describe("Adversarial Challenge 1: Account Collision & Silent Promotion Rejectio
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -408,7 +408,7 @@ describe("Adversarial Challenge 2: Compensatory Rollback Invariant", () => {
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -487,7 +487,7 @@ describe("Adversarial Challenge 2: Compensatory Rollback Invariant", () => {
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -558,7 +558,7 @@ describe("Adversarial Challenge 2: Compensatory Rollback Invariant", () => {
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -627,7 +627,7 @@ describe("Adversarial Challenge 2: Compensatory Rollback Invariant", () => {
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -683,7 +683,7 @@ describe("Adversarial Challenge 3: Executor Session Integrity & Server-Only Isol
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -725,7 +725,7 @@ describe("Adversarial Challenge 3: Executor Session Integrity & Server-Only Isol
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -763,7 +763,7 @@ describe("Adversarial Challenge 3: Executor Session Integrity & Server-Only Isol
     }));
 
     const { deleteAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(deleteAdminStaffMember(adminId)).rejects.toThrow(

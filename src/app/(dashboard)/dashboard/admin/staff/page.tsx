@@ -7,7 +7,7 @@ import {
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import { StaffDataTable } from "@/modules/admin/components/staff-data-table";
-import { getAdminStaffMembers } from "@/app/(dashboard)/dashboard/admin/staff/actions";
+import { getAdminStaffMembers } from "@/modules/admin/actions/staff.actions";
 
 export const metadata = {
   title: "Administradores y Staff | K'anPro Admin",

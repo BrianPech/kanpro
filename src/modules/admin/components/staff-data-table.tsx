@@ -62,7 +62,7 @@ import {
   EditStaffModal,
   DeleteStaffDialog,
 } from "@/modules/admin/components/staff-modal";
-import { toggleAdminStaffStatus } from "@/app/(dashboard)/dashboard/admin/staff/actions";
+import { toggleAdminStaffStatus } from "@/modules/admin/actions/staff.actions";
 import { cn } from "@/lib/utils";
 
 type RoleFilter = "all" | AdminSubRole;

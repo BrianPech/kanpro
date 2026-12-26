@@ -305,7 +305,7 @@ describe("K'anPro Admin Privilege Hardening — 12 Acceptance Criteria Security 
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -352,7 +352,7 @@ describe("K'anPro Admin Privilege Hardening — 12 Acceptance Criteria Security 
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
@@ -431,7 +431,7 @@ describe("K'anPro Admin Privilege Hardening — 12 Acceptance Criteria Security 
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     const result = await createAdminStaffMember({
@@ -514,7 +514,7 @@ describe("K'anPro Admin Privilege Hardening — 12 Acceptance Criteria Security 
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     const result = await createAdminStaffMember({
@@ -606,7 +606,7 @@ describe("K'anPro Admin Privilege Hardening — 12 Acceptance Criteria Security 
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     const result = await createAdminStaffMember({
@@ -699,7 +699,7 @@ describe("K'anPro Admin Privilege Hardening — 12 Acceptance Criteria Security 
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     // Act & Assert
@@ -789,7 +789,7 @@ describe("K'anPro Admin Privilege Hardening — 12 Acceptance Criteria Security 
     }));
 
     const { createAdminStaffMember } = await import(
-      "@/app/(dashboard)/dashboard/admin/staff/actions"
+      "@/modules/admin/actions/staff.actions"
     );
 
     await expect(
