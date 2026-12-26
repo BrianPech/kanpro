@@ -30,7 +30,7 @@ import {
   cancelEmployeeInvitation,
   resetCompanyAttendanceKiosk,
   type SupportCompanyInvitation,
-} from "@/app/(dashboard)/dashboard/admin/support/actions";
+} from "@/modules/admin/actions/support.actions";
 import { startImpersonating } from "@/lib/auth/impersonation";
 import {
   WrenchIcon,

@@ -31,7 +31,7 @@ import {
   updateTicketStatus,
   quickResetUserStatus,
   adjustCompanyCredits,
-} from "@/app/(dashboard)/dashboard/admin/support/actions";
+} from "@/modules/admin/actions/support.actions";
 import { startImpersonating } from "@/lib/auth/impersonation";
 import {
   SendIcon,

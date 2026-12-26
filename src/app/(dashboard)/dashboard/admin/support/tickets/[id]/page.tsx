@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getSupportTicketById } from "@/app/(dashboard)/dashboard/admin/support/actions";
+import { getSupportTicketById } from "@/modules/admin/actions/support.actions";
 import { TicketWorkbenchClient } from "@/modules/admin/components/ticket-workbench";
 import { Button } from "@/components/ui/button";
 import { ArrowLeftIcon } from "@/components/ui/icons";

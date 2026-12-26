@@ -78,7 +78,7 @@ import {
 } from "@/components/ui/select";
 
 import { startImpersonating } from "@/lib/auth/impersonation";
-import { createSupportTicket } from "@/app/(dashboard)/dashboard/admin/support/actions";
+import { createSupportTicket } from "@/modules/admin/actions/support.actions";
 import type {
   TicketCategory,
   TicketPriority,

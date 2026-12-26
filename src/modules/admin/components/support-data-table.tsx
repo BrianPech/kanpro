@@ -110,7 +110,7 @@ import { SupportToolsDrawer } from "@/modules/admin/components/support-tools-dra
 import {
   createSupportTicket,
   updateTicketStatus,
-} from "@/app/(dashboard)/dashboard/admin/support/actions";
+} from "@/modules/admin/actions/support.actions";
 
 function DragHandle({ id }: { id: string }) {
   const { attributes, listeners } = useSortable({ id });

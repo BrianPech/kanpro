@@ -46,7 +46,7 @@ describe("Admin Company Support & System Settings Test Suite", () => {
       }));
 
       const { getCompanyFullDiagnostic } = await import(
-        "@/app/(dashboard)/dashboard/admin/support/actions"
+        "@/modules/admin/actions/support.actions"
       );
 
       await expect(getCompanyFullDiagnostic("company-123")).rejects.toThrow(
@@ -143,7 +143,7 @@ describe("Admin Company Support & System Settings Test Suite", () => {
       }));
 
       const { getCompanyFullDiagnostic } = await import(
-        "@/app/(dashboard)/dashboard/admin/support/actions"
+        "@/modules/admin/actions/support.actions"
       );
 
       const diagnostic = await getCompanyFullDiagnostic(mockCompanyId);
@@ -182,7 +182,7 @@ describe("Admin Company Support & System Settings Test Suite", () => {
       }));
 
       const { resendEmployeeInvitation } = await import(
-        "@/app/(dashboard)/dashboard/admin/support/actions"
+        "@/modules/admin/actions/support.actions"
       );
 
       await expect(resendEmployeeInvitation("invitation-123")).rejects.toThrow(
@@ -248,7 +248,7 @@ describe("Admin Company Support & System Settings Test Suite", () => {
       }));
 
       const { resendEmployeeInvitation } = await import(
-        "@/app/(dashboard)/dashboard/admin/support/actions"
+        "@/modules/admin/actions/support.actions"
       );
 
       const beforeTime = Date.now() + 6 * 24 * 60 * 60 * 1000;
@@ -295,7 +295,7 @@ describe("Admin Company Support & System Settings Test Suite", () => {
       }));
 
       const { cancelEmployeeInvitation } = await import(
-        "@/app/(dashboard)/dashboard/admin/support/actions"
+        "@/modules/admin/actions/support.actions"
       );
 
       await expect(cancelEmployeeInvitation("inv-to-cancel")).rejects.toThrow(
@@ -375,7 +375,7 @@ describe("Admin Company Support & System Settings Test Suite", () => {
       }));
 
       const { cancelEmployeeInvitation } = await import(
-        "@/app/(dashboard)/dashboard/admin/support/actions"
+        "@/modules/admin/actions/support.actions"
       );
 
       const res = await cancelEmployeeInvitation(invitationId);

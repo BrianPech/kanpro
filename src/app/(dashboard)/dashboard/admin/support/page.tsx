@@ -1,5 +1,5 @@
 import { SupportDataTable } from "@/modules/admin/components/support-data-table";
-import { getSupportTickets } from "@/app/(dashboard)/dashboard/admin/support/actions";
+import { getSupportTickets } from "@/modules/admin/actions/support.actions";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
