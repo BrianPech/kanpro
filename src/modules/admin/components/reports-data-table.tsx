@@ -61,7 +61,7 @@ import {
   banUserAccount,
   toggleCompanyVerification,
   resolveReport,
-} from "@/app/(dashboard)/dashboard/admin/reports/actions";
+} from "@/modules/admin/actions/reports.actions";
 import {
   ShieldAlertIcon,
   BanIcon,

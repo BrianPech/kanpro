@@ -90,7 +90,7 @@ import {
   updateUserRole,
   toggleUserStatus,
   updateUserProfile,
-} from "@/app/(dashboard)/dashboard/admin/users/actions";
+} from "@/modules/admin/actions/users.actions";
 import { cn } from "@/lib/utils";
 
 export const accountSegmentSchema = z.enum([

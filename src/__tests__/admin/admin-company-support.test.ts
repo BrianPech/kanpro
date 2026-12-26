@@ -548,7 +548,7 @@ describe("Admin Company Support & System Settings Test Suite", () => {
       }));
 
       const { saveSystemSettings } = await import(
-        "@/app/(dashboard)/dashboard/admin/settings/actions"
+        "@/modules/admin/actions/settings.actions"
       );
 
       await expect(
@@ -602,7 +602,7 @@ describe("Admin Company Support & System Settings Test Suite", () => {
       }));
 
       const { saveSystemSettings, getSystemSettings } = await import(
-        "@/app/(dashboard)/dashboard/admin/settings/actions"
+        "@/modules/admin/actions/settings.actions"
       );
 
       const newSettings = {

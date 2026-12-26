@@ -58,7 +58,7 @@ import {
 import {
   getSystemSettings,
   saveSystemSettings,
-} from "@/app/(dashboard)/dashboard/admin/settings/actions"
+} from "@/modules/admin/actions/settings.actions"
 import {
   COMPANY_MODULES,
   DEFAULT_DEMO_ROLLOUT,

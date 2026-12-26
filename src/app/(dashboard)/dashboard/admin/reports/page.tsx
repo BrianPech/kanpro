@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getVacancyReports } from "./actions";
+import { getVacancyReports } from "@/modules/admin/actions/reports.actions";
 import { ReportsDataTable } from "@/modules/admin/components/reports-data-table";
 import {
   ShieldAlertIcon,
