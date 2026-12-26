@@ -34,7 +34,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 // Importar la Server Action después de definir los mocks correspondientes
-import { toggleCandidateVerification } from "@/app/(dashboard)/dashboard/admin/actions";
+import { toggleCandidateVerification } from "@/modules/admin/actions/verifications.actions";
 
 // -------------------------------------------------------------
 // 2. CLIENTE SUPABASE DE INTEGRACIÓN (BASE DE DATOS REAL LOCAL)

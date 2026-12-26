@@ -50,7 +50,7 @@ import {
   type ProfileDocumentItem,
   reviewCompanyVerification,
   reviewProfileDocument,
-} from "@/app/(dashboard)/dashboard/admin/verifications/actions";
+} from "@/modules/admin/actions/verifications.actions";
 
 interface CompanyAuditClientProps {
   company: PendingCompanyItem;

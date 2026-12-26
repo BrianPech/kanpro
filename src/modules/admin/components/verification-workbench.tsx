@@ -52,7 +52,7 @@ import {
   type PendingCandidateItem,
   reviewCandidateVerification,
   reviewProfileDocument,
-} from "@/app/(dashboard)/dashboard/admin/verifications/actions";
+} from "@/modules/admin/actions/verifications.actions";
 import {
   ArrowUpDown,
   CheckCircle2,

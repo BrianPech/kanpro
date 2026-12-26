@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getCompanyVerificationById, getCandidateVerificationById } from "../actions";
+import { getCompanyVerificationById, getCandidateVerificationById } from "@/modules/admin/actions/verifications.actions";
 import { CompanyAuditClient } from "@/modules/admin/components/company-audit-view";
 
 export const metadata = {

@@ -8,7 +8,7 @@ import {
 import {
   getCompanyVerifications,
   getCandidateVerifications,
-} from "./actions";
+} from "@/modules/admin/actions/verifications.actions";
 import { VerificationWorkbenchClient } from "@/modules/admin/components/verification-workbench";
 import { cn } from "@/lib/utils";
 
