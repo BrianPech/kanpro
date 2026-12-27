@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
 import {
+  BUSINESS_TIME_ZONE,
   calculateDailySalaryFromMonthly,
   formatMexicoDateShort,
   fromMonthlyEquivalentSalary,
@@ -24,6 +25,7 @@ import { calculatePunctualityRate } from "../utils/attendance-utils";
 import { LEAVE_TYPE_LABELS } from "./company-leaves";
 import { CompanyAreasService, isEmployeeInManagedScope } from "./company-areas";
 import type { CompanyMemberRole } from "../schemas/tenant.schema";
+import type { UploadDossierDocumentMetaInput } from "../schemas/dossier.schema";
 
 /**
  * Convierte una fecha o timestamp ISO a YYYY-MM-DD en la zona horaria de negocio.
@@ -840,5 +842,179 @@ function extractProfileDocumentPath(fileUrl: string | null | undefined): string 
   if (idx === -1) return null;
   const raw = fileUrl.slice(idx + marker.length).split("?")[0];
   return raw ? decodeURIComponent(raw) : null;
+}
+
+type DbDocumentType = Database["public"]["Enums"]["document_type"];
+
+const VALID_DB_DOCUMENT_TYPES = new Set<DbDocumentType>([
+  "ine_passport",
+  "curp",
+  "constancia_situacion_fiscal",
+  "proof_of_address",
+  "cv",
+  "cedula_profesional",
+  "titulo_profesional",
+  "acta_constitutiva",
+  "legal_power",
+  "legal_rep_id",
+  "imss_registry",
+  "repse",
+  "operating_license",
+  "work_certificate",
+  "recommendation_letter",
+  "course_certificate",
+  "work_photo",
+]);
+
+const DOSSIER_TO_DB_DOCUMENT_TYPE: Record<
+  EmployeeDocument["docType"],
+  DbDocumentType
+> = {
+  ine: "ine_passport",
+  curp: "curp",
+  rfc_sat: "constancia_situacion_fiscal",
+  nss: "imss_registry",
+  comprobante_domicilio: "proof_of_address",
+  contrato_laboral: "work_certificate",
+  carta_antecedentes: "recommendation_letter",
+  examen_medico: "work_certificate",
+  comprobante_estudios: "titulo_profesional",
+};
+
+function resolveDbDocumentType(
+  rawDocType: string | null | undefined
+): DbDocumentType {
+  const normalized = rawDocType?.trim() || "";
+  if (VALID_DB_DOCUMENT_TYPES.has(normalized as DbDocumentType)) {
+    return normalized as DbDocumentType;
+  }
+  if (normalized in DOSSIER_TO_DB_DOCUMENT_TYPE) {
+    return DOSSIER_TO_DB_DOCUMENT_TYPE[normalized as EmployeeDocument["docType"]];
+  }
+  return "work_certificate";
+}
+
+function resolveUiDocumentType(
+  dbDocType: DbDocumentType,
+  rawDocType: string | null | undefined
+): EmployeeDocument["docType"] {
+  const normalized = rawDocType?.trim() || "";
+  if (normalized in DOSSIER_TO_DB_DOCUMENT_TYPE) {
+    return normalized as EmployeeDocument["docType"];
+  }
+  return mapDbDocumentTypeToDossierDocType(dbDocType);
+}
+
+/**
+ * Carga un documento a la bóveda privada 'profile_documents' e indexa su registro
+ * verificando estrictamente la pertenencia del colaborador a la empresa activa.
+ */
+export async function uploadEmployeeDossierDocument(
+  supabase: SupabaseClient<Database>,
+  companyId: string,
+  meta: UploadDossierDocumentMetaInput,
+  file: File
+): Promise<EmployeeDocument> {
+  const dbDocType = resolveDbDocumentType(meta.docType);
+  const uiDocType = resolveUiDocumentType(dbDocType, meta.docType);
+
+  const { data: employeeRecord, error: empLookupError } = await supabase
+    .from("company_employees")
+    .select("id, employee_id, company_id")
+    .eq("company_id", companyId)
+    .or(`id.eq.${meta.employeeId},employee_id.eq.${meta.employeeId}`)
+    .maybeSingle();
+
+  if (empLookupError || !employeeRecord) {
+    throw new Error("El colaborador no pertenece a la empresa activa.");
+  }
+
+  if (
+    meta.candidateId &&
+    employeeRecord.employee_id &&
+    employeeRecord.employee_id !== meta.candidateId
+  ) {
+    throw new Error("El candidato no corresponde al colaborador seleccionado.");
+  }
+
+  if (meta.candidateId && !employeeRecord.employee_id) {
+    throw new Error(
+      "El colaborador no tiene una cuenta vinculada para asociar el candidato indicado."
+    );
+  }
+
+  const verifiedOwnerId = employeeRecord.employee_id ?? null;
+  const targetOwnerId = verifiedOwnerId || employeeRecord.id;
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const storagePath = `dossiers/${companyId}/${targetOwnerId}/${Date.now()}_${safeName}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("profile_documents")
+    .upload(storagePath, file, {
+      cacheControl: "3600",
+      upsert: true,
+    });
+
+  if (uploadError) {
+    console.error("Storage upload error:", uploadError);
+    throw new Error(
+      "Error al almacenar el archivo en la bóveda digital de Supabase."
+    );
+  }
+
+  const { data: signedUrlData, error: signedUrlError } = await supabase.storage
+    .from("profile_documents")
+    .createSignedUrl(storagePath, 3600);
+
+  if (signedUrlError || !signedUrlData?.signedUrl) {
+    console.error("Storage signed URL error:", signedUrlError);
+    throw new Error("No se pudo generar una URL firmada para el documento.");
+  }
+
+  let docId = `doc-${Date.now()}`;
+  if (verifiedOwnerId) {
+    const { data: insertedDoc, error: insertError } = await supabase
+      .from("profile_documents")
+      .insert({
+        owner_id: verifiedOwnerId,
+        company_id: companyId,
+        doc_type: dbDocType,
+        file_name: file.name,
+        file_url: storagePath,
+        file_size_bytes: file.size,
+        status: "approved",
+      })
+      .select("id")
+      .maybeSingle();
+
+    if (insertError || !insertedDoc?.id) {
+      await supabase.storage
+        .from("profile_documents")
+        .remove([storagePath])
+        .catch(() => undefined);
+      throw new Error(
+        insertError?.message ||
+          "No se pudo indexar el documento en el expediente."
+      );
+    }
+
+    docId = insertedDoc.id;
+  }
+
+  return {
+    id: docId,
+    docType: uiDocType,
+    title: meta.title,
+    fileName: file.name,
+    fileUrl: signedUrlData.signedUrl,
+    fileSizeBytes: file.size,
+    uploadedAt: new Date().toLocaleDateString("es-MX", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: BUSINESS_TIME_ZONE,
+    }),
+    status: "validado",
+  };
 }
 

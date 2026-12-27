@@ -11,6 +11,7 @@ import {
   respondToLeaveRequestSchema,
   createCompanyLeaveSchema,
   leaveReferenceSchema,
+  updateLeaveApprovalModeSchema,
   type RespondToLeaveRequestInput,
   type CreateCompanyLeaveInput,
 } from "../schemas/leaves.schema";
@@ -136,8 +137,12 @@ export async function createCompanyLeaveAction(
 export async function updateCompanyLeaveApprovalModeAction(
   mode: LeaveApprovalMode
 ): Promise<ActionResponse<{ mode: LeaveApprovalMode }>> {
-  if (mode !== "single_step" && mode !== "two_step") {
-    return { success: false, error: "Modo de aprobación inválido." };
+  const parsed = updateLeaveApprovalModeSchema.safeParse({ mode });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Modo de aprobación inválido.",
+    };
   }
 
   const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
@@ -147,24 +152,27 @@ export async function updateCompanyLeaveApprovalModeAction(
     return { success: false, error: guard.error };
   }
 
-  const { error } = await guard.supabase
-    .from("company_profiles")
-    .update({ leave_approval_config: { approvalMode: mode } })
-    .eq("id", guard.companyId);
-
-  if (error) {
+  try {
+    const service = new CompanyLeavesService(guard.supabase);
+    const result = await service.updateLeaveApprovalMode(
+      guard.companyId,
+      parsed.data.mode
+    );
+    revalidatePath("/dashboard/company/leaves");
+    return { success: true, data: result };
+  } catch (error: unknown) {
     return {
       success: false,
       error: sanitizeActionError(
-        new Error(error.message),
+        error,
         "No se pudo guardar el modo de aprobación.",
-        { action: "updateCompanyLeaveApprovalModeAction", correlationId: guard.correlationId }
+        {
+          action: "updateCompanyLeaveApprovalModeAction",
+          correlationId: guard.correlationId,
+        }
       ),
     };
   }
-
-  revalidatePath("/dashboard/company/leaves");
-  return { success: true, data: { mode } };
 }
 
 /**

@@ -510,4 +510,20 @@ export class CompanyLeavesService {
       console.error("Error notifying HR of visto bueno:", notifErr);
     }
   }
+
+  async updateLeaveApprovalMode(
+    companyId: string,
+    mode: LeaveApprovalMode
+  ): Promise<{ mode: LeaveApprovalMode }> {
+    const { error } = await this.supabase
+      .from("company_profiles")
+      .update({ leave_approval_config: { approvalMode: mode } })
+      .eq("id", companyId);
+
+    if (error) {
+      throw new Error(error.message || "No se pudo guardar el modo de aprobación.");
+    }
+
+    return { mode };
+  }
 }

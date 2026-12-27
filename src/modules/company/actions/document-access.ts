@@ -11,8 +11,6 @@ import {
   getDocumentAccessStatusSchema,
   getAuthorizedDocumentsSchema,
   getCandidateCvDocumentSchema,
-  type RequestDocumentAccessInput,
-  type RespondDocumentAccessInput,
 } from "../schemas/document-access.schema";
 import {
   CompanyDocumentAccessService,
@@ -154,10 +152,19 @@ export async function respondDocumentAccessRequest(
 /**
  * Gets document access status for a specific application.
  */
-export async function getDocumentAccessStatus(applicationId: string) {
+export async function getDocumentAccessStatus(applicationId: string): Promise<
+  | {
+      success: true;
+      data: Database["public"]["Tables"]["document_access_requests"]["Row"] | null;
+    }
+  | { success: false; error: string }
+> {
   const parsed = getDocumentAccessStatusSchema.safeParse({ applicationId });
   if (!parsed.success) {
-    return null;
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "ID de postulación inválido.",
+    };
   }
 
   const supabase = await createClient();
@@ -167,53 +174,26 @@ export async function getDocumentAccessStatus(applicationId: string) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return null;
+    return { success: false, error: "No autorizado." };
   }
 
-  // Validar que la postulación pertenezca a la empresa autenticada o al candidato en sesión
-  const { data: application, error: appError } = await supabase
-    .from("applications")
-    .select(`
-      id,
-      candidate_id,
-      vacancies (
-        company_id,
-        recruiter_id
-      )
-    `)
-    .eq("id", parsed.data.applicationId)
-    .maybeSingle();
-
-  if (appError || !application) {
-    return null;
+  try {
+    const data =
+      await CompanyDocumentAccessService.resolveAuthorizedDocumentAccessStatus(
+        supabase,
+        user.id,
+        parsed.data.applicationId
+      );
+    return { success: true, data };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "No se pudo consultar el estado de acceso documental.",
+    };
   }
-
-  const vacancy = Array.isArray(application.vacancies)
-    ? application.vacancies[0]
-    : application.vacancies;
-
-  const isCandidate = application.candidate_id === user.id;
-  let isCompany = Boolean(
-    vacancy && (vacancy.company_id === user.id || vacancy.recruiter_id === user.id)
-  );
-  if (!isCompany && vacancy?.company_id) {
-    const memberRole = await companyTenantService.verifyUserMembership(
-      user.id,
-      vacancy.company_id,
-      supabase
-    );
-    isCompany = Boolean(memberRole);
-  }
-
-  if (!isCandidate && !isCompany) {
-    return null;
-  }
-
-  return await CompanyDocumentAccessService.getDocumentAccessStatus(
-    supabase,
-    parsed.data.applicationId,
-    isCompany ? vacancy?.company_id || user.id : undefined
-  );
 }
 
 /**

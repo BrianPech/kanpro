@@ -451,7 +451,8 @@ export function ApplicationsInbox({
     async function loadDocStatus() {
       if (selectedApplicant?.id) {
         try {
-          const docReq = await getDocumentAccessStatus(selectedApplicant.id);
+          const docRes = await getDocumentAccessStatus(selectedApplicant.id);
+          const docReq = docRes.success ? docRes.data : null;
           if (docReq) {
             setDocAccessState({ status: docReq.status, id: docReq.id });
           } else {

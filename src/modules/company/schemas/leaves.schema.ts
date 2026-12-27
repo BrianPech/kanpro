@@ -41,6 +41,17 @@ export const leaveReferenceSchema = z.object({
   requestId: z.string().min(1, "El ID de la solicitud es requerido"),
 });
 
+export const leaveApprovalModeSchema = z.enum(["single_step", "two_step"], {
+  message: "Modo de aprobación inválido.",
+});
+
+export const updateLeaveApprovalModeSchema = z.object({
+  mode: leaveApprovalModeSchema,
+});
+
 export type RespondToLeaveRequestInput = z.infer<typeof respondToLeaveRequestSchema>;
 export type CreateCompanyLeaveInput = z.infer<typeof createCompanyLeaveSchema>;
 export type LeaveReferenceInput = z.infer<typeof leaveReferenceSchema>;
+export type UpdateLeaveApprovalModeInput = z.infer<
+  typeof updateLeaveApprovalModeSchema
+>;

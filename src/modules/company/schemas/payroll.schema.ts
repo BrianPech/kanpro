@@ -278,6 +278,69 @@ export const accountingAccountsConfigSchema = z.object({
 
 export type AccountingAccountsConfigInput = z.infer<typeof accountingAccountsConfigSchema>;
 
+export const payrollDownloadFormatSchema = z.enum(["pdf", "xml", "zip"], {
+  message: "Formato de descarga inválido (usa 'pdf', 'xml' o 'zip').",
+});
+
+export const getPayrollItemDownloadUrlSchema = z.object({
+  itemId: z.string().uuid("Identificador de recibo inválido."),
+  format: payrollDownloadFormatSchema.default("pdf"),
+});
+
+export type GetPayrollItemDownloadUrlInput = z.infer<
+  typeof getPayrollItemDownloadUrlSchema
+>;
+
+export const sendPayrollItemEmailSchema = z.object({
+  itemId: z.string().uuid("Identificador de recibo inválido."),
+  email: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined))
+    .refine(
+      (v) => v === undefined || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+      { message: "Correo electrónico inválido." }
+    ),
+});
+
+export type SendPayrollItemEmailInput = z.infer<typeof sendPayrollItemEmailSchema>;
+
+export const annualIsrCalculationSchema = z.object({
+  fiscalYear: z.coerce
+    .number()
+    .int("Ejercicio fiscal inválido.")
+    .min(2020, "Ejercicio fiscal inválido.")
+    .max(2100, "Ejercicio fiscal inválido."),
+});
+
+export type AnnualIsrCalculationInput = z.infer<typeof annualIsrCalculationSchema>;
+
+export const createAnnualIsrPayrollRunSchema = z.object({
+  fiscalYear: z.coerce
+    .number()
+    .int("Ejercicio fiscal inválido.")
+    .min(2020, "Ejercicio fiscal inválido.")
+    .max(2100, "Ejercicio fiscal inválido."),
+  payoutDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha de pago inválido (YYYY-MM-DD).")
+    .optional(),
+});
+
+export type CreateAnnualIsrPayrollRunInput = z.infer<
+  typeof createAnnualIsrPayrollRunSchema
+>;
+
+export const payrollReceiptsZipParamSchema = z.object({
+  payrollId: z.string().uuid("Identificador de nómina inválido."),
+});
+
+export type PayrollReceiptsZipParamInput = z.infer<
+  typeof payrollReceiptsZipParamSchema
+>;
+
 export type CreateSettlementPayrollRunInput = z.infer<typeof createSettlementPayrollRunSchema>;
 export type EmployeeFiscalMinimalInput = z.infer<typeof employeeFiscalMinimalSchema>;
 export type AdjustBonusesInput = z.infer<typeof adjustBonusesSchema>;

@@ -2,7 +2,6 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { companyTenantService } from "../services/company-tenant.service";
 import {
   COMPANY_ADMIN_ROLES,
   requireCompanyActionScope,
@@ -82,65 +81,16 @@ export async function recordAttendanceCheckInAction(
   }
 
   try {
-    let resolvedCompanyId: string | null = null;
-
-    const empTable = supabase.from("company_employees");
-    if (empTable?.select) {
-      const empQuery = empTable
-        .select("id, company_id, employee_id, status")
-        .eq("id", parsed.data.employeeId);
-      const { data: employeeRecord } = await (empQuery.maybeSingle
-        ? empQuery.maybeSingle()
-        : empQuery.single());
-
-      if (!employeeRecord?.company_id) {
-        return {
-          success: false,
-          error: "Colaborador no encontrado en la plantilla de la empresa.",
-        };
-      }
-
-      if (
-        employeeRecord.status &&
-        employeeRecord.status !== "active" &&
-        employeeRecord.status !== "onboarding"
-      ) {
-        return {
-          success: false,
-          error: "Colaborador inactivo en la plantilla de la empresa.",
-        };
-      }
-
-      const memberRole = await companyTenantService.verifyUserMembership(
-        user.id,
-        employeeRecord.company_id,
-        supabase
-      );
-      const isCompanyAdmin =
-        employeeRecord.company_id === user.id ||
-        memberRole === "owner" ||
-        memberRole === "admin";
-      const isLinkedEmployee = employeeRecord.employee_id === user.id;
-
-      if (!isCompanyAdmin && !isLinkedEmployee) {
-        return {
-          success: false,
-          error: "No tienes autorización para registrar asistencia de este colaborador.",
-        };
-      }
-
-      resolvedCompanyId = employeeRecord.company_id;
-    }
-
-    if (!resolvedCompanyId) {
-      return {
-        success: false,
-        error: "No se pudo verificar la empresa del colaborador.",
-      };
-    }
-
     const service = new CompanyAttendanceService(supabase);
-    const result = await service.recordMobileCheckIn(resolvedCompanyId, parsed.data);
+    const resolvedCompanyId =
+      await service.resolveAuthorizedEmployeeCheckInCompany(
+        user.id,
+        parsed.data.employeeId
+      );
+    const result = await service.recordMobileCheckIn(
+      resolvedCompanyId,
+      parsed.data
+    );
 
     revalidatePath("/dashboard/company/attendance");
     revalidatePath("/dashboard/company");

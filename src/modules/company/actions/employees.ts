@@ -734,21 +734,11 @@ export async function registerDirectEmployeeAction(
   }
   const { supabase, user, companyId: companyScopeId } = guard;
 
-  // Verificar que el usuario tenga rol de empresa activa antes de usar privilegios administrativos
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile || profile.role !== "company" || profile.status === "suspended") {
-    return {
-      success: false,
-      error: "Acceso denegado: Solo empresas activas pueden registrar colaboradores directamente.",
-    };
-  }
-
   try {
+    await CompanyEmployeeService.assertActiveCompanyActorProfile(
+      supabase,
+      user.id
+    );
     const adminClient = createAdminClient();
     const result = await CompanyEmployeeService.registerDirectEmployee(
       adminClient,

@@ -8,6 +8,10 @@ import {
 } from "./_shared/action-guard";
 import {
   accountingAccountsConfigSchema,
+  annualIsrCalculationSchema,
+  createAnnualIsrPayrollRunSchema,
+  getPayrollItemDownloadUrlSchema,
+  sendPayrollItemEmailSchema,
   adjustBonusesSchema,
   dispersePayrollPeriodSchema,
   updateEmployeeBankDetailsSchema,
@@ -21,7 +25,6 @@ import {
   type AdjustBonusesInput,
   type DispersePayrollInput,
   type DispersePayrollPeriodInput,
-  type UpdateEmployeeBankDetailsInput,
   type UpdateEmployeeInfonavitInput,
   type ClosePayrollPeriodInput,
   type StampPayrollPeriodInput,
@@ -36,14 +39,10 @@ import {
   type StampPayrollPeriodResult,
 } from "../services/company-payroll";
 import { resolvePacProviderForCompany } from "../services/pac-provider.factory";
-import { FacturapiDeliveryService } from "../services/facturapi-delivery.service";
+import { PayrollDeliveryAccountingService } from "../services/payroll-delivery-accounting.service";
 import { AnnualIsrAdjustmentService } from "../services/annual-isr-adjustment.service";
 import type { AnnualIsrAdjustmentSummary } from "../utils/annual-isr-adjustment";
-import {
-  DEFAULT_ACCOUNTING_ACCOUNTS,
-  type AccountingAccountsConfig,
-} from "../utils/payroll-accounting-exporter";
-import type { Json } from "@/types/supabase";
+import type { AccountingAccountsConfig } from "../utils/payroll-accounting-exporter";
 
 interface ActionResponse<T> {
   success: boolean;
@@ -486,9 +485,16 @@ export async function getPayrollItemOfficialDownloadUrlAction(rawInput: {
   itemId: string;
   format?: "pdf" | "xml" | "zip";
 }): Promise<ActionResponse<{ url: string; filename: string }>> {
-  const parsed = stampPayrollItemSchema.safeParse({ itemId: rawInput.itemId });
+  const parsed = getPayrollItemDownloadUrlSchema.safeParse({
+    itemId: rawInput.itemId,
+    format: rawInput.format ?? "pdf",
+  });
   if (!parsed.success) {
-    return { success: false, error: "Identificador de recibo inválido." };
+    return {
+      success: false,
+      error:
+        parsed.error.issues[0]?.message || "Identificador de recibo inválido.",
+    };
   }
 
   const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
@@ -496,31 +502,14 @@ export async function getPayrollItemOfficialDownloadUrlAction(rawInput: {
   });
   if (!guard.ok) return { success: false, error: guard.error };
 
-  const format =
-    rawInput.format === "xml" || rawInput.format === "zip" ? rawInput.format : "pdf";
-
-  const { data: item } = await guard.supabase
-    .from("company_payroll_items")
-    .select("id, facturapi_invoice_id")
-    .eq("id", parsed.data.itemId)
-    .eq("company_id", guard.companyId)
-    .maybeSingle();
-
-  if (!item?.facturapi_invoice_id) {
-    return {
-      success: false,
-      error: "Este recibo aún no tiene un CFDI timbrado en Facturapi.",
-    };
-  }
-
   try {
-    const delivery = new FacturapiDeliveryService();
-    const res = await delivery.getOfficialDownloadUrl(
+    const service = new PayrollDeliveryAccountingService(guard.supabase);
+    const data = await service.getOfficialItemDownloadUrl(
       guard.companyId,
-      item.facturapi_invoice_id,
-      format
+      parsed.data.itemId,
+      parsed.data.format
     );
-    return { success: true, data: { url: res.url, filename: res.filename } };
+    return { success: true, data };
   } catch (error) {
     return {
       success: false,
@@ -539,9 +528,13 @@ export async function sendPayrollItemByEmailAction(rawInput: {
   itemId: string;
   email?: string;
 }): Promise<ActionResponse<{ email?: string }>> {
-  const parsed = stampPayrollItemSchema.safeParse({ itemId: rawInput.itemId });
+  const parsed = sendPayrollItemEmailSchema.safeParse(rawInput);
   if (!parsed.success) {
-    return { success: false, error: "Identificador de recibo inválido." };
+    return {
+      success: false,
+      error:
+        parsed.error.issues[0]?.message || "Identificador de recibo inválido.",
+    };
   }
 
   const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
@@ -549,49 +542,14 @@ export async function sendPayrollItemByEmailAction(rawInput: {
   });
   if (!guard.ok) return { success: false, error: guard.error };
 
-  const { data: item } = await guard.supabase
-    .from("company_payroll_items")
-    .select("id, employee_id, facturapi_invoice_id")
-    .eq("id", parsed.data.itemId)
-    .eq("company_id", guard.companyId)
-    .maybeSingle();
-
-  if (!item?.facturapi_invoice_id) {
-    return {
-      success: false,
-      error: "Este recibo aún no está timbrado en Facturapi.",
-    };
-  }
-
-  let targetEmail = rawInput.email?.trim() || undefined;
-  if (targetEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-    return { success: false, error: "Correo electrónico inválido." };
-  }
-  if (!targetEmail) {
-    const { data: emp } = await guard.supabase
-      .from("company_employees")
-      .select("email")
-      .eq("id", item.employee_id)
-      .eq("company_id", guard.companyId)
-      .maybeSingle();
-    targetEmail = emp?.email?.trim() || undefined;
-  }
-
-  if (!targetEmail) {
-    return {
-      success: false,
-      error: "El colaborador no tiene correo electrónico registrado.",
-    };
-  }
-
   try {
-    const delivery = new FacturapiDeliveryService();
-    const res = await delivery.sendInvoiceByEmail(
+    const service = new PayrollDeliveryAccountingService(guard.supabase);
+    const data = await service.sendItemByEmail(
       guard.companyId,
-      item.facturapi_invoice_id,
-      targetEmail
+      parsed.data.itemId,
+      parsed.data.email
     );
-    return { success: true, data: { email: res.email } };
+    return { success: true, data };
   } catch (error) {
     return {
       success: false,
@@ -616,7 +574,9 @@ export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
     failed: Array<{ itemId: string; employeeName: string; error: string }>;
   }>
 > {
-  const parsed = stampPayrollPeriodSchema.safeParse({ payrollId: rawInput.payrollId });
+  const parsed = stampPayrollPeriodSchema.safeParse({
+    payrollId: rawInput.payrollId,
+  });
   if (!parsed.success) {
     return { success: false, error: "Identificador de nómina inválido." };
   }
@@ -626,60 +586,24 @@ export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
   });
   if (!guard.ok) return { success: false, error: guard.error };
 
-  const { data: items } = await guard.supabase
-    .from("company_payroll_items")
-    .select("id, employee_id, employee_name, facturapi_invoice_id, cfdi_status")
-    .eq("payroll_id", parsed.data.payrollId)
-    .eq("company_id", guard.companyId)
-    .eq("cfdi_status", "timbrado");
-
-  const stampedItems = items ?? [];
-  if (stampedItems.length === 0) {
-    return {
-      success: false,
-      error: "No hay recibos timbrados en este periodo para enviar por correo.",
-    };
-  }
-
-  const employeeIds = Array.from(new Set(stampedItems.map((row) => row.employee_id)));
-  const { data: employees } = await guard.supabase
-    .from("company_employees")
-    .select("id, email")
-    .eq("company_id", guard.companyId)
-    .in("id", employeeIds);
-
-  const emailByEmployeeId = new Map(
-    (employees ?? []).map((emp) => [emp.id, emp.email ?? null])
-  );
-
   try {
-    const delivery = new FacturapiDeliveryService();
-    const batch = await delivery.sendBatchInvoicesByEmail(
+    const service = new PayrollDeliveryAccountingService(guard.supabase);
+    const data = await service.sendPeriodReceiptsByEmail(
       guard.companyId,
-      stampedItems.map((row) => ({
-        itemId: row.id,
-        employeeName: row.employee_name,
-        facturapiInvoiceId: row.facturapi_invoice_id,
-        email: emailByEmployeeId.get(row.employee_id) ?? null,
-      }))
+      parsed.data.payrollId
     );
-
-    return {
-      success: true,
-      data: {
-        sentCount: batch.sentCount,
-        skippedCount: batch.skippedCount,
-        failedCount: batch.failed.length,
-        failed: batch.failed,
-      },
-    };
+    return { success: true, data };
   } catch (error) {
     return {
       success: false,
-      error: sanitizeActionError(error, "No se pudo completar el envío masivo de recibos.", {
-        action: "sendPayrollPeriodReceiptsByEmailAction",
-        correlationId: guard.correlationId,
-      }),
+      error: sanitizeActionError(
+        error,
+        "No se pudo completar el envío masivo de recibos.",
+        {
+          action: "sendPayrollPeriodReceiptsByEmailAction",
+          correlationId: guard.correlationId,
+        }
+      ),
     };
   }
 }
@@ -691,9 +615,12 @@ export async function sendPayrollPeriodReceiptsByEmailAction(rawInput: {
 export async function calculateAnnualIsrAdjustmentAction(rawInput: {
   fiscalYear: number;
 }): Promise<ActionResponse<AnnualIsrAdjustmentSummary>> {
-  const year = Math.trunc(Number(rawInput.fiscalYear));
-  if (!Number.isFinite(year) || year < 2020 || year > 2100) {
-    return { success: false, error: "Ejercicio fiscal inválido." };
+  const parsed = annualIsrCalculationSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Ejercicio fiscal inválido.",
+    };
   }
 
   const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
@@ -703,15 +630,22 @@ export async function calculateAnnualIsrAdjustmentAction(rawInput: {
 
   try {
     const service = new AnnualIsrAdjustmentService(guard.supabase);
-    const summary = await service.computeForYear(guard.companyId, year);
+    const summary = await service.computeForYear(
+      guard.companyId,
+      parsed.data.fiscalYear
+    );
     return { success: true, data: summary };
   } catch (error) {
     return {
       success: false,
-      error: sanitizeActionError(error, "No se pudo calcular el Ajuste Anual de ISR.", {
-        action: "calculateAnnualIsrAdjustmentAction",
-        correlationId: guard.correlationId,
-      }),
+      error: sanitizeActionError(
+        error,
+        "No se pudo calcular el Ajuste Anual de ISR.",
+        {
+          action: "calculateAnnualIsrAdjustmentAction",
+          correlationId: guard.correlationId,
+        }
+      ),
     };
   }
 }
@@ -731,14 +665,19 @@ export async function createAnnualIsrPayrollRunAction(rawInput: {
     totalInFavor: number;
   }>
 > {
-  const year = Math.trunc(Number(rawInput.fiscalYear));
-  if (!Number.isFinite(year) || year < 2020 || year > 2100) {
-    return { success: false, error: "Ejercicio fiscal inválido." };
+  const parsed = createAnnualIsrPayrollRunSchema.safeParse({
+    fiscalYear: rawInput.fiscalYear,
+    payoutDate: rawInput.payoutDate?.trim() || undefined,
+  });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Ejercicio fiscal inválido.",
+    };
   }
+
   const payoutDate =
-    rawInput.payoutDate && /^\d{4}-\d{2}-\d{2}$/.test(rawInput.payoutDate)
-      ? rawInput.payoutDate
-      : `${year}-12-31`;
+    parsed.data.payoutDate ?? `${parsed.data.fiscalYear}-12-31`;
 
   const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
     action: "createAnnualIsrPayrollRunAction",
@@ -749,7 +688,7 @@ export async function createAnnualIsrPayrollRunAction(rawInput: {
     const service = new AnnualIsrAdjustmentService(guard.supabase);
     const result = await service.createExtraordinaryRun({
       companyId: guard.companyId,
-      fiscalYear: year,
+      fiscalYear: parsed.data.fiscalYear,
       payoutDate,
     });
     revalidatePath("/dashboard/company/payroll");
@@ -760,7 +699,10 @@ export async function createAnnualIsrPayrollRunAction(rawInput: {
       error: sanitizeActionError(
         error,
         "No se pudo generar la corrida extraordinaria de Ajuste Anual.",
-        { action: "createAnnualIsrPayrollRunAction", correlationId: guard.correlationId }
+        {
+          action: "createAnnualIsrPayrollRunAction",
+          correlationId: guard.correlationId,
+        }
       ),
     };
   }
@@ -778,31 +720,20 @@ export async function getCompanyAccountingAccountsAction(): Promise<
   if (!guard.ok) return { success: false, error: guard.error };
 
   try {
-    const { data } = await guard.supabase
-      .from("company_profiles")
-      .select("payroll_impact_config")
-      .eq("id", guard.companyId)
-      .maybeSingle();
-
-    const rawConfig =
-      data?.payroll_impact_config &&
-      typeof data.payroll_impact_config === "object" &&
-      !Array.isArray(data.payroll_impact_config)
-        ? (data.payroll_impact_config as Record<string, unknown>)
-        : {};
-
-    const parsed = accountingAccountsConfigSchema.safeParse(rawConfig.accountingAccounts);
-    return {
-      success: true,
-      data: parsed.success ? parsed.data : DEFAULT_ACCOUNTING_ACCOUNTS,
-    };
+    const service = new PayrollDeliveryAccountingService(guard.supabase);
+    const data = await service.getAccountingAccounts(guard.companyId);
+    return { success: true, data };
   } catch (error) {
     return {
       success: false,
-      error: sanitizeActionError(error, "No se pudieron cargar las cuentas contables.", {
-        action: "getCompanyAccountingAccountsAction",
-        correlationId: guard.correlationId,
-      }),
+      error: sanitizeActionError(
+        error,
+        "No se pudieron cargar las cuentas contables.",
+        {
+          action: "getCompanyAccountingAccountsAction",
+          correlationId: guard.correlationId,
+        }
+      ),
     };
   }
 }
@@ -817,7 +748,9 @@ export async function saveCompanyAccountingAccountsAction(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message || "Verifica los números de cuenta contable.",
+      error:
+        parsed.error.issues[0]?.message ||
+        "Verifica los números de cuenta contable.",
     };
   }
 
@@ -827,52 +760,24 @@ export async function saveCompanyAccountingAccountsAction(
   if (!guard.ok) return { success: false, error: guard.error };
 
   try {
-    const { data: current } = await guard.supabase
-      .from("company_profiles")
-      .select("payroll_impact_config")
-      .eq("id", guard.companyId)
-      .maybeSingle();
-
-    const existingObj =
-      current?.payroll_impact_config &&
-      typeof current.payroll_impact_config === "object" &&
-      !Array.isArray(current.payroll_impact_config)
-        ? (current.payroll_impact_config as Record<string, unknown>)
-        : {};
-
-    const nextConfig = {
-      ...existingObj,
-      accountingAccounts: parsed.data,
-    } as unknown as Json;
-
-    const { error } = await guard.supabase
-      .from("company_profiles")
-      .update({
-        payroll_impact_config: nextConfig,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", guard.companyId);
-
-    if (error) {
-      return {
-        success: false,
-        error: sanitizeActionError(
-          new Error(error.message),
-          "No se pudieron guardar las cuentas contables.",
-          { action: "saveCompanyAccountingAccountsAction", correlationId: guard.correlationId }
-        ),
-      };
-    }
-
+    const service = new PayrollDeliveryAccountingService(guard.supabase);
+    const data = await service.saveAccountingAccounts(
+      guard.companyId,
+      parsed.data
+    );
     revalidatePath("/dashboard/company/payroll");
-    return { success: true, data: parsed.data };
+    return { success: true, data };
   } catch (error) {
     return {
       success: false,
-      error: sanitizeActionError(error, "No se pudieron guardar las cuentas contables.", {
-        action: "saveCompanyAccountingAccountsAction",
-        correlationId: guard.correlationId,
-      }),
+      error: sanitizeActionError(
+        error,
+        "No se pudieron guardar las cuentas contables.",
+        {
+          action: "saveCompanyAccountingAccountsAction",
+          correlationId: guard.correlationId,
+        }
+      ),
     };
   }
 }

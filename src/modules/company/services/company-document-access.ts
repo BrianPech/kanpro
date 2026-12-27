@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
+import { companyTenantService } from "./company-tenant.service";
 import type {
   RequestDocumentAccessInput,
   RespondDocumentAccessInput,
@@ -140,6 +141,61 @@ export class CompanyDocumentAccessService {
     }
 
     return { success: true };
+  }
+
+  /**
+   * Resuelve el estado de acceso documental validando que el usuario autenticado
+   * sea el candidato dueño de la postulación o un miembro autorizado de la empresa.
+   */
+  static async resolveAuthorizedDocumentAccessStatus(
+    supabase: SupabaseClient<Database>,
+    userId: string,
+    applicationId: string
+  ): Promise<Database["public"]["Tables"]["document_access_requests"]["Row"] | null> {
+    const { data: application, error: appError } = await supabase
+      .from("applications")
+      .select(`
+        id,
+        candidate_id,
+        vacancies (
+          company_id,
+          recruiter_id
+        )
+      `)
+      .eq("id", applicationId)
+      .maybeSingle();
+
+    if (appError || !application) {
+      return null;
+    }
+
+    const vacancy = Array.isArray(application.vacancies)
+      ? application.vacancies[0]
+      : application.vacancies;
+
+    const isCandidate = application.candidate_id === userId;
+    let isCompany = Boolean(
+      vacancy &&
+        (vacancy.company_id === userId || vacancy.recruiter_id === userId)
+    );
+    if (!isCompany && vacancy?.company_id) {
+      const memberRole = await companyTenantService.verifyUserMembership(
+        userId,
+        vacancy.company_id,
+        supabase
+      );
+      isCompany = Boolean(memberRole);
+    }
+
+    if (!isCandidate && !isCompany) {
+      return null;
+    }
+
+    return this.getDocumentAccessStatus(
+      supabase,
+      applicationId,
+      isCompany ? vacancy?.company_id || userId : undefined
+    );
   }
 
   /**

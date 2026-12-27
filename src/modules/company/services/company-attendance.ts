@@ -22,6 +22,7 @@ import {
 } from "../strategies/company-policies.parser";
 import { resolveEffectiveTolerance } from "../strategies/punctuality-policy.engine";
 import { GEO_CONFIG, getCitiesList } from "@/config/geo";
+import { companyTenantService } from "./company-tenant.service";
 import type {
   MobileCheckInInput,
   ManualAttendanceInput,
@@ -549,7 +550,31 @@ export class CompanyAttendanceService {
       return this.buildEmptyAttendanceResponse(todayStr, branchConfig, companyId);
     }
 
-    const branchTable = this.supabase.from("company_branches") as any;
+    const branchTable = this.supabase.from("company_branches") as unknown as {
+      select?: (cols: string) => {
+        eq: (col: string, val: string) => {
+          order: (
+            col: string,
+            opts: { ascending: boolean }
+          ) => {
+            limit: (n: number) => {
+              maybeSingle: () => Promise<{
+                data: {
+                  name?: string | null;
+                  address?: string | null;
+                  lat?: number | null;
+                  lng?: number | null;
+                  radius_meters?: number | null;
+                  qr_token?: string | null;
+                  is_headquarters?: boolean | null;
+                } | null;
+                error: unknown;
+              }>;
+            };
+          };
+        };
+      };
+    };
     const branchPromise =
       branchTable && typeof branchTable.select === "function"
         ? branchTable
@@ -968,6 +993,58 @@ export class CompanyAttendanceService {
       individualPunctualityRate: punctualityRate,
       days,
     };
+  }
+
+  /**
+   * Resuelve la empresa del colaborador y verifica que el usuario autenticado
+   * sea administrador de dicha empresa o el propio colaborador vinculado.
+   */
+  async resolveAuthorizedEmployeeCheckInCompany(
+    userId: string,
+    employeeId: string
+  ): Promise<string> {
+    const empTable = this.supabase.from("company_employees");
+    if (!empTable?.select) {
+      throw new Error("No se pudo verificar la empresa del colaborador.");
+    }
+
+    const empQuery = empTable
+      .select("id, company_id, employee_id, status")
+      .eq("id", employeeId);
+    const { data: employeeRecord } = await (empQuery.maybeSingle
+      ? empQuery.maybeSingle()
+      : empQuery.single());
+
+    if (!employeeRecord?.company_id) {
+      throw new Error("Colaborador no encontrado en la plantilla de la empresa.");
+    }
+
+    if (
+      employeeRecord.status &&
+      employeeRecord.status !== "active" &&
+      employeeRecord.status !== "onboarding"
+    ) {
+      throw new Error("Colaborador inactivo en la plantilla de la empresa.");
+    }
+
+    const memberRole = await companyTenantService.verifyUserMembership(
+      userId,
+      employeeRecord.company_id,
+      this.supabase
+    );
+    const isCompanyAdmin =
+      employeeRecord.company_id === userId ||
+      memberRole === "owner" ||
+      memberRole === "admin";
+    const isLinkedEmployee = employeeRecord.employee_id === userId;
+
+    if (!isCompanyAdmin && !isLinkedEmployee) {
+      throw new Error(
+        "No tienes autorización para registrar asistencia de este colaborador."
+      );
+    }
+
+    return employeeRecord.company_id;
   }
 }
 

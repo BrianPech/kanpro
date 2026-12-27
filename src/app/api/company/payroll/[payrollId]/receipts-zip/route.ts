@@ -1,25 +1,30 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import {
   COMPANY_ADMIN_ROLES,
   requireCompanyActionScope,
+  sanitizeActionError,
 } from "@/modules/company/actions/_shared/action-guard";
-import { FacturapiDeliveryService } from "@/modules/company/services/facturapi-delivery.service";
+import { payrollReceiptsZipParamSchema } from "@/modules/company/schemas/payroll.schema";
 import {
-  buildZipArchive,
-  sanitizeZipEntryName,
-  type ZipEntryInput,
-} from "@/modules/company/utils/zip-archive";
-
-const uuidParamSchema = z.string().uuid();
+  PayrollDeliveryAccountingService,
+  PayrollReceiptsZipError,
+} from "@/modules/company/services/payroll-delivery-accounting.service";
 
 export async function GET(
   _request: Request,
   context: { params: Promise<{ payrollId: string }> }
 ) {
   const { payrollId } = await context.params;
-  if (!uuidParamSchema.safeParse(payrollId).success) {
-    return NextResponse.json({ error: "Identificador de nómina inválido." }, { status: 400 });
+  const parsed = payrollReceiptsZipParamSchema.safeParse({ payrollId });
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error:
+          parsed.error.issues[0]?.message ||
+          "Identificador de nómina inválido.",
+      },
+      { status: 400 }
+    );
   }
 
   const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
@@ -29,98 +34,42 @@ export async function GET(
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
-  const { supabase, companyId } = guard;
+  try {
+    const service = new PayrollDeliveryAccountingService(guard.supabase);
+    const { zipBytes, fileName } = await service.buildPeriodReceiptsZip(
+      guard.companyId,
+      parsed.data.payrollId
+    );
 
-  const { data: payroll } = await supabase
-    .from("company_payrolls")
-    .select("id, period_name, end_date")
-    .eq("id", payrollId)
-    .eq("company_id", companyId)
-    .maybeSingle();
+    return new NextResponse(Buffer.from(zipBytes), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Content-Length": String(zipBytes.length),
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (error: unknown) {
+    if (error instanceof PayrollReceiptsZipError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status }
+      );
+    }
 
-  if (!payroll) {
-    return NextResponse.json({ error: "Periodo de nómina no encontrado." }, { status: 404 });
-  }
-
-  const { data: items } = await supabase
-    .from("company_payroll_items")
-    .select("id, employee_name, cfdi_uuid, cfdi_xml, cfdi_status, facturapi_invoice_id")
-    .eq("payroll_id", payrollId)
-    .eq("company_id", companyId)
-    .eq("cfdi_status", "timbrado")
-    .order("employee_name", { ascending: true });
-
-  const stampedItems = items ?? [];
-  if (stampedItems.length === 0) {
     return NextResponse.json(
-      { error: "No hay recibos timbrados disponibles para empaquetar en este periodo." },
-      { status: 404 }
+      {
+        error: sanitizeActionError(
+          error,
+          "No se pudo generar el archivo ZIP de recibos CFDI.",
+          {
+            action: "GET /api/company/payroll/[payrollId]/receipts-zip",
+            correlationId: guard.correlationId,
+          }
+        ),
+      },
+      { status: 500 }
     );
   }
-
-  const delivery = new FacturapiDeliveryService();
-  const encoder = new TextEncoder();
-  const entries: ZipEntryInput[] = [];
-  const usedNames = new Set<string>();
-
-  const makeUniqueName = (base: string, ext: string): string => {
-    let candidate = `${base}.${ext}`;
-    let counter = 2;
-    while (usedNames.has(candidate)) {
-      candidate = `${base}_${counter}.${ext}`;
-      counter += 1;
-    }
-    usedNames.add(candidate);
-    return candidate;
-  };
-
-  for (const item of stampedItems) {
-    const uuidShort = (item.cfdi_uuid ?? item.id).slice(0, 8);
-    const safeBase = sanitizeZipEntryName(`${item.employee_name}_${uuidShort}`) || uuidShort;
-
-    if (item.facturapi_invoice_id) {
-      try {
-        const pdf = await delivery.fetchInvoiceBinary(companyId, item.facturapi_invoice_id, "pdf");
-        entries.push({ name: makeUniqueName(safeBase, "pdf"), data: pdf.data });
-      } catch {
-        // Si Facturapi no devuelve PDF (p.ej. timbre mock), continuamos con el XML disponible
-      }
-
-      try {
-        const xml = await delivery.fetchInvoiceBinary(companyId, item.facturapi_invoice_id, "xml");
-        entries.push({ name: makeUniqueName(safeBase, "xml"), data: xml.data });
-        continue;
-      } catch {
-        // Fallback al cfdi_xml almacenado en base de datos
-      }
-    }
-
-    if (item.cfdi_xml) {
-      entries.push({
-        name: makeUniqueName(safeBase, "xml"),
-        data: encoder.encode(item.cfdi_xml),
-      });
-    }
-  }
-
-  if (entries.length === 0) {
-    return NextResponse.json(
-      { error: "No se pudieron obtener archivos PDF o XML para los recibos timbrados." },
-      { status: 502 }
-    );
-  }
-
-  const zipBytes = buildZipArchive(entries);
-  const safePeriod = sanitizeZipEntryName(payroll.period_name || payroll.end_date || payrollId);
-  const fileName = `Recibos_CFDI_${safePeriod}.zip`;
-
-  return new NextResponse(Buffer.from(zipBytes), {
-    status: 200,
-    headers: {
-      "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="${fileName}"`,
-      "Content-Length": String(zipBytes.length),
-      "Cache-Control": "no-store",
-    },
-  });
 }

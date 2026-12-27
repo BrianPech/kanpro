@@ -1218,6 +1218,31 @@ export class CompanyEmployeeService {
   }
 
   /**
+   * Verifica que el usuario actor tenga rol de empresa activa (no suspendido)
+   * antes de utilizar credenciales administrativas para alta directa.
+   */
+  public static async assertActiveCompanyActorProfile(
+    supabase: SupabaseClient<Database>,
+    userId: string
+  ): Promise<void> {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role, status")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (
+      !profile ||
+      profile.role !== "company" ||
+      profile.status === "suspended"
+    ) {
+      throw new Error(
+        "Acceso denegado: Solo empresas activas pueden registrar colaboradores directamente."
+      );
+    }
+  }
+
+  /**
    * Registra un colaborador de forma directa creando su cuenta de usuario y credenciales.
    * Regla de negocio (Opción A): Si el correo ya existe en la plataforma, se rechaza
    * indicando utilizar la pestaña 'Invitar Empleado'.
