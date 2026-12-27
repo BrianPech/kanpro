@@ -39,8 +39,6 @@ import {
   type SupportCompanyInvitation,
 } from "../services/admin-support.service";
 
-export type { CompanySupportDiagnosticResult, SupportCompanyInvitation };
-
 function assertValid<T>(
   parsed: { success: true; data: T } | { success: false; error: { issues: Array<{ message: string }> } },
   fallbackMessage: string

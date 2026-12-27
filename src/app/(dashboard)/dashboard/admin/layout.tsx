@@ -2,8 +2,8 @@ import * as React from "react";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { AppSidebar } from "@/modules/admin/components/app-sidebar";
 import { SiteHeader } from "@/modules/admin/components/site-header";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -29,48 +29,32 @@ export default async function AdminDashboardLayout({
       ? user.user_metadata.avatar_url
       : "";
 
-  const userName =
+  const name =
     profile.full_name ||
     metadataName ||
     user.email?.split("@")[0] ||
     "Administrador";
-  const userEmail = user.email || profile.email || "";
-  const userAvatar = profile.avatar_url || metadataAvatar;
-  const userInitials = getInitials(userName);
+  const email = user.email || profile.email || "";
+  const avatar = profile.avatar_url || metadataAvatar;
+  const initials = getInitials(name);
 
   return (
-    <SidebarProvider
-      style={
-        {
-          "--sidebar-width": "246px",
-          "--header-height": "4rem",
-        } as React.CSSProperties
-      }
-      className="h-screen overflow-hidden flex bg-sidebar"
-    >
-      <AppSidebar />
-      <SidebarInset className="flex flex-1 flex-col overflow-hidden !bg-sidebar">
-        <SiteHeader
-          userId={user.id}
-          userName={userName}
-          userEmail={userEmail}
-          userAvatar={userAvatar}
-          userInitials={userInitials}
-        />
-
-        {/* Marco del área de trabajo */}
-        <div className="flex-1 min-h-0 flex flex-col px-2 sm:px-3 pb-3 bg-sidebar">
-          <div className="flex-1 min-h-0 flex flex-col rounded-[16px] border border-border bg-background overflow-hidden">
-            <ScrollArea
-              className="flex-1 min-h-0 w-full"
-              style={{ WebkitOverflowScrolling: "touch" }}
-            >
-              <main className="flex-1 flex flex-col p-4 md:p-6 lg:px-5 lg:py-8 max-w-[1600px] w-full mx-auto">
-                {children}
-              </main>
-            </ScrollArea>
+    <SidebarProvider className="h-svh overflow-hidden">
+      <AppSidebar
+        user={{
+          name,
+          email,
+          avatar,
+          initials,
+        }}
+      />
+      <SidebarInset className="min-h-0 overflow-hidden">
+        <SiteHeader />
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
+            {children}
           </div>
-        </div>
+        </ScrollArea>
       </SidebarInset>
     </SidebarProvider>
   );

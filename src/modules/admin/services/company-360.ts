@@ -1,10 +1,23 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminAuth } from "@/lib/auth/require-admin";
+import type { AdminPermissionKey } from "@/modules/admin/types/staff";
 
 export { requireAdminAuth };
 
+export type CompanyOwnerLinkType =
+  | "owner_id"
+  | "legacy_id"
+  | "unlinked";
+
+export interface CompanyDiagnosticAccess {
+  canViewVerificationDocs: boolean;
+  canManageUsers: boolean;
+}
+
 export interface CompanyDiagnosticProfile {
   id: string;
+  ownerId: string | null;
+  ownerLinkType: CompanyOwnerLinkType;
   companyName: string;
   legalName: string | null;
   rfc: string;
@@ -53,12 +66,18 @@ export interface CompanyDiagnosticEmployee {
   jobTitle: string;
   department: string | null;
   employeeCode: string | null;
-  email: string | null;
-  phone: string | null;
   status: "pending" | "onboarding" | "active" | "suspended" | "terminated" | string;
   hireDate: string | null;
-  baseSalaryMonthly: number | null;
   avatarUrl: string | null;
+}
+
+export interface CompanyDiagnosticMember {
+  userId: string;
+  fullName: string;
+  email: string | null;
+  role: string;
+  status: string;
+  joinedAt: string;
 }
 
 export interface CompanyDiagnosticInvitation {
@@ -68,7 +87,6 @@ export interface CompanyDiagnosticInvitation {
   position: string;
   status: "pending" | "accepted" | "expired" | "cancelled";
   contractType: string | null;
-  salary: number | null;
   expiresAt: string;
   createdAt: string;
   acceptedAt: string | null;
@@ -94,48 +112,6 @@ export interface CompanyDiagnosticAttendance {
   totalRecordsCount: number;
 }
 
-export interface CompanyDiagnosticContractItem {
-  id: string;
-  folio: string;
-  jobTitle: string;
-  contractType: string;
-  department: string;
-  salary: number;
-  startDate: string;
-  endDate: string | null;
-  companySigned: boolean;
-  employeeSigned: boolean;
-  status: string;
-  createdAt: string;
-}
-
-export interface CompanyDiagnosticContractsSummary {
-  totalCount: number;
-  signedCount: number;
-  pendingCount: number;
-  recentContracts: CompanyDiagnosticContractItem[];
-}
-
-export interface CompanyDiagnosticPayrollItem {
-  id: string;
-  periodName: string;
-  periodType: "semanal" | "quincenal" | "mensual" | string;
-  startDate: string;
-  endDate: string;
-  payoutDate: string;
-  status: "borrador" | "calculada" | "pagada" | string;
-  employeesCount: number;
-  totalGross: number;
-  totalNet: number;
-}
-
-export interface CompanyDiagnosticPayrollsSummary {
-  totalCount: number;
-  totalGrossDispersed: number;
-  totalNetDispersed: number;
-  recentPayrolls: CompanyDiagnosticPayrollItem[];
-}
-
 export interface CompanyDiagnosticTicket {
   id: string;
   ticketNumber: string;
@@ -149,6 +125,7 @@ export interface CompanyDiagnosticTicket {
 }
 
 export interface CompanyFullDiagnostic {
+  access: CompanyDiagnosticAccess;
   company: CompanyDiagnosticProfile;
   vacancies: {
     list: CompanyDiagnosticVacancy[];
@@ -159,6 +136,7 @@ export interface CompanyFullDiagnostic {
     totalApplicationsCount: number;
   };
   team: {
+    members: CompanyDiagnosticMember[];
     employees: CompanyDiagnosticEmployee[];
     invitations: CompanyDiagnosticInvitation[];
     activeEmployeesCount: number;
@@ -166,10 +144,8 @@ export interface CompanyFullDiagnostic {
   };
   attendance: CompanyDiagnosticAttendance;
   operations: {
-    contracts: CompanyDiagnosticContractsSummary;
-    payrolls: CompanyDiagnosticPayrollsSummary;
     hasAuditDocuments: boolean;
-    auditUrl: string;
+    auditUrl: string | null;
   };
   support: {
     tickets: CompanyDiagnosticTicket[];
@@ -184,50 +160,92 @@ function applyBoundedLimit<T>(query: T, maxRows: number): T {
   return query;
 }
 
+export function maskFiscalIdentifier(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "SIN RFC REGISTRADO";
+  if (trimmed.length <= 4) return "****";
+  return `${"*".repeat(Math.max(4, trimmed.length - 4))}${trimmed.slice(-4)}`;
+}
+
+function resolveAccessFlags(
+  staff: {
+    sub_role?: string;
+    permissions?: AdminPermissionKey[];
+  } | null
+): CompanyDiagnosticAccess {
+  const isSuperAdmin = staff?.sub_role === "super_admin";
+  const perms = new Set<AdminPermissionKey>(staff?.permissions ?? []);
+  return {
+    canViewVerificationDocs: isSuperAdmin || perms.has("verify_documents"),
+    canManageUsers: isSuperAdmin || perms.has("manage_users"),
+  };
+}
+
 /**
- * Retrieves a full 360° diagnostic overview for a company account.
+ * Retrieves an administrative diagnostic view for a company account.
+ * Enforces `manage_companies` as baseline, gates fiscal/document data on `verify_documents`,
+ * gates owner/member user details on `manage_users`, and never exposes sensitive payroll,
+ * contract, salary, CURP, NSS, or bank account fields.
  */
 export async function getCompanyFullDiagnostic(
   companyId: string
 ): Promise<CompanyFullDiagnostic | null> {
-  await requireAdminAuth({ requiredPermission: "manage_companies" });
+  const auth = await requireAdminAuth({ requiredPermission: "manage_companies" });
+  const access = resolveAccessFlags(auth.staff);
   const adminClient = createAdminClient();
 
-  // 1. Fetch Company Profile and Auth/Profile details concurrently
-  const [
-    { data: compProfile },
-    { data: userProfile },
-  ] = await Promise.all([
-    adminClient
-      .from("company_profiles")
-      .select("*")
-      .eq("id", companyId)
-      .maybeSingle(),
-    adminClient
-      .from("profiles")
-      .select("*")
-      .eq("id", companyId)
-      .maybeSingle(),
-  ]);
+  // 1. Fetch Company Profile strictly by company_profiles.id (never assume company_profiles.id === profiles.id)
+  const { data: compProfile } = await adminClient
+    .from("company_profiles")
+    .select("*")
+    .eq("id", companyId)
+    .maybeSingle();
 
-  if (!compProfile && !userProfile) {
+  if (!compProfile) {
     return null;
   }
 
-  // Reject if the target profile is strictly a candidate with no company profile
-  if (userProfile && userProfile.role === "candidate" && !compProfile) {
-    return null;
+  // Resolve owner without assuming company_profiles.id === profiles.id
+  let resolvedOwnerId: string | null = compProfile.owner_id ?? null;
+  let ownerLinkType: CompanyOwnerLinkType = resolvedOwnerId ? "owner_id" : "unlinked";
+  let ownerProfile: {
+    id: string;
+    full_name: string | null;
+    email: string | null;
+    whatsapp_number: string | null;
+    avatar_url: string | null;
+    is_verified: boolean | null;
+    role: string;
+    created_at: string | null;
+    updated_at: string | null;
+  } | null = null;
+
+  const ownerLookupId = resolvedOwnerId ?? companyId;
+  const { data: candidateOwnerProfile } = await adminClient
+    .from("profiles")
+    .select(
+      "id, full_name, email, whatsapp_number, avatar_url, is_verified, role, created_at, updated_at"
+    )
+    .eq("id", ownerLookupId)
+    .maybeSingle();
+
+  if (candidateOwnerProfile) {
+    if (resolvedOwnerId) {
+      ownerProfile = candidateOwnerProfile;
+    } else if (candidateOwnerProfile.role === "company") {
+      resolvedOwnerId = candidateOwnerProfile.id;
+      ownerLinkType = "legacy_id";
+      ownerProfile = candidateOwnerProfile;
+    }
   }
 
-  // 2. Fetch Vacancies, Employees, Invitations, Attendance, Contracts, Payrolls, Tickets, and Documents
-  // Using exact SQL counts and bounded row limits to avoid loading entire tables into Node memory
+  // 2. Fetch authorized company telemetry (no contracts, no payrolls, no employee salaries/PII)
   const [
     { data: rawVacancies, count: totalVacanciesCount },
     { data: rawEmployees },
+    { data: rawMembers },
     { data: rawInvitations },
     { data: rawAttendance, count: totalAttendanceCount },
-    { data: rawContracts },
-    { data: rawPayrolls },
     { data: rawTickets },
     { count: auditDocsCount },
   ] = await Promise.all([
@@ -246,68 +264,88 @@ export async function getCompanyFullDiagnostic(
       adminClient
         .from("company_employees")
         .select(
-          "id, full_name, job_title, department, employee_code, email, phone, status, hire_date, base_salary_monthly, avatar_url",
+          "id, full_name, job_title, department, employee_code, status, hire_date, avatar_url",
           { count: "exact" }
         )
         .eq("company_id", companyId)
         .order("created_at", { ascending: false }),
       100
     ),
-    applyBoundedLimit(
-      adminClient
-        .from("employee_invitations")
-        .select(
-          "id, email, full_name, position, status, contract_type, salary, expires_at, created_at, accepted_at",
-          { count: "exact" }
+    access.canManageUsers
+      ? applyBoundedLimit(
+          adminClient
+            .from("company_members")
+            .select("user_id, role, created_at")
+            .eq("company_id", companyId)
+            .order("created_at", { ascending: false }),
+          50
         )
-        .eq("company_id", companyId)
-        .order("created_at", { ascending: false }),
-      100
-    ),
+      : Promise.resolve({ data: [] as Array<{ user_id: string; role: string; created_at: string }> }),
+    access.canManageUsers
+      ? applyBoundedLimit(
+          adminClient
+            .from("employee_invitations")
+            .select(
+              "id, email, full_name, position, status, contract_type, expires_at, created_at, accepted_at",
+              { count: "exact" }
+            )
+            .eq("company_id", companyId)
+            .order("created_at", { ascending: false }),
+          100
+        )
+      : Promise.resolve({ data: [] }),
     adminClient
       .from("company_attendance")
-      .select("*", { count: "exact" })
+      .select("id, employee_id, work_date, check_in_time, check_out_time, status, check_in_method, delay_minutes, overtime_hours", { count: "exact" })
       .eq("company_id", companyId)
       .order("work_date", { ascending: false })
       .limit(25),
-    applyBoundedLimit(
-      adminClient
-        .from("company_contracts")
-        .select(
-          "id, folio, job_title, contract_type, department, salary, start_date, end_date, company_signed, employee_signed, status, created_at",
-          { count: "exact" }
+    resolvedOwnerId
+      ? applyBoundedLimit(
+          adminClient
+            .from("support_tickets")
+            .select(
+              "id, ticket_number, subject, description, category, priority, status, created_at, updated_at",
+              { count: "exact" }
+            )
+            .eq("user_id", resolvedOwnerId)
+            .order("created_at", { ascending: false }),
+          50
         )
-        .eq("company_id", companyId)
-        .order("created_at", { ascending: false }),
-      50
-    ),
-    applyBoundedLimit(
-      adminClient
-        .from("company_payrolls")
-        .select(
-          "id, period_name, period_type, start_date, end_date, payout_date, status, employees_count, total_gross, total_net",
-          { count: "exact" }
-        )
-        .eq("company_id", companyId)
-        .order("payout_date", { ascending: false }),
-      50
-    ),
-    applyBoundedLimit(
-      adminClient
-        .from("support_tickets")
-        .select(
-          "id, ticket_number, subject, description, category, priority, status, created_at, updated_at",
-          { count: "exact" }
-        )
-        .eq("user_id", companyId)
-        .order("created_at", { ascending: false }),
-      50
-    ),
-    adminClient
-      .from("profile_documents")
-      .select("*", { count: "exact", head: true })
-      .eq("owner_id", companyId),
+      : Promise.resolve({ data: [] }),
+    access.canViewVerificationDocs
+      ? adminClient
+          .from("profile_documents")
+          .select("id", { count: "exact", head: true })
+          .eq("company_id", companyId)
+      : Promise.resolve({ count: 0 }),
   ]);
+
+  // 2b. Resolve associated member profiles only when manage_users is granted
+  const members: CompanyDiagnosticMember[] = [];
+  if (access.canManageUsers && rawMembers && rawMembers.length > 0) {
+    const memberUserIds = Array.from(new Set(rawMembers.map((m) => m.user_id)));
+    const { data: memberProfiles } = await adminClient
+      .from("profiles")
+      .select("id, full_name, email, status")
+      .in("id", memberUserIds);
+
+    const profileMap = new Map(
+      (memberProfiles ?? []).map((p) => [p.id, p])
+    );
+
+    for (const member of rawMembers) {
+      const prof = profileMap.get(member.user_id);
+      members.push({
+        userId: member.user_id,
+        fullName: prof?.full_name || "Usuario asociado",
+        email: prof?.email || null,
+        role: member.role,
+        status: prof?.status || "active",
+        joinedAt: member.created_at,
+      });
+    }
+  }
 
   // 3. Applications count associated with those vacancies using exact count / bounded aggregation
   const vacancyList = rawVacancies || [];
@@ -396,18 +434,15 @@ export async function getCompanyFullDiagnostic(
     };
   });
 
-  // 5. Employees & Invitations mapping
+  // 5. Employees & Invitations mapping (sanitized: no salaries, no personal contact PII)
   const employees: CompanyDiagnosticEmployee[] = (rawEmployees || []).map((emp) => ({
     id: emp.id,
     fullName: emp.full_name,
     jobTitle: emp.job_title,
     department: emp.department,
     employeeCode: emp.employee_code,
-    email: emp.email,
-    phone: emp.phone,
     status: emp.status,
     hireDate: emp.hire_date,
-    baseSalaryMonthly: emp.base_salary_monthly,
     avatarUrl: emp.avatar_url,
   }));
 
@@ -435,7 +470,6 @@ export async function getCompanyFullDiagnostic(
       position: inv.position,
       status,
       contractType: inv.contract_type,
-      salary: inv.salary,
       expiresAt: inv.expires_at,
       createdAt: inv.created_at,
       acceptedAt: inv.accepted_at,
@@ -469,7 +503,7 @@ export async function getCompanyFullDiagnostic(
   });
 
   const hasBranchConfigs = Boolean(
-    compProfile?.branch_addresses &&
+    compProfile.branch_addresses &&
       (Array.isArray(compProfile.branch_addresses)
         ? (compProfile.branch_addresses as unknown[]).length > 0
         : Object.keys(compProfile.branch_addresses as object).length > 0)
@@ -477,58 +511,7 @@ export async function getCompanyFullDiagnostic(
 
   const kioskConfigured = hasBranchConfigs || kioskQrCount > 0;
 
-  // 7. Contracts summary
-  const contractList = rawContracts || [];
-  const signedCount = contractList.filter(
-    (c) => c.company_signed && c.employee_signed
-  ).length;
-  const pendingContractsCount = contractList.length - signedCount;
-
-  const recentContracts: CompanyDiagnosticContractItem[] = contractList.slice(0, 15).map((c) => ({
-    id: c.id,
-    folio: c.folio,
-    jobTitle: c.job_title,
-    contractType: c.contract_type,
-    department: c.department,
-    salary: c.salary,
-    startDate: c.start_date,
-    endDate: c.end_date,
-    companySigned: c.company_signed,
-    employeeSigned: c.employee_signed,
-    status: c.status,
-    createdAt: c.created_at,
-  }));
-
-  // 8. Payrolls summary
-  const payrollList = rawPayrolls || [];
-  const totalGrossDispersed = payrollList.reduce((acc, p) => acc + (p.total_gross || 0), 0);
-  const totalNetDispersed = payrollList.reduce((acc, p) => acc + (p.total_net || 0), 0);
-
-  const recentPayrolls: CompanyDiagnosticPayrollItem[] = payrollList.slice(0, 10).map((p) => {
-    const periodType =
-      p.period_type === "semanal" || p.period_type === "mensual"
-        ? p.period_type
-        : "quincenal";
-    const status =
-      p.status === "borrador" || p.status === "pagada"
-        ? p.status
-        : (p.status || "calculada");
-
-    return {
-      id: p.id,
-      periodName: p.period_name,
-      periodType,
-      startDate: p.start_date,
-      endDate: p.end_date,
-      payoutDate: p.payout_date,
-      status,
-      employeesCount: p.employees_count,
-      totalGross: p.total_gross,
-      totalNet: p.total_net,
-    };
-  });
-
-  // 9. Support tickets
+  // 7. Support tickets
   const ticketList = rawTickets || [];
   const formattedTickets: CompanyDiagnosticTicket[] = ticketList.map((t) => ({
     id: t.id,
@@ -543,14 +526,14 @@ export async function getCompanyFullDiagnostic(
   }));
 
   const openTicketsCount = formattedTickets.filter(
-    (t) => t.status === "abierto" || t.status === "en_proceso"
+    (t) => t.status === "abierto" || t.status === "en_proceso" || t.status === "en_progreso"
   ).length;
 
-  // 10. Build final profile object
-  const rawVerificationStatus = compProfile?.verification_status || null;
+  // 8. Build final profile object with strict RBAC gating on fiscal & user PII fields
+  const rawVerificationStatus = compProfile.verification_status || null;
   const isVerified =
     rawVerificationStatus === "approved" ||
-    Boolean(userProfile?.is_verified);
+    Boolean(ownerProfile?.is_verified);
 
   const verificationStatus: "pending" | "approved" | "rejected" | "unverified" =
     rawVerificationStatus === "approved"
@@ -565,36 +548,46 @@ export async function getCompanyFullDiagnostic(
 
   const companyDiagnosticProfile: CompanyDiagnosticProfile = {
     id: companyId,
-    companyName:
-      compProfile?.company_name ||
-      userProfile?.full_name ||
-      "Empresa sin razón social",
-    legalName: compProfile?.legal_name || null,
-    rfc: compProfile?.rfc || "SIN RFC REGISTRADO",
-    industry: compProfile?.industry || "Turismo y Servicios",
-    entityType: compProfile?.entity_type || null,
+    ownerId: resolvedOwnerId,
+    ownerLinkType,
+    companyName: compProfile.company_name || "Empresa sin razón social",
+    legalName: compProfile.legal_name || null,
+    rfc: access.canViewVerificationDocs
+      ? compProfile.rfc || "SIN RFC REGISTRADO"
+      : maskFiscalIdentifier(compProfile.rfc),
+    industry: compProfile.industry || "Turismo y Servicios",
+    entityType: compProfile.entity_type || null,
     verificationStatus,
     isVerified,
-    creditsAvailable: compProfile?.credits_available ?? 0,
-    subscriptionPlan: compProfile?.subscription_plan || "Gratuito",
-    subscriptionStatus: compProfile?.subscription_status || "active",
-    corporateEmail: compProfile?.corporate_email || userProfile?.email || null,
-    contactPhone: compProfile?.contact_phone || userProfile?.whatsapp_number || null,
-    websiteUrl: compProfile?.website_url || null,
-    fiscalAddress: compProfile?.fiscal_address || null,
-    addressDetails: compProfile?.address_details || null,
-    imssPatronalRegistry: compProfile?.imss_patronal_registry || null,
-    repseRegistry: compProfile?.repse_registry || null,
-    logoUrl: compProfile?.logo_url || userProfile?.avatar_url || null,
-    bannerUrl: compProfile?.banner_url || null,
-    userFullName: userProfile?.full_name || null,
-    userEmail: userProfile?.email || null,
-    userPhone: userProfile?.whatsapp_number || null,
-    createdAt: compProfile?.created_at || userProfile?.created_at || new Date().toISOString(),
-    updatedAt: compProfile?.updated_at || userProfile?.updated_at || new Date().toISOString(),
+    creditsAvailable: compProfile.credits_available ?? 0,
+    subscriptionPlan: compProfile.subscription_plan || "Gratuito",
+    subscriptionStatus: compProfile.subscription_status || "active",
+    corporateEmail: compProfile.corporate_email || null,
+    contactPhone: compProfile.contact_phone || null,
+    websiteUrl: compProfile.website_url || null,
+    fiscalAddress: access.canViewVerificationDocs
+      ? compProfile.fiscal_address || null
+      : null,
+    addressDetails: access.canViewVerificationDocs
+      ? compProfile.address_details || null
+      : null,
+    imssPatronalRegistry: access.canViewVerificationDocs
+      ? compProfile.imss_patronal_registry || null
+      : null,
+    repseRegistry: access.canViewVerificationDocs
+      ? compProfile.repse_registry || null
+      : null,
+    logoUrl: compProfile.logo_url || null,
+    bannerUrl: compProfile.banner_url || null,
+    userFullName: access.canManageUsers ? ownerProfile?.full_name || null : null,
+    userEmail: access.canManageUsers ? ownerProfile?.email || null : null,
+    userPhone: access.canManageUsers ? ownerProfile?.whatsapp_number || null : null,
+    createdAt: compProfile.created_at || new Date().toISOString(),
+    updatedAt: compProfile.updated_at || new Date().toISOString(),
   };
 
   return {
+    access,
     company: companyDiagnosticProfile,
     vacancies: {
       list: formattedVacancies,
@@ -605,6 +598,7 @@ export async function getCompanyFullDiagnostic(
       totalApplicationsCount,
     },
     team: {
+      members,
       employees,
       invitations,
       activeEmployeesCount,
@@ -617,20 +611,10 @@ export async function getCompanyFullDiagnostic(
       totalRecordsCount: totalAttendanceCount || recentAttendance.length,
     },
     operations: {
-      contracts: {
-        totalCount: contractList.length,
-        signedCount,
-        pendingCount: pendingContractsCount,
-        recentContracts,
-      },
-      payrolls: {
-        totalCount: payrollList.length,
-        totalGrossDispersed,
-        totalNetDispersed,
-        recentPayrolls,
-      },
-      hasAuditDocuments: (auditDocsCount || 0) > 0,
-      auditUrl: `/dashboard/admin/verifications/${companyId}`,
+      hasAuditDocuments: access.canViewVerificationDocs && (auditDocsCount || 0) > 0,
+      auditUrl: access.canViewVerificationDocs
+        ? `/dashboard/admin/verifications/${companyId}`
+        : null,
     },
     support: {
       tickets: formattedTickets,

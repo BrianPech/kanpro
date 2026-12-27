@@ -12,8 +12,6 @@ import {
 } from "../services/admin-settings.service";
 import { assertValid } from "./_shared";
 
-export type { SystemSettingsMap };
-
 export async function getSystemSettings(): Promise<SystemSettingsMap> {
   const { supabase } = await requireAdminAuth({
     requiredPermission: "system_settings",

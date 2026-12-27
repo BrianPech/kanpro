@@ -29,8 +29,8 @@ import {
   resendEmployeeInvitation,
   cancelEmployeeInvitation,
   resetCompanyAttendanceKiosk,
-  type SupportCompanyInvitation,
 } from "@/modules/admin/actions/support.actions";
+import type { SupportCompanyInvitation } from "@/modules/admin/services/admin-support.service";
 import { startImpersonating } from "@/lib/auth/impersonation";
 import {
   WrenchIcon,

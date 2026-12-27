@@ -1,28 +1,31 @@
 import { notFound, redirect } from "next/navigation";
-import { getCompanyVerificationById } from "@/modules/admin/actions/verifications.actions";
-import { CompanyAuditClient } from "@/modules/admin/components/company-audit-view";
+import { getCompanyFullDiagnostic } from "@/modules/admin/services/company-360";
+import { Company360View } from "@/modules/admin/components/company-360-view";
 
 export const metadata = {
-  title: "Ficha Diagnóstica 360° | K'anPro Admin",
-  description: "Diagnóstico operacional, fiscal, legal y documental de la empresa en K'anPro.",
+  title: "Detalle de Empresa | K'anPro Admin",
+  description:
+    "Consulta administrativa de empresa en K'anPro con control granular de permisos.",
 };
 
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function CompanyDiagnosticDetailPage({ params }: PageProps) {
+export default async function CompanyDiagnosticDetailPage({
+  params,
+}: PageProps) {
   const { id } = await params;
 
   if (!id) {
     redirect("/dashboard/admin/users");
   }
 
-  const company = await getCompanyVerificationById(id);
+  const diagnostic = await getCompanyFullDiagnostic(id);
 
-  if (!company) {
+  if (!diagnostic) {
     notFound();
   }
 
-  return <CompanyAuditClient company={company} />;
+  return <Company360View diagnostic={diagnostic} />;
 }

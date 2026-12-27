@@ -18,14 +18,11 @@ import {
   Clock,
   AlertCircle,
   FileText,
-  DollarSign,
   QrCode,
-  Calendar,
   ChevronRight,
   PlusCircle,
   Loader2,
   UserCheck,
-  UserX,
   FileSpreadsheet,
   Globe,
   MapPin,
@@ -38,7 +35,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
@@ -592,7 +588,7 @@ export function Company360View({ diagnostic }: Company360ViewProps) {
                     <span>Colaboradores Registrados ({team.employees.length})</span>
                   </CardTitle>
                   <CardDescription className="text-xs text-muted-foreground mt-0.5">
-                    Plantilla activa de trabajadores registrados en K'anPro.
+                    Plantilla activa de trabajadores registrados en K&apos;anPro.
                   </CardDescription>
                 </div>
                 <Badge variant="outline" className="text-xs font-bold border-emerald-500/30 bg-emerald-500/10 text-emerald-600">
@@ -615,9 +611,6 @@ export function Company360View({ diagnostic }: Company360ViewProps) {
                       Departamento
                     </TableHead>
                     <TableHead className="py-3 px-4 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-                      Salario Mensual
-                    </TableHead>
-                    <TableHead className="py-3 px-4 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
                       Estado
                     </TableHead>
                     <TableHead className="py-3 px-5 text-xs font-extrabold uppercase tracking-wider text-muted-foreground text-right">
@@ -628,7 +621,7 @@ export function Company360View({ diagnostic }: Company360ViewProps) {
                 <TableBody className="divide-y divide-border/40">
                   {team.employees.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                      <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                         <div className="flex flex-col items-center justify-center gap-2">
                           <Users className="size-7 text-muted-foreground/40 stroke-[1.5]" />
                           <p className="text-xs font-bold text-foreground">Sin colaboradores registrados</p>
@@ -654,12 +647,8 @@ export function Company360View({ diagnostic }: Company360ViewProps) {
                                 {emp.fullName}
                               </div>
                               <div className="text-xs text-muted-foreground flex items-center gap-2">
-                                <span>{emp.email || "Sin correo"}</span>
                                 {emp.employeeCode && (
-                                  <>
-                                    <span>•</span>
-                                    <span className="font-mono">{emp.employeeCode}</span>
-                                  </>
+                                  <span className="font-mono">{emp.employeeCode}</span>
                                 )}
                               </div>
                             </div>
@@ -670,9 +659,6 @@ export function Company360View({ diagnostic }: Company360ViewProps) {
                         </TableCell>
                         <TableCell className="py-3.5 px-4 text-xs text-muted-foreground">
                           {emp.department || "General"}
-                        </TableCell>
-                        <TableCell className="py-3.5 px-4 text-xs font-mono font-medium text-foreground">
-                          {emp.baseSalaryMonthly ? formatCurrency(emp.baseSalaryMonthly) : "No registrado"}
                         </TableCell>
                         <TableCell className="py-3.5 px-4">
                           {emp.status === "active" ? (
@@ -862,66 +848,34 @@ export function Company360View({ diagnostic }: Company360ViewProps) {
               </p>
             </Card>
 
-            {/* Contracts Card */}
-            <Card className="rounded-3xl border-border/60 bg-card shadow-xs p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Contratos Laborales
-                </span>
-                <FileCheck2 className="size-4 text-blue-500" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xl font-black text-foreground tabular-nums">
-                    {operations.contracts.totalCount}
+            {/* Audit Card (gated by verify_documents) */}
+            {operations.auditUrl && (
+              <Card className="rounded-3xl border-border/60 bg-card shadow-xs p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Expediente de Verificación
                   </span>
-                  <span className="text-xs text-muted-foreground">contratos</span>
+                  <FileCheck2 className="size-4 text-blue-500" />
                 </div>
-                <div className="flex items-center gap-2 mt-2">
-                  <Badge variant="secondary" className="text-xs font-bold">
-                    {operations.contracts.signedCount} Firmados
-                  </Badge>
-                  {operations.contracts.pendingCount > 0 && (
-                    <Badge variant="outline" className="text-xs font-bold text-amber-600 border-amber-500/30">
-                      {operations.contracts.pendingCount} Por Firmar
-                    </Badge>
-                  )}
+                <p className="text-xs text-muted-foreground">
+                  {operations.hasAuditDocuments
+                    ? "La empresa cuenta con documentos cargados para revisión."
+                    : "Consulta el estado y la documentación en el módulo de verificaciones."}
+                </p>
+                <div className="pt-1">
+                  <Button
+                    render={<Link href={operations.auditUrl} />}
+                    variant="outline"
+                    size="sm"
+                    className="w-full h-8 text-xs font-bold gap-1.5 rounded-xl border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
+                  >
+                    <FileText className="size-3.5" />
+                    <span>Auditoría de Expediente Fiscal</span>
+                    <ExternalLink className="size-3" />
+                  </Button>
                 </div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Documentos contractuales y adendas emitidos para la plantilla.
-              </p>
-            </Card>
-
-            {/* Payrolls & Audit Card */}
-            <Card className="rounded-3xl border-border/60 bg-card shadow-xs p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Nómina & Expediente
-                </span>
-                <DollarSign className="size-4 text-emerald-500" />
-              </div>
-              <div>
-                <div className="text-xl font-black text-foreground tabular-nums">
-                  {formatCurrency(operations.payrolls.totalNetDispersed)}
-                </div>
-                <div className="text-xs text-muted-foreground mt-0.5">
-                  {operations.payrolls.totalCount} periodos de nómina calculados
-                </div>
-              </div>
-              <div className="pt-1">
-                <Button
-                  render={<Link href={operations.auditUrl} />}
-                  variant="outline"
-                  size="sm"
-                  className="w-full h-8 text-xs font-bold gap-1.5 rounded-xl border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
-                >
-                  <FileText className="size-3.5" />
-                  <span>Auditoría de Expediente Fiscal</span>
-                  <ExternalLink className="size-3" />
-                </Button>
-              </div>
-            </Card>
+              </Card>
+            )}
           </div>
 
           {/* Recent Attendance Logs */}
@@ -932,7 +886,7 @@ export function Company360View({ diagnostic }: Company360ViewProps) {
                 <span>Últimos Registros de Asistencia</span>
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground mt-0.5">
-                Checajes en tiempo real sincronizados desde terminales Kiosk y la app K'anPro.
+                Checajes en tiempo real sincronizados desde terminales Kiosk y la app K&apos;anPro.
               </CardDescription>
             </CardHeader>
 

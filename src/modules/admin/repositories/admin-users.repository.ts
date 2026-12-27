@@ -2,6 +2,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
 
 export const adminUsersRepository = {
+  async findProfileById(
+    supabase: SupabaseClient<Database>,
+    userId: string
+  ) {
+    return supabase
+      .from("profiles")
+      .select("id, role")
+      .eq("id", userId)
+      .maybeSingle();
+  },
+
   async updateProfile(
     supabase: SupabaseClient<Database>,
     userId: string,

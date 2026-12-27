@@ -26,8 +26,6 @@ import {
 } from "../services/admin-verifications.service";
 import { assertValid } from "./_shared";
 
-export type { PendingCandidateItem, PendingCompanyItem, ProfileDocumentItem };
-
 export async function getSignedDocumentUrl(
   bucket: string,
   path: string

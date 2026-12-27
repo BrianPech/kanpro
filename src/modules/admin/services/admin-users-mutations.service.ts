@@ -41,6 +41,19 @@ export async function changeUserAccountStatus(
     throw new Error("No puede desactivar o suspender su propia cuenta.");
   }
 
+  const { data: existingProfile, error: lookupError } =
+    await adminUsersRepository.findProfileById(supabase, input.userId);
+
+  if (lookupError) {
+    throw new Error(`Error al validar la cuenta de usuario: ${lookupError.message}`);
+  }
+
+  if (!existingProfile) {
+    throw new Error(
+      "Cuenta de usuario no encontrada. Verifique que el identificador corresponda a un perfil válido y no a una empresa."
+    );
+  }
+
   const locationNote =
     input.newStatus === "suspended"
       ? "SUSPENDIDO"

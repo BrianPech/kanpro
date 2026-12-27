@@ -46,11 +46,13 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import {
-  type PendingCompanyItem,
-  type ProfileDocumentItem,
   reviewCompanyVerification,
   reviewProfileDocument,
 } from "@/modules/admin/actions/verifications.actions";
+import type {
+  PendingCompanyItem,
+  ProfileDocumentItem,
+} from "@/modules/admin/services/admin-verifications.service";
 
 interface CompanyAuditClientProps {
   company: PendingCompanyItem;

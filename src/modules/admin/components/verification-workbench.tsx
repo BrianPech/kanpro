@@ -48,11 +48,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  type PendingCompanyItem,
-  type PendingCandidateItem,
   reviewCandidateVerification,
   reviewProfileDocument,
 } from "@/modules/admin/actions/verifications.actions";
+import type {
+  PendingCandidateItem,
+  PendingCompanyItem,
+} from "@/modules/admin/services/admin-verifications.service";
 import {
   ArrowUpDown,
   CheckCircle2,

@@ -408,12 +408,14 @@ describe("Company 360° Diagnostic Service Suite", () => {
     expect(diagnostic).not.toBeNull();
     if (!diagnostic) return;
 
-    // Company profile assertions
+    // Company profile assertions (mock admin has no verify_documents/manage_users -> fail-closed)
     expect(diagnostic.company.companyName).toBe("Mayan Luxury Resorts");
-    expect(diagnostic.company.rfc).toBe("MLR190520ABC");
+    expect(diagnostic.company.rfc).toBe("********0ABC");
     expect(diagnostic.company.isVerified).toBe(true);
     expect(diagnostic.company.creditsAvailable).toBe(50);
     expect(diagnostic.company.industry).toBe("Hotelería y Turismo");
+    expect(diagnostic.company.fiscalAddress).toBeNull();
+    expect(diagnostic.company.userEmail).toBeNull();
 
     // Vacancies assertions
     expect(diagnostic.vacancies.totalCount).toBe(2);
@@ -423,13 +425,14 @@ describe("Company 360° Diagnostic Service Suite", () => {
     expect(diagnostic.vacancies.list[0].applicationsCount).toBe(2);
     expect(diagnostic.vacancies.list[1].applicationsCount).toBe(1);
 
-    // Team assertions
+    // Team assertions (no sensitive salaries/PII; invitations gated by manage_users)
     expect(diagnostic.team.employees).toHaveLength(1);
     expect(diagnostic.team.employees[0].fullName).toBe("Elena Pech");
+    expect("baseSalaryMonthly" in diagnostic.team.employees[0]).toBe(false);
+    expect("email" in diagnostic.team.employees[0]).toBe(false);
     expect(diagnostic.team.activeEmployeesCount).toBe(1);
-    expect(diagnostic.team.invitations).toHaveLength(1);
-    expect(diagnostic.team.invitations[0].email).toBe("carlos.dzib@gmail.com");
-    expect(diagnostic.team.pendingInvitationsCount).toBe(1);
+    expect(diagnostic.team.invitations).toHaveLength(0);
+    expect(diagnostic.team.pendingInvitationsCount).toBe(0);
 
     // Attendance & Kiosk assertions
     expect(diagnostic.attendance.kioskConfigured).toBe(true);
@@ -437,15 +440,11 @@ describe("Company 360° Diagnostic Service Suite", () => {
     expect(diagnostic.attendance.recentRecords).toHaveLength(1);
     expect(diagnostic.attendance.recentRecords[0].employeeName).toBe("Elena Pech");
 
-    // Operations assertions
-    expect(diagnostic.operations.contracts.totalCount).toBe(1);
-    expect(diagnostic.operations.contracts.signedCount).toBe(1);
-    expect(diagnostic.operations.payrolls.totalCount).toBe(1);
-    expect(diagnostic.operations.payrolls.totalNetDispersed).toBe(215000);
-    expect(diagnostic.operations.hasAuditDocuments).toBe(true);
-    expect(diagnostic.operations.auditUrl).toBe(
-      `/dashboard/admin/verifications/${targetCompanyId}`
-    );
+    // Operations assertions (contracts & payrolls removed; audit gated by verify_documents)
+    expect("contracts" in diagnostic.operations).toBe(false);
+    expect("payrolls" in diagnostic.operations).toBe(false);
+    expect(diagnostic.operations.hasAuditDocuments).toBe(false);
+    expect(diagnostic.operations.auditUrl).toBeNull();
 
     // Support assertions
     expect(diagnostic.support.tickets).toHaveLength(1);
