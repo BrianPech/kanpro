@@ -27,6 +27,10 @@ import {
 } from "@/components/ui/icons";
 import { getLockedModuleBadge } from "@/modules/company/config/demo-rollout";
 import {
+  isRouteAllowedForUsageMode,
+  type CompanyUsageMode,
+} from "@/modules/company/config/usage-mode";
+import {
   Drawer,
   DrawerClose,
   DrawerContent,
@@ -42,6 +46,7 @@ export interface CompanyBottomNavDrawerProps {
   onOpenChange: (open: boolean) => void;
   onOpenSettings?: () => void;
   enabledModules?: string[];
+  usageMode?: CompanyUsageMode;
 }
 
 interface NavItem {
@@ -179,8 +184,20 @@ export function CompanyBottomNavDrawer({
   onOpenChange,
   onOpenSettings,
   enabledModules,
+  usageMode,
 }: CompanyBottomNavDrawerProps) {
   const pathname = usePathname();
+
+  const visibleCategories = React.useMemo(
+    () =>
+      CATEGORIES.map((category) => ({
+        ...category,
+        items: category.items.filter((item) =>
+          isRouteAllowedForUsageMode(item.href, usageMode)
+        ),
+      })).filter((category) => category.items.length > 0),
+    [usageMode]
+  );
 
   const isItemActive = (href: string) => {
     if (href === "#") return false;
@@ -251,7 +268,7 @@ export function CompanyBottomNavDrawer({
           </Link>
 
           {/* Bloques de Categorías */}
-          {CATEGORIES.map((category) => (
+          {visibleCategories.map((category) => (
             <div key={category.title} className="space-y-1.5">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground/80 px-1 block">
                 {category.title}

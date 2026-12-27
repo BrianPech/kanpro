@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { companyUsageModeSchema } from "@/modules/company/schemas/tenant.schema";
 
 export const companyOnboardingWorkspaceSchema = z.object({
   company_name: z
@@ -10,6 +11,7 @@ export const companyOnboardingWorkspaceSchema = z.object({
     .string()
     .trim()
     .min(3, "La ubicación de la empresa es obligatoria"),
+  usage_mode: companyUsageModeSchema.optional(),
   leave_approval_mode: z.enum(["single_step", "two_step"]).optional(),
 });
 

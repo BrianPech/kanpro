@@ -25,6 +25,7 @@ export default async function CompanyDashboardLayout({
     activeCompany,
     activeCompanyId,
     activeCompanyRole,
+    activeCompanyUsageMode,
   } = await getDashboardSession();
 
   if (role === "company" && (!userCompanies || userCompanies.length === 0)) {
@@ -55,6 +56,7 @@ export default async function CompanyDashboardLayout({
     >
       <CompanySidebar
         enabledModules={enabledCompanyModules}
+        usageMode={activeCompanyUsageMode}
         companies={userCompanies}
         activeCompanyId={activeCompanyId}
         activeCompanyRole={activeCompanyRole}
@@ -88,6 +90,7 @@ export default async function CompanyDashboardLayout({
             <CompanyRouteGuard
               enabledModules={enabledCompanyModules}
               companyRole={activeCompanyRole}
+              usageMode={activeCompanyUsageMode}
             >
               {children}
             </CompanyRouteGuard>
@@ -95,7 +98,10 @@ export default async function CompanyDashboardLayout({
         </ScrollArea>
       </SidebarInset>
 
-      <CompanyBottomNav enabledModules={enabledCompanyModules} />
+      <CompanyBottomNav
+        enabledModules={enabledCompanyModules}
+        usageMode={activeCompanyUsageMode}
+      />
     </SidebarProvider>
   );
 }

@@ -31,6 +31,10 @@ import {
   isCompanyRouteAllowed,
 } from "@/modules/company/config/demo-rollout";
 import {
+  isRouteAllowedForUsageMode,
+  type CompanyUsageMode,
+} from "@/modules/company/config/usage-mode";
+import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -184,6 +188,7 @@ const AREA_LEADER_NAV_GROUPS: NavGroup[] = [
 export interface CompanySidebarProps
   extends React.ComponentProps<typeof Sidebar> {
   enabledModules?: string[];
+  usageMode?: CompanyUsageMode;
   companies?: UserCompanyItem[];
   activeCompanyId?: string;
   activeCompanyRole?: CompanyMemberRole;
@@ -194,6 +199,7 @@ export interface CompanySidebarProps
 export function CompanySidebar({
   className,
   enabledModules,
+  usageMode,
   companies = [],
   activeCompanyId,
   activeCompanyRole,
@@ -204,7 +210,15 @@ export function CompanySidebar({
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const isAreaLeader = activeCompanyRole === "area_leader";
-  const navGroups = isAreaLeader ? AREA_LEADER_NAV_GROUPS : COMPANY_NAV_GROUPS;
+  const navGroups = React.useMemo(() => {
+    if (isAreaLeader) return AREA_LEADER_NAV_GROUPS;
+    return COMPANY_NAV_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.filter((item) =>
+        isRouteAllowedForUsageMode(item.url, usageMode)
+      ),
+    })).filter((group) => group.items.length > 0);
+  }, [isAreaLeader, usageMode]);
 
   const isItemActive = React.useCallback(
     (url: string) => {

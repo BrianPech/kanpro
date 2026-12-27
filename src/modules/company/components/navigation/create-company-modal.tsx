@@ -29,6 +29,7 @@ import {
   type CreateCompanyInput,
 } from "@/modules/company/schemas/tenant.schema";
 import { createCompanyAction } from "@/modules/company/actions/tenant-actions";
+import { CompanyUsageModeSelector } from "@/modules/company/components/shared/company-usage-mode-selector";
 
 const INDUSTRIES = [
   { value: "Hotelería & Turismo", label: "Hotelería y Turismo" },
@@ -70,6 +71,7 @@ const DEFAULT_VALUES: CreateCompanyInput = {
   industry: "Hotelería & Turismo",
   location: "Mérida, Yucatán",
   company_size: "1-10",
+  usage_mode: "operativa",
 };
 
 export interface CreateCompanyModalProps {
@@ -97,9 +99,9 @@ export function CreateCompanyModal({
     mode: "onTouched",
   });
 
-  const [currentIndustry, currentLocation, currentSize] = useWatch({
+  const [currentIndustry, currentLocation, currentSize, currentUsageMode] = useWatch({
     control,
-    name: ["industry", "location", "company_size"],
+    name: ["industry", "location", "company_size", "usage_mode"],
   });
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -263,6 +265,17 @@ export function CreateCompanyModal({
               </Select>
             </div>
           </div>
+
+          <CompanyUsageModeSelector
+            value={currentUsageMode || "operativa"}
+            onChange={(nextMode) =>
+              setValue("usage_mode", nextMode, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+            disabled={isSubmitting}
+          />
 
           <DialogFooter className="pt-3 gap-2.5">
             <Button

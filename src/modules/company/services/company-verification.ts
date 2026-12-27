@@ -1,9 +1,18 @@
-import { createClient } from "@/lib/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
+import type { SaveCompanyVerificationInput } from "../schemas/verification.schema";
 import {
   MAX_DOCUMENT_BYTES,
   optimizeImageForStorage,
 } from "@/lib/storage/optimize-upload";
+
+async function resolveSupabaseClient(
+  injectedSupabase?: SupabaseClient<Database>
+): Promise<SupabaseClient<Database>> {
+  if (injectedSupabase) return injectedSupabase;
+  const { createClient } = await import("@/lib/supabase/client");
+  return createClient();
+}
 
 export type CompanyDocType =
   | "acta_constitutiva"
@@ -45,12 +54,96 @@ export interface CompanyVerificationData {
 }
 
 export const companyVerificationService = {
-  async getSignedDocumentUrl(filePath: string): Promise<string | null> {
-    const supabase = createClient();
+  async saveVerificationRecord(
+    supabase: SupabaseClient<Database>,
+    companyId: string,
+    userId: string,
+    data: SaveCompanyVerificationInput
+  ): Promise<{ submitted: boolean }> {
+    const companyPayload: Database["public"]["Tables"]["company_profiles"]["Update"] = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (data.legal_name !== undefined) companyPayload.legal_name = data.legal_name;
+    if (data.company_name !== undefined) companyPayload.company_name = data.company_name;
+    if (data.rfc !== undefined) companyPayload.rfc = data.rfc.toUpperCase().trim();
+    if (data.fiscal_address !== undefined) companyPayload.fiscal_address = data.fiscal_address;
+    if (data.fiscal_regime_code !== undefined) {
+      companyPayload.fiscal_regime_code = data.fiscal_regime_code?.trim() || null;
+    }
+    if (data.fiscal_zip !== undefined) {
+      companyPayload.fiscal_zip = data.fiscal_zip?.trim() || null;
+    }
+    if (data.imss_patronal_registry !== undefined) {
+      companyPayload.imss_patronal_registry = data.imss_patronal_registry?.trim() || null;
+    }
+    if (data.employer_curp !== undefined) {
+      companyPayload.employer_curp = data.employer_curp?.toUpperCase().trim() || null;
+    }
+    if (data.industry !== undefined) companyPayload.industry = data.industry;
+    if (data.legal_rep_name !== undefined) companyPayload.legal_rep_name = data.legal_rep_name;
+    if (data.corporate_email !== undefined) companyPayload.corporate_email = data.corporate_email;
+    if (data.contact_phone !== undefined) companyPayload.contact_phone = data.contact_phone;
+    if (data.entity_type !== undefined || data.fiscal_regime !== undefined) {
+      companyPayload.entity_type = (data.entity_type ||
+        data.fiscal_regime) as Database["public"]["Enums"]["company_entity_type"];
+    }
+
+    if (data.submitForReview) {
+      companyPayload.verification_status = "pending";
+    }
+
+    const { error: companyErr } = await supabase
+      .from("company_profiles")
+      .update(companyPayload)
+      .eq("id", companyId);
+
+    if (companyErr) throw companyErr;
+
+    if (data.terms_accepted) {
+      await supabase
+        .from("profiles")
+        .update({ terms_accepted_at: new Date().toISOString() })
+        .eq("id", userId);
+    }
+
+    return { submitted: Boolean(data.submitForReview) };
+  },
+
+  async getSignedDocumentUrl(
+    filePath: string,
+    injectedSupabase?: SupabaseClient<Database>,
+    companyId?: string,
+    actorUserId?: string
+  ): Promise<string | null> {
     if (!filePath) return null;
 
     if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
       return filePath;
+    }
+
+    const supabase = await resolveSupabaseClient(injectedSupabase);
+
+    if (companyId) {
+      const expectedPrefix = `company_verification/${companyId}/`;
+      if (!filePath.startsWith(expectedPrefix)) {
+        const checkQuery = supabase
+          .from("profile_documents")
+          .select("id")
+          .eq("file_url", filePath);
+        const { data: ownedDoc } =
+          actorUserId && companyId === actorUserId
+            ? await checkQuery
+                .or(
+                  `company_id.eq.${companyId},and(owner_id.eq.${actorUserId},company_id.is.null)`
+                )
+                .maybeSingle()
+            : await checkQuery.eq("company_id", companyId).maybeSingle();
+
+        if (!ownedDoc) {
+          throw new Error("No tienes permisos para acceder a este documento.");
+        }
+      }
     }
 
     const { data, error } = await supabase.storage
@@ -68,9 +161,10 @@ export const companyVerificationService = {
   async saveVerificationData(
     companyId: string,
     data: Partial<CompanyVerificationData>,
-    submitForReview = false
+    submitForReview = false,
+    injectedSupabase?: SupabaseClient<Database>
   ) {
-    const supabase = createClient();
+    const supabase = await resolveSupabaseClient(injectedSupabase);
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -124,8 +218,11 @@ export const companyVerificationService = {
     }
   },
 
-  async unlockForEditing(companyId: string) {
-    const supabase = createClient();
+  async unlockForEditing(
+    companyId: string,
+    injectedSupabase?: SupabaseClient<Database>
+  ) {
+    const supabase = await resolveSupabaseClient(injectedSupabase);
     const { error } = await supabase
       .from("company_profiles")
       .update({
@@ -140,27 +237,38 @@ export const companyVerificationService = {
   async uploadDocument(
     companyId: string,
     docType: CompanyDocType,
-    rawFile: File
+    rawFile: File,
+    injectedSupabase?: SupabaseClient<Database>,
+    actorUserId?: string
   ): Promise<CompanyVerificationDoc> {
-    const supabase = createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+    const supabase = await resolveSupabaseClient(injectedSupabase);
+    let resolvedUserId = actorUserId;
+    if (!resolvedUserId) {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    if (authError || !user) {
-      throw new Error("No autorizado. Inicia sesión para subir documentos.");
+      if (authError || !user) {
+        throw new Error("No autorizado. Inicia sesión para subir documentos.");
+      }
+      resolvedUserId = user.id;
     }
 
     if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(rawFile.type)) {
       throw new Error("Formato no permitido. Carga un PDF, JPG, PNG o WEBP.");
     }
 
-    const { file } = await optimizeImageForStorage(rawFile, {
-      maxWidth: 1600,
-      maxHeight: 1600,
-      quality: 0.82,
-    });
+    const file =
+      typeof window !== "undefined"
+        ? (
+            await optimizeImageForStorage(rawFile, {
+              maxWidth: 1600,
+              maxHeight: 1600,
+              quality: 0.82,
+            })
+          ).file
+        : rawFile;
 
     if (file.size > MAX_DOCUMENT_BYTES) {
       throw new Error(
@@ -200,14 +308,14 @@ export const companyVerificationService = {
       .not("file_url", "like", "dossiers/%");
 
     const { data: existingDoc } =
-      companyId === user.id
+      companyId === resolvedUserId
         ? await existingQuery
-            .or(`company_id.eq.${companyId},and(owner_id.eq.${user.id},company_id.is.null)`)
+            .or(`company_id.eq.${companyId},and(owner_id.eq.${resolvedUserId},company_id.is.null)`)
             .maybeSingle()
         : await existingQuery.eq("company_id", companyId).maybeSingle();
 
     const docPayload = {
-      owner_id: user.id,
+      owner_id: resolvedUserId,
       company_id: companyId,
       doc_type: docType,
       file_url: fileUrl,
@@ -262,20 +370,47 @@ export const companyVerificationService = {
     };
   },
 
-  async deleteDocument(companyId: string, docType: CompanyDocType, docId?: string) {
-    const supabase = createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+  async deleteDocument(
+    companyId: string,
+    docType: CompanyDocType,
+    docId?: string,
+    injectedSupabase?: SupabaseClient<Database>,
+    actorUserId?: string
+  ) {
+    const supabase = await resolveSupabaseClient(injectedSupabase);
+    let resolvedUserId = actorUserId;
+    if (!resolvedUserId) {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    if (authError || !user) {
-      throw new Error("No autorizado. Inicia sesión para eliminar documentos.");
+      if (authError || !user) {
+        throw new Error("No autorizado. Inicia sesión para eliminar documentos.");
+      }
+      resolvedUserId = user.id;
+    }
+
+    if (injectedSupabase) {
+      const { data: compStatus } = await supabase
+        .from("company_profiles")
+        .select("verification_status")
+        .eq("id", companyId)
+        .maybeSingle();
+
+      if (
+        compStatus?.verification_status === "approved" ||
+        compStatus?.verification_status === "pending"
+      ) {
+        throw new Error(
+          "No puedes eliminar documentos mientras el expediente está en revisión o validado."
+        );
+      }
     }
 
     const legacyOrFilter =
-      companyId === user.id
-        ? `company_id.eq.${companyId},and(owner_id.eq.${user.id},company_id.is.null)`
+      companyId === resolvedUserId
+        ? `company_id.eq.${companyId},and(owner_id.eq.${resolvedUserId},company_id.is.null)`
         : null;
 
     let fileUrl: string | null = null;

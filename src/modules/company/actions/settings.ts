@@ -13,8 +13,10 @@ import {
   updateCompanyBranchesSchema,
   getCompanyInvoicesSchema,
   updateCompanyAccountPhoneSchema,
+  updateCompanyUsageModeSchema,
   type BranchGeofenceInput,
 } from "../schemas/settings.schema";
+import type { CompanyUsageMode } from "../config/usage-mode";
 import {
   CompanySettingsService,
   type CompanyInvoiceRecord,
@@ -384,6 +386,54 @@ export async function updatePayrollImpactConfigAction(
   } catch (err) {
     const errorMsg =
       err instanceof Error ? err.message : "No se pudieron guardar las reglas de la empresa.";
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Actualiza el modo de uso de la empresa ('operativa' | 'laboral') y refresca el panel.
+ */
+export async function updateCompanyUsageModeAction(
+  companyId: string,
+  usageMode: CompanyUsageMode
+): Promise<SettingsActionResult<{ usageMode: CompanyUsageMode }>> {
+  const parsed = updateCompanyUsageModeSchema.safeParse({ companyId, usageMode });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Modo de uso inválido.",
+    };
+  }
+
+  const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
+    action: "update_company_usage_mode",
+    cookieCompanyId: parsed.data.companyId,
+    forbiddenMessage:
+      "No tienes permisos para modificar el modo de uso de esta empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
+  }
+
+  try {
+    const result = await CompanySettingsService.updateUsageMode(
+      guard.supabase,
+      guard.companyId,
+      parsed.data.usageMode
+    );
+
+    revalidatePath("/dashboard/company", "layout");
+    revalidatePath("/dashboard/company/settings");
+
+    return {
+      success: true,
+      data: { usageMode: result.usageMode },
+    };
+  } catch (err) {
+    const errorMsg =
+      err instanceof Error
+        ? err.message
+        : "No se pudo actualizar el modo de uso de la empresa.";
     return { success: false, error: errorMsg };
   }
 }

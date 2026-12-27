@@ -24,6 +24,10 @@ import {
   getLockedModuleBadge,
   isCompanyRouteAllowed,
 } from "@/modules/company/config/demo-rollout";
+import {
+  isRouteAllowedForUsageMode,
+  type CompanyUsageMode,
+} from "@/modules/company/config/usage-mode";
 import { cn } from "@/lib/utils";
 import type { CompanyDashboardData, KpiComparison } from "../types/dashboard";
 import { CompanyDashboardTour } from "./dashboard/company-dashboard-tour";
@@ -138,6 +142,7 @@ function SectionCardHeader({
 
 interface DashboardViewProps extends CompanyDashboardData {
   enabledModules?: string[];
+  usageMode?: CompanyUsageMode;
 }
 
 export function DashboardView(props: DashboardViewProps) {
@@ -151,7 +156,9 @@ export function DashboardView(props: DashboardViewProps) {
     todayAttendance = [],
     payrollSummary,
     enabledModules,
+    usageMode,
   } = props;
+  const isOperativa = usageMode === "operativa";
 
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [isTourManual, setIsTourManual] = useState(false);
@@ -213,31 +220,33 @@ export function DashboardView(props: DashboardViewProps) {
   ];
 
   // Pendientes accionables priorizados (Bloque "Requiere atención hoy")
-  const attentionItems = [
-    kpis.pendingIncidentsCount > 0 && {
-      id: "incidents",
-      label: "Incidencias por revisar",
-      count: kpis.pendingIncidentsCount,
-      href: "/dashboard/company/incidents",
-    },
-    expiringContracts.length > 0 && {
-      id: "contracts",
-      label: "Contratos por vencer",
-      count: expiringContracts.length,
-      href: "/dashboard/company/contracts",
-    },
-    (applicationsSummary?.pending ?? 0) > 0 && {
-      id: "applications",
-      label: "Postulaciones nuevas sin revisar",
-      count: applicationsSummary?.pending ?? 0,
-      href: "/dashboard/company/applications",
-    },
-  ].filter(Boolean) as Array<{
-    id: string;
-    label: string;
-    count: number;
-    href: string;
-  }>;
+  const attentionItems = (
+    [
+      kpis.pendingIncidentsCount > 0 && {
+        id: "incidents",
+        label: "Incidencias por revisar",
+        count: kpis.pendingIncidentsCount,
+        href: "/dashboard/company/incidents",
+      },
+      expiringContracts.length > 0 && {
+        id: "contracts",
+        label: "Contratos por vencer",
+        count: expiringContracts.length,
+        href: "/dashboard/company/contracts",
+      },
+      (applicationsSummary?.pending ?? 0) > 0 && {
+        id: "applications",
+        label: "Postulaciones nuevas sin revisar",
+        count: applicationsSummary?.pending ?? 0,
+        href: "/dashboard/company/applications",
+      },
+    ].filter(Boolean) as Array<{
+      id: string;
+      label: string;
+      count: number;
+      href: string;
+    }>
+  ).filter((item) => isRouteAllowedForUsageMode(item.href, usageMode));
 
   return (
     <div className="flex flex-col gap-5 sm:gap-6 w-full">
@@ -393,7 +402,9 @@ export function DashboardView(props: DashboardViewProps) {
               aria-hidden="true"
             />
             <span>
-              Todo al día hoy. No tienes incidencias, contratos ni postulaciones urgentes pendientes.
+              {isOperativa
+                ? "Todo al día hoy. No tienes postulaciones urgentes pendientes."
+                : "Todo al día hoy. No tienes incidencias, contratos ni postulaciones urgentes pendientes."}
             </span>
           </div>
         )}
@@ -451,19 +462,24 @@ export function DashboardView(props: DashboardViewProps) {
             mobileSectionTab !== "operacion" && "hidden lg:flex"
           )}
         >
-          {/* Asistencia e incidencias */}
+          {/* Asistencia (e incidencias en modo Laboral) */}
           <section
             aria-labelledby="heading-attendance"
             className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
           >
             <SectionCardHeader
               id="heading-attendance"
-              title="Asistencia e incidencias"
+              title={isOperativa ? "Asistencia de hoy" : "Asistencia e incidencias"}
               href="/dashboard/company/attendance"
               linkLabel="Ver asistencia"
             />
             <div className="flex flex-col">
-              <div className="flex items-center justify-between gap-3 py-3 pt-1">
+              <div
+                className={cn(
+                  "flex items-center justify-between gap-3 py-3 pt-1",
+                  isOperativa && "pb-1"
+                )}
+              >
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[14px] font-medium text-foreground">
                     Marcajes registrados
@@ -476,103 +492,155 @@ export function DashboardView(props: DashboardViewProps) {
                   {todayAttendanceCount}
                 </span>
               </div>
-              <div className="h-px bg-border" />
-              <div className="flex items-center justify-between gap-3 py-3 pb-1">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[14px] font-medium text-foreground">
-                    Incidencias por revisar
-                  </span>
-                  <span className="text-[12px] text-muted-foreground">
-                    Solicitudes en seguimiento
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1 text-[15px] font-bold text-warning-foreground tabular-nums">
-                  {kpis.pendingIncidentsCount > 0 && (
-                    <AlertCircle className="size-4" aria-hidden="true" />
-                  )}
-                  <span>{kpis.pendingIncidentsCount}</span>
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* Nómina */}
-          <section
-            aria-labelledby="heading-payroll"
-            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
-          >
-            <SectionCardHeader
-              id="heading-payroll"
-              title="Nómina"
-              href="/dashboard/company/payroll"
-              linkLabel="Ver nómina"
-              enabledModules={enabledModules}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-3 py-1">
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <span className="text-[14px] font-medium text-foreground truncate">
-                  {payrollSummary.periodName || "Periodo actual"}
-                </span>
-                <span className="text-[12px] text-muted-foreground truncate">
-                  {payrollSummary.periodDates ||
-                    (payrollSummary.cutoffDate
-                      ? `Corte: ${formatShortDate(payrollSummary.cutoffDate)}`
-                      : "Sin periodo configurado")}
-                </span>
-              </div>
-              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-link shrink-0">
-                {PAYROLL_STATUS_LABELS[payrollSummary.status]}
-              </span>
-            </div>
-          </section>
-
-          {/* Contratos por vencer */}
-          <section
-            aria-labelledby="heading-contracts"
-            className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
-          >
-            <SectionCardHeader
-              id="heading-contracts"
-              title="Contratos por vencer"
-              href="/dashboard/company/contracts"
-              linkLabel="Ver contratos"
-              enabledModules={enabledModules}
-            />
-            {expiringContracts.length > 0 ? (
-              <div className="flex flex-col">
-                {expiringContracts.slice(0, 3).map((contract, index) => (
-                  <React.Fragment key={contract.id}>
-                    {index > 0 && <div className="h-px bg-border" />}
-                    <div className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
-                      <div className="flex flex-col gap-0.5 min-w-0">
-                        <span className="text-[14px] font-medium text-foreground truncate">
-                          {contract.employeeName}
-                        </span>
-                        <span className="text-[12px] text-muted-foreground truncate">
-                          {contract.jobTitle || contract.department} ·{" "}
-                          {formatShortDate(contract.endDate)}
-                        </span>
-                      </div>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-warning px-2.5 py-0.5 text-xs font-semibold text-warning-foreground shrink-0">
-                        <AlertCircle className="size-3.5" aria-hidden="true" />
-                        <span>
-                          {contract.daysRemaining <= 0
-                            ? "Vence hoy"
-                            : `En ${contract.daysRemaining} ${
-                                contract.daysRemaining === 1 ? "día" : "días"
-                              }`}
-                        </span>
+              {!isOperativa && (
+                <>
+                  <div className="h-px bg-border" />
+                  <div className="flex items-center justify-between gap-3 py-3 pb-1">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[14px] font-medium text-foreground">
+                        Incidencias por revisar
+                      </span>
+                      <span className="text-[12px] text-muted-foreground">
+                        Solicitudes en seguimiento
                       </span>
                     </div>
-                  </React.Fragment>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[13px] text-muted-foreground py-1">
-                No hay contratos próximos a vencer.
-              </p>
-            )}
+                    <span className="inline-flex items-center gap-1 text-[15px] font-bold text-warning-foreground tabular-nums">
+                      {kpis.pendingIncidentsCount > 0 && (
+                        <AlertCircle className="size-4" aria-hidden="true" />
+                      )}
+                      <span>{kpis.pendingIncidentsCount}</span>
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
           </section>
+
+          {isOperativa ? (
+            <section
+              aria-labelledby="heading-team-ops"
+              className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+            >
+              <SectionCardHeader
+                id="heading-team-ops"
+                title="Equipo y organización"
+                href="/dashboard/company/employees"
+                linkLabel="Ver empleados"
+              />
+              <div className="flex flex-col">
+                <div className="flex items-center justify-between gap-3 py-3 pt-1">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[14px] font-medium text-foreground">
+                      Plantilla activa
+                    </span>
+                    <span className="text-[12px] text-muted-foreground">
+                      Colaboradores registrados en tu operación
+                    </span>
+                  </div>
+                  <span className="text-[15px] font-bold text-foreground tabular-nums">
+                    {kpis.activeEmployees}
+                  </span>
+                </div>
+                <div className="h-px bg-border" />
+                <div className="flex items-center justify-between gap-3 py-3 pb-1">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[14px] font-medium text-foreground">
+                      Áreas y departamentos
+                    </span>
+                    <span className="text-[12px] text-muted-foreground">
+                      Organiza equipos y responsables operativos
+                    </span>
+                  </div>
+                  <Link
+                    href="/dashboard/company/areas"
+                    className="min-h-12 sm:min-h-0 inline-flex items-center px-1.5 text-[13px] font-medium text-link hover:underline shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span>Gestionar áreas →</span>
+                  </Link>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <>
+              {/* Nómina */}
+              <section
+                aria-labelledby="heading-payroll"
+                className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+              >
+                <SectionCardHeader
+                  id="heading-payroll"
+                  title="Nómina"
+                  href="/dashboard/company/payroll"
+                  linkLabel="Ver nómina"
+                  enabledModules={enabledModules}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <span className="text-[14px] font-medium text-foreground truncate">
+                      {payrollSummary.periodName || "Periodo actual"}
+                    </span>
+                    <span className="text-[12px] text-muted-foreground truncate">
+                      {payrollSummary.periodDates ||
+                        (payrollSummary.cutoffDate
+                          ? `Corte: ${formatShortDate(payrollSummary.cutoffDate)}`
+                          : "Sin periodo configurado")}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-link shrink-0">
+                    {PAYROLL_STATUS_LABELS[payrollSummary.status]}
+                  </span>
+                </div>
+              </section>
+
+              {/* Contratos por vencer */}
+              <section
+                aria-labelledby="heading-contracts"
+                className="bg-card border border-border rounded-[16px] p-4 flex flex-col gap-3"
+              >
+                <SectionCardHeader
+                  id="heading-contracts"
+                  title="Contratos por vencer"
+                  href="/dashboard/company/contracts"
+                  linkLabel="Ver contratos"
+                  enabledModules={enabledModules}
+                />
+                {expiringContracts.length > 0 ? (
+                  <div className="flex flex-col">
+                    {expiringContracts.slice(0, 3).map((contract, index) => (
+                      <React.Fragment key={contract.id}>
+                        {index > 0 && <div className="h-px bg-border" />}
+                        <div className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
+                          <div className="flex flex-col gap-0.5 min-w-0">
+                            <span className="text-[14px] font-medium text-foreground truncate">
+                              {contract.employeeName}
+                            </span>
+                            <span className="text-[12px] text-muted-foreground truncate">
+                              {contract.jobTitle || contract.department} ·{" "}
+                              {formatShortDate(contract.endDate)}
+                            </span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-warning px-2.5 py-0.5 text-xs font-semibold text-warning-foreground shrink-0">
+                            <AlertCircle className="size-3.5" aria-hidden="true" />
+                            <span>
+                              {contract.daysRemaining <= 0
+                                ? "Vence hoy"
+                                : `En ${contract.daysRemaining} ${
+                                    contract.daysRemaining === 1 ? "día" : "días"
+                                  }`}
+                            </span>
+                          </span>
+                        </div>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-muted-foreground py-1">
+                    No hay contratos próximos a vencer.
+                  </p>
+                )}
+              </section>
+            </>
+          )}
         </div>
 
         {/* Columna derecha: Talento */}

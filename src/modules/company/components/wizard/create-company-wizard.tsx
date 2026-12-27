@@ -34,6 +34,7 @@ import {
   type CreateCompanyInput,
 } from "../../schemas/tenant.schema";
 import { createCompanyAction } from "../../actions/tenant-actions";
+import { CompanyUsageModeSelector } from "../shared/company-usage-mode-selector";
 import { cn } from "@/lib/utils";
 
 const INDUSTRIES = [
@@ -100,6 +101,7 @@ export function CreateCompanyWizard({ isFirstCompany = false }: CreateCompanyWiz
       contact_phone: "",
       website_url: "",
       description: "",
+      usage_mode: "operativa",
     },
     mode: "onTouched",
   });
@@ -109,6 +111,7 @@ export function CreateCompanyWizard({ isFirstCompany = false }: CreateCompanyWiz
   const currentIndustry = watch("industry");
   const currentLocation = watch("location");
   const currentSize = watch("company_size");
+  const currentUsageMode = watch("usage_mode") || "operativa";
 
   const onSubmit = async (values: CreateCompanyInput) => {
     try {
@@ -271,6 +274,16 @@ export function CreateCompanyWizard({ isFirstCompany = false }: CreateCompanyWiz
                     </SelectContent>
                   </Select>
                 </div>
+
+                <CompanyUsageModeSelector
+                  value={currentUsageMode}
+                  onChange={(nextMode) =>
+                    setValue("usage_mode", nextMode, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                />
 
                 <div className="pt-2 flex justify-end">
                   <Button

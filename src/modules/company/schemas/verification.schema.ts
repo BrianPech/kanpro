@@ -1,6 +1,19 @@
 import { z } from "zod";
 
+export const COMPANY_VERIFICATION_DOC_TYPES = [
+  "acta_constitutiva",
+  "constancia_situacion_fiscal",
+  "legal_rep_id",
+  "legal_power",
+] as const;
+
+export const companyVerificationDocTypeSchema = z.enum(
+  COMPANY_VERIFICATION_DOC_TYPES,
+  { message: "Tipo de documento fiscal inválido." }
+);
+
 export const saveCompanyVerificationSchema = z.object({
+  companyId: z.string().uuid("ID de empresa inválido.").optional(),
   legal_name: z.string().optional(),
   company_name: z.string().optional(),
   rfc: z.string().optional(),
@@ -42,3 +55,35 @@ export const saveCompanyVerificationSchema = z.object({
 });
 
 export type SaveCompanyVerificationInput = z.infer<typeof saveCompanyVerificationSchema>;
+
+export const uploadCompanyVerificationDocSchema = z.object({
+  companyId: z.string().uuid("ID de empresa inválido.").optional(),
+  docType: companyVerificationDocTypeSchema,
+});
+
+export type UploadCompanyVerificationDocInput = z.infer<
+  typeof uploadCompanyVerificationDocSchema
+>;
+
+export const deleteCompanyVerificationDocSchema = z.object({
+  companyId: z.string().uuid("ID de empresa inválido.").optional(),
+  docType: companyVerificationDocTypeSchema,
+  docId: z.string().uuid("ID de documento inválido.").optional(),
+});
+
+export type DeleteCompanyVerificationDocInput = z.infer<
+  typeof deleteCompanyVerificationDocSchema
+>;
+
+export const getCompanyVerificationDocUrlSchema = z.object({
+  companyId: z.string().uuid("ID de empresa inválido.").optional(),
+  filePath: z
+    .string()
+    .trim()
+    .min(1, "La ruta del documento es obligatoria.")
+    .max(500, "La ruta del documento es inválida."),
+});
+
+export type GetCompanyVerificationDocUrlInput = z.infer<
+  typeof getCompanyVerificationDocUrlSchema
+>;

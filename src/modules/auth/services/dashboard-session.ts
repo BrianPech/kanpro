@@ -16,6 +16,7 @@ import {
 import {
   ACTIVE_COMPANY_COOKIE,
   type CompanyMemberRole,
+  type CompanyUsageMode,
 } from "@/modules/company/schemas/tenant.schema"
 
 let cachedDemoRolloutLoader: (() => Promise<DemoRolloutConfig>) | null = null
@@ -69,6 +70,7 @@ async function resolveDashboardSession() {
   let activeCompany: UserCompanyItem | null = null
   let activeCompanyId: string | undefined = undefined
   let activeCompanyRole: CompanyMemberRole | undefined = undefined
+  let activeCompanyUsageMode: CompanyUsageMode = "laboral"
 
   if (user) {
     // 1. Authoritative source of truth: database profile
@@ -213,6 +215,7 @@ async function resolveDashboardSession() {
         if (activeCompany) {
           activeCompanyId = activeCompany.companyId
           activeCompanyRole = activeCompany.role
+          activeCompanyUsageMode = activeCompany.usageMode ?? "laboral"
           if (role === "company") {
             plan = `Empresa • ${activeCompany.companyName}`
           }
@@ -260,6 +263,7 @@ async function resolveDashboardSession() {
     activeCompany,
     activeCompanyId,
     activeCompanyRole,
+    activeCompanyUsageMode,
   }
 }
 

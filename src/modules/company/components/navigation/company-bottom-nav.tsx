@@ -14,14 +14,19 @@ import {
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { getLockedModuleBadge } from "@/modules/company/config/demo-rollout";
+import type { CompanyUsageMode } from "@/modules/company/config/usage-mode";
 import { CompanyBottomNavDrawer } from "./company-bottom-nav-drawer";
 import { CompanySettingsModal } from "../company-settings-dialog";
 
 export interface CompanyBottomNavProps {
   enabledModules?: string[];
+  usageMode?: CompanyUsageMode;
 }
 
-export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
+export function CompanyBottomNav({
+  enabledModules,
+  usageMode,
+}: CompanyBottomNavProps) {
   const pathname = usePathname();
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
@@ -243,6 +248,7 @@ export function CompanyBottomNav({ enabledModules }: CompanyBottomNavProps) {
         onOpenChange={setIsDrawerOpen}
         onOpenSettings={() => setIsSettingsOpen(true)}
         enabledModules={enabledModules}
+        usageMode={usageMode}
       />
 
       {/* Modal de Configuración desacoplado */}

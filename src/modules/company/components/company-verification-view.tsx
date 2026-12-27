@@ -31,13 +31,18 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import {
+import type {
   CompanyDocType,
   CompanyVerificationData,
   CompanyVerificationDoc,
-  companyVerificationService,
 } from "../services/company-verification";
-import { saveCompanyVerificationAction } from "../actions/verification";
+import {
+  deleteCompanyVerificationDocumentAction,
+  getCompanyVerificationDocumentUrlAction,
+  saveCompanyVerificationAction,
+  uploadCompanyVerificationDocumentAction,
+} from "../actions/verification";
+import { optimizeImageForStorage } from "@/lib/storage/optimize-upload";
 import { SAT_ISSUER_FISCAL_REGIMES } from "../utils/sat-payroll-catalogs";
 import { CompanyPacOnboardingCard } from "./company-pac-onboarding-card";
 import { toast } from "sonner";
@@ -222,11 +227,24 @@ export function CompanyVerificationView({
 
     setUploadingDocType(docType);
     try {
-      const uploadedDoc = await companyVerificationService.uploadDocument(
-        userId,
-        docType,
-        file
-      );
+      const { file: preparedFile } = await optimizeImageForStorage(file, {
+        maxWidth: 1600,
+        maxHeight: 1600,
+        quality: 0.82,
+      });
+
+      const formData = new FormData();
+      formData.append("docType", docType);
+      if (userId) {
+        formData.append("companyId", userId);
+      }
+      formData.append("file", preparedFile);
+
+      const uploadRes = await uploadCompanyVerificationDocumentAction(formData);
+      if (!uploadRes.success) {
+        throw new Error(uploadRes.error);
+      }
+      const uploadedDoc = uploadRes.data;
 
       setDocuments((prev) => ({
         ...prev,
@@ -261,11 +279,14 @@ export function CompanyVerificationView({
 
     const targetDoc = documents[docType];
     try {
-      await companyVerificationService.deleteDocument(
-        userId,
+      const deleteRes = await deleteCompanyVerificationDocumentAction({
+        companyId: userId || undefined,
         docType,
-        targetDoc?.id
-      );
+        docId: targetDoc?.id,
+      });
+      if (!deleteRes.success) {
+        throw new Error(deleteRes.error);
+      }
 
       setDocuments((prev) => ({
         ...prev,
@@ -292,20 +313,23 @@ export function CompanyVerificationView({
   ) => {
     setIsLoadingPreview(true);
     try {
-      const signedUrl = await companyVerificationService.getSignedDocumentUrl(
-        doc.file_url
-      );
-      if (!signedUrl) {
+      const urlRes = await getCompanyVerificationDocumentUrlAction({
+        companyId: userId || undefined,
+        filePath: doc.file_url,
+      });
+      if (!urlRes.success || !urlRes.data.signedUrl) {
         toast.error("Error al generar vista previa", {
           description:
-            "No se pudo obtener el enlace seguro de acceso al documento.",
+            !urlRes.success
+              ? urlRes.error
+              : "No se pudo obtener el enlace seguro de acceso al documento.",
         });
         return;
       }
       setPreviewDoc({
         docType,
         title,
-        url: signedUrl,
+        url: urlRes.data.signedUrl,
         fileName: doc.file_name,
       });
     } catch (err: unknown) {
@@ -320,6 +344,7 @@ export function CompanyVerificationView({
   };
 
   const buildPayload = (submitForReview: boolean) => ({
+    companyId: userId || undefined,
     legal_name: legalName.trim(),
     company_name: companyName.trim(),
     rfc: rfc.toUpperCase().trim(),

@@ -17,6 +17,10 @@ import {
 } from "@/components/ui/icons";
 import { getLockedModuleBadge } from "@/modules/company/config/demo-rollout";
 import {
+  isRouteAllowedForUsageMode,
+  type CompanyUsageMode,
+} from "@/modules/company/config/usage-mode";
+import {
   Drawer,
   DrawerClose,
   DrawerContent,
@@ -31,6 +35,7 @@ export interface CompanyQuickActionsSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   enabledModules?: string[];
+  usageMode?: CompanyUsageMode;
 }
 
 interface QuickAction {
@@ -108,7 +113,15 @@ export function CompanyQuickActionsSheet({
   open,
   onOpenChange,
   enabledModules,
+  usageMode,
 }: CompanyQuickActionsSheetProps) {
+  const visibleActions = React.useMemo(
+    () =>
+      QUICK_ACTIONS.filter((action) =>
+        isRouteAllowedForUsageMode(action.href, usageMode)
+      ),
+    [usageMode]
+  );
   return (
     <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle swipeDirection="down">
       <DrawerContent className="[--drawer-inset:0px] max-h-[85vh] rounded-t-[28px] rounded-b-none border-x-0 border-b-0 border-t border-border/70 bg-card text-card-foreground shadow-2xl overflow-hidden flex flex-col">
@@ -144,7 +157,7 @@ export function CompanyQuickActionsSheet({
 
         {/* Lista de Acciones con áreas táctiles amplias (>= 52px de altura) */}
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 space-y-2 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
-          {QUICK_ACTIONS.map((action) => {
+          {visibleActions.map((action) => {
             const Icon = action.icon;
             const lockBadge = getLockedModuleBadge(action.href, enabledModules);
             const isLocked = Boolean(lockBadge);

@@ -3,7 +3,14 @@
 import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { companyService } from "../services/company-service";
+import {
+  getCompanyApplicationsInboxAction,
+  registerApplicantContactAction,
+  scheduleApplicationInterviewAction,
+  updateApplicationNotesAction,
+  updateApplicationRatingAction,
+  updateApplicationStatusAction,
+} from "../actions/applications";
 import { createClient } from "@/lib/supabase/client";
 import { buildWhatsAppUrl } from "@/hooks/use-connection";
 
@@ -159,17 +166,15 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
   const { data, isLoading, refetch } = useQuery<ApplicationsQueryData>({
     queryKey,
     queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        throw new Error("Usuario no autenticado");
+      const inboxRes = await getCompanyApplicationsInboxAction({
+        companyId: options?.companyId,
+      });
+      if (!inboxRes.success) {
+        throw new Error(inboxRes.error);
       }
 
-      const targetCompanyId = options?.companyId || user.id;
-
-      const [vacList, apps] = await Promise.all([
-        companyService.getVacancies(targetCompanyId).catch(() => []),
-        companyService.getApplications(targetCompanyId).catch(() => []),
-      ]);
+      const vacList = inboxRes.data.vacancies;
+      const apps = inboxRes.data.applications;
 
       const normalizeStatus = (rawStatus: string): Applicant["status"] => {
         const s = (rawStatus || "").toLowerCase().trim();
@@ -184,25 +189,30 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
 
       let mapped: Applicant[] = [];
       if (apps && apps.length > 0) {
-        mapped = apps.map((app: any) => {
-          const profile = app.candidate || {};
+        mapped = apps.map((app) => {
+          const profile = app.candidate;
 
           let experiences: Experience[] = [];
           if (profile.experience && Array.isArray(profile.experience)) {
-            experiences = profile.experience as Experience[];
+            experiences = profile.experience as unknown as Experience[];
           }
 
           let education: Education[] = [];
           if (profile.education && Array.isArray(profile.education)) {
-            education = profile.education as Education[];
+            education = profile.education as unknown as Education[];
           }
 
           let skills: string[] = [];
           if (profile.skills) {
             if (Array.isArray(profile.skills)) {
-              skills = profile.skills.map((s: any) => String(s || "").trim()).filter(Boolean);
+              skills = profile.skills
+                .map((s: unknown) => String(s || "").trim())
+                .filter(Boolean);
             } else if (typeof profile.skills === "string") {
-              skills = (profile.skills as string).split(",").map((s: string) => s.trim()).filter(Boolean);
+              skills = (profile.skills as string)
+                .split(",")
+                .map((s: string) => s.trim())
+                .filter(Boolean);
             }
           }
 
@@ -222,17 +232,18 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
             }
           }
 
-          const serverNotes = app.notes || "";
-          const serverRating = typeof app.rating === "number" && app.rating > 0 ? app.rating : 5;
-          const serverInterview = app.interview_details || null;
-
-          let currentNotes = serverNotes;
-          let currentRating = serverRating;
-          let currentInterview: InterviewDetails | null = serverInterview;
+          const currentNotes = app.notes || "";
+          const currentRating =
+            typeof app.rating === "number" && app.rating > 0 ? app.rating : 5;
+          const currentInterview =
+            (app.interview_details as unknown as InterviewDetails | null) || null;
 
           const vacObj = Array.isArray(app.vacancies) ? app.vacancies[0] : app.vacancies;
           const vacTitle = vacObj?.title || "Vacante";
           const vacId = app.vacancy_id || vacObj?.id || "";
+          const rawPortfolio = (
+            profile as { portfolio_links?: unknown }
+          ).portfolio_links;
 
           return {
             id: app.id || `app-${Math.random().toString(36).slice(2)}`,
@@ -260,13 +271,26 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
             vacancySalaryMin: vacObj?.salary_min ?? null,
             vacancySalaryMax: vacObj?.salary_max ?? null,
             vacancyPaymentFrequency: vacObj?.payment_frequency || "quincenal",
-            candidateId: profile.id || app.candidate_id || "",
+            candidateId:
+              profile.id ||
+              (app as { candidate_id?: string | null }).candidate_id ||
+              "",
             isEarlyAccess: profile.is_early_access ?? true,
-            portfolio: Array.isArray(profile.portfolio_links)
-              ? profile.portfolio_links.map((link: any, idx: number) => ({
-                  title: typeof link === "string" ? `Enlace ${idx + 1}` : link?.title || `Proyecto ${idx + 1}`,
-                  image: typeof link === "string" ? link : link?.url || "",
-                }))
+            portfolio: Array.isArray(rawPortfolio)
+              ? rawPortfolio.map((link: unknown, idx: number) => {
+                  const linkRecord =
+                    typeof link === "object" && link !== null
+                      ? (link as { title?: string; url?: string })
+                      : null;
+                  return {
+                    title:
+                      typeof link === "string"
+                        ? `Enlace ${idx + 1}`
+                        : linkRecord?.title || `Proyecto ${idx + 1}`,
+                    image:
+                      typeof link === "string" ? link : linkRecord?.url || "",
+                  };
+                })
               : [],
           };
         });
@@ -279,14 +303,14 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
     },
   });
 
-  const applicants = data?.applicants || [];
-  const vacancies = data?.vacancies || [];
+  const applicants = React.useMemo(() => data?.applicants ?? [], [data?.applicants]);
+  const vacancies = React.useMemo(() => data?.vacancies ?? [], [data?.vacancies]);
 
-  // Auto-select first applicant if none selected or if selected is missing
-  React.useEffect(() => {
-    if (applicants.length > 0 && (!selectedId || !applicants.some((a) => a.id === selectedId))) {
-      setSelectedId(applicants[0].id);
+  const effectiveSelectedId = React.useMemo(() => {
+    if (selectedId && applicants.some((a) => a.id === selectedId)) {
+      return selectedId;
     }
+    return applicants[0]?.id ?? null;
   }, [applicants, selectedId]);
 
   // Supabase Realtime subscription for live incoming notifications
@@ -320,13 +344,20 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
 
   // Selected applicant details
   const selectedApplicant = React.useMemo(() => {
-    return applicants.find((app) => app.id === selectedId) || null;
-  }, [applicants, selectedId]);
+    return applicants.find((app) => app.id === effectiveSelectedId) || null;
+  }, [applicants, effectiveSelectedId]);
 
   // Status mutation with optimistic updates
   const statusMutation = useMutation({
     mutationFn: async ({ id, newStatus }: { id: string; newStatus: Applicant["status"] }) => {
-      await companyService.updateApplicationStatus(id, newStatus);
+      const res = await updateApplicationStatusAction({
+        companyId: options?.companyId,
+        applicationId: id,
+        status: newStatus,
+      });
+      if (!res.success) {
+        throw new Error(res.error);
+      }
       return { id, newStatus };
     },
     onMutate: async ({ id, newStatus }) => {
@@ -377,6 +408,7 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
     id: string,
     interviewData: InterviewDetails
   ) => {
+    const previousData = queryClient.getQueryData<ApplicationsQueryData>(queryKey);
     // Optimistic update
     queryClient.setQueryData<ApplicationsQueryData>(queryKey, (old) => {
       if (!old) return old;
@@ -389,11 +421,25 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
     });
 
     try {
-      await companyService.updateApplicationInterview(id, interviewData);
+      const res = await scheduleApplicationInterviewAction({
+        companyId: options?.companyId,
+        applicationId: id,
+        interview: interviewData,
+      });
+      if (!res.success) {
+        throw new Error(res.error);
+      }
       toast.success("Entrevista agendada exitosamente");
     } catch (err) {
+      if (previousData) {
+        queryClient.setQueryData(queryKey, previousData);
+      }
       console.error("Error saving interview to DB:", err);
-      toast.error("Error al registrar la cita en la base de datos");
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Error al registrar la cita en la base de datos"
+      );
     }
   };
 
@@ -418,49 +464,28 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
     return buildWhatsAppUrl(applicant.phone, message);
   };
 
-  // Create contact notification and register connection in db
+  // Create contact notification and register connection in db via Server Action
   const handleContactApplicant = async (applicant: Applicant) => {
     try {
-      const supabase = createClient();
-
-      const { error: connError } = await supabase.from("connections").insert({
-        candidate_id: applicant.candidateId,
-        recruiter_id: userId,
-        vacancy_id: applicant.vacancyId || null,
-        status: "contacted",
-        initiated_by: "company",
+      const res = await registerApplicantContactAction({
+        companyId: options?.companyId,
+        candidateId: applicant.candidateId,
+        vacancyId: applicant.vacancyId || null,
+        vacancyTitle: applicant.vacancyTitle,
       });
-
-      if (connError) {
-        console.error("Error creating connection in db:", connError);
+      if (!res.success) {
+        console.error("Error registering applicant contact:", res.error);
+        return;
       }
-
-      const { data: companyProfile } = await supabase
-        .from("company_profiles")
-        .select("company_name")
-        .eq("id", userId)
-        .single();
-
-      const companyName = companyProfile?.company_name || "Empresa";
-
-      const { error } = await supabase.rpc("notify_candidate_contact", {
-        p_candidate_id: applicant.candidateId,
-        p_vacancy_title: applicant.vacancyTitle,
-        p_company_name: companyName,
-      });
-
-      if (error) {
-        console.error("Error creating contact notification:", error);
-      }
-
       queryClient.invalidateQueries({ queryKey: ["company-applications"] });
     } catch (err) {
       console.error("Error executing handleContactApplicant:", err);
     }
   };
 
-  // Notes & Rating update handlers with database persistence
+  // Notes & Rating update handlers with database persistence via Server Actions
   const handleUpdateNotes = async (id: string, notes: string) => {
+    const previousData = queryClient.getQueryData<ApplicationsQueryData>(queryKey);
     try {
       // Optimistic update
       queryClient.setQueryData<ApplicationsQueryData>(queryKey, (old) => {
@@ -473,15 +498,30 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
         };
       });
 
-      await companyService.updateApplicationNotes(id, notes);
+      const res = await updateApplicationNotesAction({
+        companyId: options?.companyId,
+        applicationId: id,
+        notes,
+      });
+      if (!res.success) {
+        throw new Error(res.error);
+      }
       toast.success("Nota interna guardada en base de datos");
     } catch (e) {
+      if (previousData) {
+        queryClient.setQueryData(queryKey, previousData);
+      }
       console.error("Error saving internal note:", e);
-      toast.error("No se pudo guardar la nota en la base de datos");
+      toast.error(
+        e instanceof Error
+          ? e.message
+          : "No se pudo guardar la nota en la base de datos"
+      );
     }
   };
 
   const handleUpdateRating = async (id: string, rating: number) => {
+    const previousData = queryClient.getQueryData<ApplicationsQueryData>(queryKey);
     try {
       // Optimistic update
       queryClient.setQueryData<ApplicationsQueryData>(queryKey, (old) => {
@@ -494,11 +534,25 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
         };
       });
 
-      await companyService.updateApplicationRating(id, rating);
+      const res = await updateApplicationRatingAction({
+        companyId: options?.companyId,
+        applicationId: id,
+        rating,
+      });
+      if (!res.success) {
+        throw new Error(res.error);
+      }
       toast.success(`Puntuación guardada: ${rating} ★`);
     } catch (e) {
+      if (previousData) {
+        queryClient.setQueryData(queryKey, previousData);
+      }
       console.error("Error saving rating:", e);
-      toast.error("No se pudo guardar la calificación en la base de datos");
+      toast.error(
+        e instanceof Error
+          ? e.message
+          : "No se pudo guardar la calificación en la base de datos"
+      );
     }
   };
 
@@ -554,7 +608,7 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
     vacancies,
     selectedVacancyId,
     setSelectedVacancyId,
-    selectedId,
+    selectedId: effectiveSelectedId,
     setSelectedId,
     searchQuery,
     setSearchQuery,

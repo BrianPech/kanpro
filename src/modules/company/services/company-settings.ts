@@ -3,6 +3,7 @@ import type { Database, Json } from "@/types/supabase";
 import type {
   BranchGeofenceInput,
 } from "../schemas/settings.schema";
+import type { CompanyUsageMode } from "../config/usage-mode";
 import { getSubscriptionPlan } from "@/config/subscriptions";
 
 export interface CompanyInvoiceRecord {
@@ -287,5 +288,29 @@ export class CompanySettingsService {
     if (error) {
       throw new Error(error.message || "No se pudo guardar la configuración de reglas de la empresa.");
     }
+  }
+
+  /**
+   * Actualiza el modo de uso de la plataforma de la empresa ('operativa' | 'laboral').
+   */
+  static async updateUsageMode(
+    supabase: SupabaseClient<Database>,
+    companyId: string,
+    usageMode: CompanyUsageMode
+  ): Promise<{ success: boolean; usageMode: CompanyUsageMode }> {
+    const { error } = await supabase
+      .from("company_profiles")
+      .update({
+        usage_mode: usageMode,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", companyId);
+
+    if (error) {
+      console.error("Error updating company usage_mode:", error);
+      throw new Error("No se pudo actualizar el modo de uso de la empresa.");
+    }
+
+    return { success: true, usageMode };
   }
 }

@@ -71,6 +71,21 @@ export const companyProfileSchema = z.object({
 
 export type CompanyProfileFormValues = z.infer<typeof companyProfileSchema>;
 
+export const companyAssetKindSchema = z.enum(["logo", "banner"], {
+  message: "Tipo de recurso inválido (usa 'logo' o 'banner').",
+});
+
+export type CompanyAssetKind = z.infer<typeof companyAssetKindSchema>;
+
+export const uploadCompanyAssetMetaSchema = z.object({
+  kind: companyAssetKindSchema,
+  companyId: z.string().uuid("ID de empresa inválido.").optional(),
+});
+
+export type UploadCompanyAssetMetaInput = z.infer<
+  typeof uploadCompanyAssetMetaSchema
+>;
+
 export const vacancySchema = z.object({
   title: z.string().min(3, "El título debe tener al menos 3 caracteres"),
   description: z.string().optional(),

@@ -5,7 +5,12 @@ import { getCompanyDashboardData } from "@/modules/company/services/company-dash
 import { DashboardView } from "@/modules/company/components/dashboard-view"
 
 export default async function CompanyDashboardPage() {
-  const { userCompanies, activeCompanyId, enabledCompanyModules } = await getDashboardSession()
+  const {
+    userCompanies,
+    activeCompanyId,
+    enabledCompanyModules,
+    activeCompanyUsageMode,
+  } = await getDashboardSession()
 
   if (userCompanies && userCompanies.length === 0) {
     redirect("/onboarding")
@@ -13,5 +18,11 @@ export default async function CompanyDashboardPage() {
 
   const data = await getCompanyDashboardData(activeCompanyId)
 
-  return <DashboardView {...data} enabledModules={enabledCompanyModules} />
+  return (
+    <DashboardView
+      {...data}
+      enabledModules={enabledCompanyModules}
+      usageMode={activeCompanyUsageMode}
+    />
+  )
 }

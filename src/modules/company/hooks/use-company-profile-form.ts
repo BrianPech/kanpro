@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { companyProfileSchema, type CompanyProfileFormValues } from "../schemas/company.schema";
-import { companyService } from "../services/company-service";
+import { updateCompanyProfileAction } from "../actions/profile";
 
 export function normalizeCity(loc?: string | null): string {
   if (!loc) return "";
@@ -109,7 +109,10 @@ export function useCompanyProfileForm(
   const onSubmit = async (values: CompanyProfileFormValues) => {
     setIsSaving(true);
     try {
-      await companyService.updateProfile(userId, values);
+      const res = await updateCompanyProfileAction(values, userId);
+      if (!res.success) {
+        throw new Error(res.error);
+      }
       toast.success("¡Perfil actualizado con éxito!", {
         description: "La información comercial de tu empresa ha sido guardada en la base de datos."
       });

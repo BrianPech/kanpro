@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   Settings,
   Shield,
@@ -19,9 +21,16 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { updateCompanyUsageModeAction } from "@/modules/company/actions/settings";
+import {
+  isRouteAllowedForUsageMode,
+  normalizeCompanyUsageMode,
+  type CompanyUsageMode,
+} from "@/modules/company/config/usage-mode";
 import { CompanySettingsModal } from "./company-settings-dialog";
 import { type BillingRecord } from "./billing-subscriptions-table";
 import { CompanyPageHeader } from "./shared/company-page-header";
+import { CompanyUsageModeSelector } from "./shared/company-usage-mode-selector";
 
 interface Invoice {
   id: string;
@@ -57,6 +66,7 @@ interface CompanyProfile {
   fiscal_address?: string | null;
   corporate_email?: string | null;
   verification_status?: string | null;
+  usage_mode?: CompanyUsageMode;
 }
 
 interface SettingsUser {
@@ -136,8 +146,55 @@ export function CompanySettingsView({
   initialPauseState: _initialPauseState = false,
   initialInvoices: _initialInvoices = [],
 }: CompanySettingsViewProps) {
+  const router = useRouter();
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [selectedSection, setSelectedSection] = React.useState<string>("appearance");
+  const [usageMode, setUsageMode] = React.useState<CompanyUsageMode>(
+    normalizeCompanyUsageMode(initialProfile.usage_mode)
+  );
+  const [isSavingUsageMode, setIsSavingUsageMode] = React.useState(false);
+
+  const handleUsageModeChange = async (nextMode: CompanyUsageMode) => {
+    if (isSavingUsageMode || nextMode === usageMode) return;
+    const prevMode = usageMode;
+    setUsageMode(nextMode);
+    setIsSavingUsageMode(true);
+    try {
+      const res = await updateCompanyUsageModeAction(initialProfile.id, nextMode);
+      if (!res.success || !res.data) {
+        setUsageMode(prevMode);
+        toast.error("No se pudo actualizar el modo de uso", {
+          description: res.error,
+        });
+        return;
+      }
+      toast.success(
+        nextMode === "operativa"
+          ? "Modo Operativo activado"
+          : "Modo Laboral activado",
+        {
+          description:
+            nextMode === "operativa"
+              ? "El panel se simplificó a operaciones y administración de empleados."
+              : "Se habilitaron las herramientas adicionales de administración y seguimiento laboral.",
+        }
+      );
+      router.refresh();
+    } catch {
+      setUsageMode(prevMode);
+      toast.error("Error inesperado al actualizar el modo de uso.");
+    } finally {
+      setIsSavingUsageMode(false);
+    }
+  };
+
+  const visibleConfigModules = React.useMemo(
+    () =>
+      CONFIG_MODULES.filter(
+        (m) => !("href" in m && m.href) || isRouteAllowedForUsageMode(m.href, usageMode)
+      ),
+    [usageMode]
+  );
 
   const formattedInvoices: BillingRecord[] = React.useMemo(() => {
     return (_initialInvoices || []).map((inv) => ({
@@ -193,7 +250,8 @@ export function CompanySettingsView({
             open={isModalOpen}
             onOpenChange={setIsModalOpen}
             defaultSection={selectedSection}
-            initialProfile={initialProfile}
+            initialProfile={{ ...initialProfile, usage_mode: usageMode }}
+            onUsageModeChanged={(nextMode) => setUsageMode(nextMode)}
             initialInvoices={formattedInvoices}
             trigger={
               <Button
@@ -221,6 +279,23 @@ export function CompanySettingsView({
         </CardContent>
       </Card>
 
+      {/* Selector de modo de uso: Operativa vs Laboral */}
+      <Card className="p-5 sm:p-6">
+        <CompanyUsageModeSelector
+          value={usageMode}
+          onChange={handleUsageModeChange}
+          disabled={isSavingUsageMode}
+          label="Modo de uso de la plataforma"
+          helperText={
+            isSavingUsageMode
+              ? "Guardando cambios..."
+              : usageMode === "operativa"
+                ? "Activo: Operativa"
+                : "Activo: Laboral"
+          }
+        />
+      </Card>
+
       {/* Grid of Available Configuration Modules */}
       <div className="space-y-4 pt-2">
         <div className="flex items-center justify-between">
@@ -236,7 +311,7 @@ export function CompanySettingsView({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {CONFIG_MODULES.map((module) => {
+          {visibleConfigModules.map((module) => {
             const Icon = module.icon;
             const cardInner = (
               <div className="space-y-3">

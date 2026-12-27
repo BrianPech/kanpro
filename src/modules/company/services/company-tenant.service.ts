@@ -5,6 +5,10 @@ import {
   parseCompanyWorkRulesConfig,
 } from "../strategies/company-policies.parser";
 import {
+  normalizeCompanyUsageMode,
+  type CompanyUsageMode,
+} from "../config/usage-mode";
+import {
   ACTIVE_COMPANY_COOKIE,
   type CreateCompanyInput,
   type CompanyMemberRole,
@@ -31,6 +35,7 @@ export interface UserCompanyItem {
   industry: string;
   role: CompanyMemberRole;
   verificationStatus: string | null;
+  usageMode: CompanyUsageMode;
 }
 
 export class CompanyTenantService {
@@ -56,7 +61,8 @@ export class CompanyTenantService {
           legal_name,
           logo_url,
           industry,
-          verification_status
+          verification_status,
+          usage_mode
         )
       `)
       .eq("user_id", userId)
@@ -80,6 +86,9 @@ export class CompanyTenantService {
             industry: comp.industry || "General",
             role: (m.role as CompanyMemberRole) || "owner",
             verificationStatus: comp.verification_status || null,
+            usageMode: normalizeCompanyUsageMode(
+              (comp as { usage_mode?: unknown }).usage_mode
+            ),
           });
         }
       }
@@ -89,7 +98,7 @@ export class CompanyTenantService {
     if (items.length === 0) {
       const { data: legacyComp } = await supabase
         .from("company_profiles")
-        .select("id, company_name, legal_name, logo_url, industry, verification_status")
+        .select("id, company_name, legal_name, logo_url, industry, verification_status, usage_mode")
         .or(`id.eq.${userId},owner_id.eq.${userId}`)
         .maybeSingle();
 
@@ -113,6 +122,9 @@ export class CompanyTenantService {
           industry: legacyComp.industry || "General",
           role: "owner",
           verificationStatus: legacyComp.verification_status || null,
+          usageMode: normalizeCompanyUsageMode(
+            (legacyComp as { usage_mode?: unknown }).usage_mode
+          ),
         });
       }
     }
@@ -149,6 +161,7 @@ export class CompanyTenantService {
         contact_phone: input.contact_phone?.trim() || null,
         website_url: input.website_url?.trim() || null,
         description: input.description?.trim() || null,
+        usage_mode: input.usage_mode || "laboral",
         leave_approval_config: {
           approvalMode: input.leave_approval_mode || "single_step",
         },

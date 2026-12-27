@@ -13,7 +13,6 @@ import {
   RotateCcw,
   ExternalLink,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCompanyProfileForm } from "../hooks/use-company-profile-form";
+import { uploadCompanyProfileAssetAction } from "../actions/profile";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { optimizeImageForStorage } from "@/lib/storage/optimize-upload";
@@ -205,34 +205,25 @@ export function CompanyProfileForm({
       );
       setValue("logo_url", previewUrl, { shouldDirty: true });
 
-      const supabase = createClient();
-      const fileExt =
-        optimizedFile.name.split(".").pop()?.toLowerCase() || "webp";
-      const filePath = `${activeCompanyId}/logo.${fileExt}`;
-
-      const { error: uploadErr } = await supabase.storage
-        .from("company_assets")
-        .upload(filePath, optimizedFile, {
-          upsert: true,
-          contentType: optimizedFile.type,
-          cacheControl: "31536000",
-        });
-
-      if (uploadErr) throw uploadErr;
-
-      const { data: urlData } = supabase.storage
-        .from("company_assets")
-        .getPublicUrl(filePath);
-
-      if (urlData?.publicUrl) {
-        setValue("logo_url", `${urlData.publicUrl}?v=${Date.now()}`, {
-          shouldValidate: true,
-          shouldDirty: true,
-        });
-        toast.success("Logotipo actualizado", {
-          description: "Recuerda guardar el perfil para confirmar los cambios.",
-        });
+      const formData = new FormData();
+      formData.append("kind", "logo");
+      if (activeCompanyId) {
+        formData.append("companyId", activeCompanyId);
       }
+      formData.append("file", optimizedFile);
+
+      const uploadRes = await uploadCompanyProfileAssetAction(formData);
+      if (!uploadRes.success) {
+        throw new Error(uploadRes.error);
+      }
+
+      setValue("logo_url", uploadRes.data.publicUrl, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      toast.success("Logotipo actualizado", {
+        description: "Recuerda guardar el perfil para confirmar los cambios.",
+      });
     } catch (err: unknown) {
       console.error("Error uploading logo:", err);
       const msg =
@@ -278,34 +269,25 @@ export function CompanyProfileForm({
       );
       setValue("banner_url", previewUrl, { shouldDirty: true });
 
-      const supabase = createClient();
-      const fileExt =
-        optimizedFile.name.split(".").pop()?.toLowerCase() || "webp";
-      const filePath = `${activeCompanyId}/banner.${fileExt}`;
-
-      const { error: uploadErr } = await supabase.storage
-        .from("company_assets")
-        .upload(filePath, optimizedFile, {
-          upsert: true,
-          contentType: optimizedFile.type,
-          cacheControl: "31536000",
-        });
-
-      if (uploadErr) throw uploadErr;
-
-      const { data: urlData } = supabase.storage
-        .from("company_assets")
-        .getPublicUrl(filePath);
-
-      if (urlData?.publicUrl) {
-        setValue("banner_url", `${urlData.publicUrl}?v=${Date.now()}`, {
-          shouldValidate: true,
-          shouldDirty: true,
-        });
-        toast.success("Portada actualizada", {
-          description: "Recuerda guardar el perfil para confirmar los cambios.",
-        });
+      const formData = new FormData();
+      formData.append("kind", "banner");
+      if (activeCompanyId) {
+        formData.append("companyId", activeCompanyId);
       }
+      formData.append("file", optimizedFile);
+
+      const uploadRes = await uploadCompanyProfileAssetAction(formData);
+      if (!uploadRes.success) {
+        throw new Error(uploadRes.error);
+      }
+
+      setValue("banner_url", uploadRes.data.publicUrl, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      toast.success("Portada actualizada", {
+        description: "Recuerda guardar el perfil para confirmar los cambios.",
+      });
     } catch (err: unknown) {
       console.error("Error uploading banner:", err);
       const msg =

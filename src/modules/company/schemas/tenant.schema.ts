@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { COMPANY_USAGE_MODES } from "../config/usage-mode";
+
+export const companyUsageModeSchema = z.enum(COMPANY_USAGE_MODES, {
+  message: "Selecciona cómo vas a usar la plataforma (Operativa o Laboral).",
+});
+export type { CompanyUsageMode } from "../config/usage-mode";
 
 export const companyRoleSchema = z.enum(["owner", "admin", "recruiter", "area_leader", "viewer"]);
 export type CompanyMemberRole = z.infer<typeof companyRoleSchema>;
@@ -32,6 +38,7 @@ export const createCompanySchema = z.object({
   contact_phone: z.string().optional(),
   website_url: z.string().optional(),
   description: z.string().optional(),
+  usage_mode: companyUsageModeSchema.optional(),
   leave_approval_mode: z.enum(["single_step", "two_step"]).optional(),
 });
 

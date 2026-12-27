@@ -21,6 +21,7 @@ import {
   createCompanyAction,
   updateOwnerPersonalNameAction,
 } from "@/modules/company/actions/tenant-actions";
+import { CompanyUsageModeSelector } from "@/modules/company/components/shared/company-usage-mode-selector";
 import {
   companyOnboardingWorkspaceSchema,
   type CompanyOnboardingWorkspaceValues,
@@ -115,6 +116,7 @@ export function CompanyOnboardingFlow({
     defaultValues: {
       company_name: "",
       location: "",
+      usage_mode: "operativa",
       leave_approval_mode: "single_step",
     },
     mode: "onChange",
@@ -122,6 +124,7 @@ export function CompanyOnboardingFlow({
 
   const companyNameValue = companyForm.watch("company_name");
   const locationValue = companyForm.watch("location");
+  const usageModeValue = companyForm.watch("usage_mode") || "operativa";
 
   const applyCoordinates = useCallback(
     async (lat: number, lng: number) => {
@@ -251,6 +254,7 @@ export function CompanyOnboardingFlow({
         location: data.location,
         address_details: addressDetail || undefined,
         industry: "General",
+        usage_mode: data.usage_mode || "operativa",
         leave_approval_mode: data.leave_approval_mode || "single_step",
       });
 
@@ -430,77 +434,90 @@ export function CompanyOnboardingFlow({
               )}
             </div>
 
-            {/* Regla inicial: flujo de aprobación de vacaciones */}
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <Label className="text-[14px] font-semibold leading-[20px] text-foreground">
-                  Aprobación de vacaciones
-                </Label>
-                <span className="text-xs text-muted-foreground">
-                  Editable después en Reglas
-                </span>
-              </div>
-              <div
-                role="radiogroup"
-                aria-label="Aprobación de vacaciones"
-                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-              >
-                {[
-                  {
-                    value: "single_step" as const,
-                    title: "1 paso (RH directo)",
-                    desc: "Recomendado: aprobación inmediata por RH.",
-                  },
-                  {
-                    value: "two_step" as const,
-                    title: "2 pasos (Líder → RH)",
-                    desc: "Requiere Vo.Bo. previo del líder de área.",
-                  },
-                ].map((opt) => {
-                  const selected =
-                    (companyForm.watch("leave_approval_mode") || "single_step") ===
-                    opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() =>
-                        companyForm.setValue("leave_approval_mode", opt.value, {
-                          shouldDirty: true,
-                        })
-                      }
-                      className={
-                        selected
-                          ? "min-h-14 flex items-start gap-3 text-left rounded-[12px] border-2 border-primary bg-primary/5 p-3.5 cursor-pointer transition-colors"
-                          : "min-h-14 flex items-start gap-3 text-left rounded-[12px] border border-border bg-card p-3.5 hover:border-border/80 cursor-pointer transition-colors"
-                      }
-                    >
-                      {selected ? (
-                        <CheckCircle2
-                          className="size-5 text-primary shrink-0 mt-0.5"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Circle
-                          className="size-5 text-muted-foreground shrink-0 mt-0.5"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-[14px] font-semibold leading-[20px] text-foreground">
-                          {opt.title}
+            {/* Modo de uso de la plataforma: Operativa vs Laboral */}
+            <CompanyUsageModeSelector
+              value={usageModeValue}
+              onChange={(nextMode) =>
+                companyForm.setValue("usage_mode", nextMode, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            />
+
+            {/* Regla inicial: flujo de aprobación de vacaciones (solo en modo Laboral) */}
+            {usageModeValue === "laboral" && (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <Label className="text-[14px] font-semibold leading-[20px] text-foreground">
+                    Aprobación de vacaciones
+                  </Label>
+                  <span className="text-xs text-muted-foreground">
+                    Editable después en Reglas
+                  </span>
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label="Aprobación de vacaciones"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                >
+                  {[
+                    {
+                      value: "single_step" as const,
+                      title: "1 paso (RH directo)",
+                      desc: "Recomendado: aprobación inmediata por RH.",
+                    },
+                    {
+                      value: "two_step" as const,
+                      title: "2 pasos (Líder → RH)",
+                      desc: "Requiere Vo.Bo. previo del líder de área.",
+                    },
+                  ].map((opt) => {
+                    const selected =
+                      (companyForm.watch("leave_approval_mode") || "single_step") ===
+                      opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() =>
+                          companyForm.setValue("leave_approval_mode", opt.value, {
+                            shouldDirty: true,
+                          })
+                        }
+                        className={
+                          selected
+                            ? "min-h-14 flex items-start gap-3 text-left rounded-[12px] border-2 border-primary bg-primary/5 p-3.5 cursor-pointer transition-colors"
+                            : "min-h-14 flex items-start gap-3 text-left rounded-[12px] border border-border bg-card p-3.5 hover:border-border/80 cursor-pointer transition-colors"
+                        }
+                      >
+                        {selected ? (
+                          <CheckCircle2
+                            className="size-5 text-primary shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Circle
+                            className="size-5 text-muted-foreground shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-[14px] font-semibold leading-[20px] text-foreground">
+                            {opt.title}
+                          </div>
+                          <div className="text-xs leading-[16px] text-muted-foreground mt-0.5">
+                            {opt.desc}
+                          </div>
                         </div>
-                        <div className="text-xs leading-[16px] text-muted-foreground mt-0.5">
-                          {opt.desc}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex flex-col gap-2 pt-1">
               <Button

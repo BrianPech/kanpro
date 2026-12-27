@@ -1,4 +1,5 @@
 import { CompanySettingsView } from "@/modules/company/components/settings-view";
+import { normalizeCompanyUsageMode } from "@/modules/company/config/usage-mode";
 import { createClient } from "@/lib/supabase/server";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
 import { redirect } from "next/navigation";
@@ -68,6 +69,7 @@ export default async function CompanySettingsPage() {
     fiscal_address: p?.fiscal_address || null,
     corporate_email: p?.corporate_email || user.email || null,
     verification_status: p?.verification_status || null,
+    usage_mode: normalizeCompanyUsageMode(p?.usage_mode),
   };
 
   return (

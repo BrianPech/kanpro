@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { companyUsageModeSchema } from "./tenant.schema";
 
 const uuidOrIdSchema = z.string().min(1, "El identificador es requerido.");
 
@@ -78,3 +79,10 @@ export const updateCompanyAccountPhoneSchema = z.object({
 });
 
 export type UpdateCompanyAccountPhoneInput = z.infer<typeof updateCompanyAccountPhoneSchema>;
+
+export const updateCompanyUsageModeSchema = z.object({
+  companyId: uuidOrIdSchema,
+  usageMode: companyUsageModeSchema,
+});
+
+export type UpdateCompanyUsageModeInput = z.infer<typeof updateCompanyUsageModeSchema>;

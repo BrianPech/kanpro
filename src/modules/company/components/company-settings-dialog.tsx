@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { getActiveCompanyContextAction } from "@/modules/company/actions/tenant-actions";
 import {
@@ -74,7 +75,13 @@ import {
 import {
   getCompanyInvoices,
   updateCompanyAccountPhone,
+  updateCompanyUsageModeAction,
 } from "@/modules/company/actions/settings";
+import {
+  normalizeCompanyUsageMode,
+  type CompanyUsageMode,
+} from "@/modules/company/config/usage-mode";
+import { CompanyUsageModeSelector } from "./shared/company-usage-mode-selector";
 import { updateCompanyLeaveApprovalModeAction } from "@/modules/company/actions/leaves";
 import type { LeaveApprovalMode } from "@/modules/company/strategies/leave-approval.strategy";
 import {
@@ -106,7 +113,9 @@ export interface CompanySettingsModalProps {
     featured_vacancies_allowance?: number;
     featured_vacancies_used?: number;
     credits_available?: number;
+    usage_mode?: CompanyUsageMode;
   };
+  onUsageModeChanged?: (nextMode: CompanyUsageMode) => void;
   initialInvoices?: BillingRecord[];
 }
 
@@ -149,9 +158,11 @@ export function CompanySettingsModal({
   onOpenChange,
   trigger,
   initialProfile,
+  onUsageModeChanged,
   initialInvoices,
   defaultSection,
 }: CompanySettingsModalProps) {
+  const router = useRouter();
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
   const [activeSection, setActiveSection] = React.useState(
@@ -249,6 +260,16 @@ export function CompanySettingsModal({
       ?.payroll_impact_config ?? null
   );
   const [isSavingApprovalMode, setIsSavingApprovalMode] = React.useState(false);
+  const [usageMode, setUsageMode] = React.useState<CompanyUsageMode>(
+    normalizeCompanyUsageMode(initialProfile?.usage_mode)
+  );
+  const [isSavingUsageMode, setIsSavingUsageMode] = React.useState(false);
+
+  React.useEffect(() => {
+    if (initialProfile?.usage_mode) {
+      setUsageMode(normalizeCompanyUsageMode(initialProfile.usage_mode));
+    }
+  }, [initialProfile?.usage_mode]);
 
   React.useEffect(() => {
     setMounted(true);
@@ -354,6 +375,11 @@ export function CompanySettingsModal({
             setPayrollImpactConfig(
               (comp as { payroll_impact_config?: unknown })
                 .payroll_impact_config ?? null
+            );
+            setUsageMode(
+              normalizeCompanyUsageMode(
+                (comp as { usage_mode?: unknown }).usage_mode
+              )
             );
           }
 
@@ -492,6 +518,39 @@ export function CompanySettingsModal({
       toast.error("Error inesperado al guardar la regla de aprobación.");
     } finally {
       setIsSavingApprovalMode(false);
+    }
+  };
+
+  const handleUsageModeChange = async (nextMode: CompanyUsageMode) => {
+    if (isSavingUsageMode || nextMode === usageMode) return;
+    if (!activeCompanyId) {
+      toast.error("No se pudo identificar la empresa activa.");
+      return;
+    }
+    const prevMode = usageMode;
+    setUsageMode(nextMode);
+    setIsSavingUsageMode(true);
+    try {
+      const res = await updateCompanyUsageModeAction(activeCompanyId, nextMode);
+      if (!res.success || !res.data) {
+        setUsageMode(prevMode);
+        toast.error("No se pudo actualizar el modo de uso", {
+          description: res.error,
+        });
+        return;
+      }
+      onUsageModeChanged?.(nextMode);
+      toast.success(
+        nextMode === "operativa"
+          ? "Modo Operativo activado"
+          : "Modo Laboral activado"
+      );
+      router.refresh();
+    } catch {
+      setUsageMode(prevMode);
+      toast.error("Error inesperado al actualizar el modo de uso.");
+    } finally {
+      setIsSavingUsageMode(false);
     }
   };
 
@@ -968,6 +1027,22 @@ export function CompanySettingsModal({
                       </div>
 
                       {/* 2. SEGURIDAD Y ACCESO */}
+                      <div className="border-t border-border/25 pt-3.5 space-y-2.5">
+                        <CompanyUsageModeSelector
+                          value={usageMode}
+                          onChange={handleUsageModeChange}
+                          disabled={isSavingUsageMode}
+                          label="Modo de uso de la plataforma"
+                          helperText={
+                            isSavingUsageMode
+                              ? "Guardando..."
+                              : usageMode === "operativa"
+                                ? "Operativa"
+                                : "Laboral"
+                          }
+                        />
+                      </div>
+
                       <div className="border-t border-border/25 pt-3.5 space-y-2.5">
                         <div className="space-y-0.5">
                           <Label className="text-xs font-bold text-foreground">
