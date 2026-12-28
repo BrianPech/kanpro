@@ -116,13 +116,8 @@ export function MobileCheckInSheet({
   const streamRef = useRef<MediaStream | null>(null);
   const animationFrameId = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (employees.length > 0 && !selectedEmployeeId) {
-      setSelectedEmployeeId(employees[0].id);
-    }
-  }, [employees, selectedEmployeeId]);
-
-  const activeEmployee = employees.find((e) => e.id === selectedEmployeeId);
+  const effectiveEmployeeId = selectedEmployeeId || employees[0]?.id || "";
+  const activeEmployee = employees.find((e) => e.id === effectiveEmployeeId);
 
   // Ticking digital clock
   useEffect(() => {
@@ -209,11 +204,14 @@ export function MobileCheckInSheet({
 
   // Request GPS whenever modal opens
   useEffect(() => {
-    if (isOpen) {
-      handleRequestGPS();
-    } else {
-      stopCamera();
-    }
+    const timer = setTimeout(() => {
+      if (isOpen) {
+        handleRequestGPS();
+      } else {
+        stopCamera();
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [isOpen, handleRequestGPS, stopCamera]);
 
   // Process raw QR text detected
@@ -244,6 +242,7 @@ export function MobileCheckInSheet({
   }, []);
 
   // Frame scanner loop
+  const scanFrameRef = useRef<(() => void) | null>(null);
   const scanFrame = useCallback(() => {
     if (!videoRef.current || !canvasRef.current) return;
     const video = videoRef.current;
@@ -266,8 +265,14 @@ export function MobileCheckInSheet({
       }
     }
 
-    animationFrameId.current = requestAnimationFrame(scanFrame);
+    animationFrameId.current = requestAnimationFrame(() => {
+      scanFrameRef.current?.();
+    });
   }, [handleQrPayload, stopCamera]);
+
+  useEffect(() => {
+    scanFrameRef.current = scanFrame;
+  }, [scanFrame]);
 
   // Start Camera Stream
   const startCamera = async () => {
@@ -358,7 +363,7 @@ export function MobileCheckInSheet({
         breakEndTime: raw.break_end_time,
         checkInMethod: raw.check_in_method as CheckInMethod,
         delayMinutes: raw.delay_minutes || 0,
-        status: raw.status as any,
+        status: raw.status as AttendanceRecord["status"],
         overtimeHours: Number(raw.overtime_hours) || 0,
       };
 

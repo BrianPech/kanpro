@@ -75,12 +75,12 @@ export function getIndividualAttendanceHistory(
   const dayNamesShort = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
   const days: EmployeeAttendanceDay[] = [];
-  let daysPresent = 0;
-  let daysLate = 0;
-  let daysAbsent = 0;
-  let daysJustified = 0;
-  let totalEffectiveHours = 0;
-  let totalOvertimeHours = 0;
+  const daysPresent = 0;
+  const daysLate = 0;
+  const daysAbsent = 0;
+  const daysJustified = 0;
+  const totalEffectiveHours = 0;
+  const totalOvertimeHours = 0;
 
   const currentDayNumber = new Date().getDate();
 

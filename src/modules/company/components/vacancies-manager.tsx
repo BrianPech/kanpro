@@ -85,6 +85,7 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { downloadSafeCsv } from "../utils/csv-sanitizer";
 import { cn } from "@/lib/utils";
 import {
   formatMexicoDateShort,
@@ -457,10 +458,10 @@ export function VacanciesManager({
       "Fecha de Publicación",
     ];
     const rows = filteredVacancies.map((v) => [
-      `"${v.title.replace(/"/g, '""')}"`,
-      `"${(v.category || "General").replace(/"/g, '""')}"`,
-      `"${(v.zone || v.location || "Mérida").replace(/"/g, '""')}"`,
-      `"${(v.modality || "Presencial").replace(/"/g, '""')}"`,
+      v.title,
+      v.category || "General",
+      v.zone || v.location || "Mérida",
+      v.modality || "Presencial",
       v.salary_min || 0,
       v.salary_max || 0,
       v.applicants_count || 0,
@@ -468,20 +469,11 @@ export function VacanciesManager({
       formatDate(v.created_at),
     ]);
 
-    const csvContent =
-      "data:text/csv;charset=utf-8,\uFEFF" +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `vacantes_${profile?.company_name ? profile.company_name.toLowerCase().replace(/\s+/g, "_") : "empresa"}_${getMexicoDateISO()}.csv`
+    downloadSafeCsv(
+      `vacantes_${profile?.company_name ? profile.company_name.toLowerCase().replace(/\s+/g, "_") : "empresa"}_${getMexicoDateISO()}.csv`,
+      headers,
+      rows
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
 
     toast.success("Listado de vacantes exportado a CSV exitosamente");
   };

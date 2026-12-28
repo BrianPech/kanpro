@@ -19,7 +19,6 @@ const COMPANY_ROUTES = [
   { path: "/dashboard/company/evaluations", name: "Evaluaciones 360 / NOM-035" },
   { path: "/dashboard/company/areas", name: "Estructura y Áreas" },
   { path: "/dashboard/company/reports", name: "Reportes Operativos" },
-  { path: "/dashboard/company/settings", name: "Configuración General" },
   { path: "/dashboard/company/profile", name: "Perfil de Empresa" },
   { path: "/dashboard/company/verification", name: "Verificación Empresarial" },
   { path: "/dashboard/company/radar", name: "Radar de Talento" },

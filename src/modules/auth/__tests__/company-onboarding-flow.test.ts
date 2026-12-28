@@ -173,7 +173,7 @@ describe("Company Registration & Onboarding Flow", () => {
       "/dashboard/company/vacancies/new",
       "/dashboard/company/applications",
       "/dashboard/company/profile",
-      "/dashboard/company/settings",
+      "/dashboard/company/account",
       "/dashboard/company/verification",
     ];
     const laboralOnlyRoutes = [

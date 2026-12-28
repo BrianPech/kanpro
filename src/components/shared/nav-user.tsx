@@ -170,7 +170,7 @@ export function NavUser({
 
   const settingsHref =
     userData.role === "company"
-      ? "/dashboard/company/settings"
+      ? "/dashboard/company/account"
       : userData.role === "candidate"
         ? "/dashboard/candidate/settings"
         : "/dashboard/admin/settings";

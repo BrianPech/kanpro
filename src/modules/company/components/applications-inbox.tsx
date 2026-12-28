@@ -312,7 +312,17 @@ export function ApplicationsInbox({
     id?: string;
   } | null>(null);
   const [isRequestingDocs, setIsRequestingDocs] = React.useState(false);
-  const [authorizedDocs, setAuthorizedDocs] = React.useState<any[]>([]);
+  const [authorizedDocs, setAuthorizedDocs] = React.useState<
+    Array<{
+      id: string;
+      doc_type: string;
+      file_name: string | null;
+      signed_url?: string | null;
+      status?: string;
+      title?: string;
+      name?: string;
+    }>
+  >([]);
   const [isLoadingDocs, setIsLoadingDocs] = React.useState(false);
   const [noteText, setNoteText] = React.useState("");
   const [isSavingNotes, setIsSavingNotes] = React.useState(false);
@@ -520,9 +530,10 @@ export function ApplicationsInbox({
         description:
           "Se ha enviado una notificación al candidato para autorizar el acceso a su expediente oficial.",
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error("Error al solicitar documentos", {
-        description: err.message || "No se pudo procesar la solicitud.",
+        description:
+          err instanceof Error ? err.message : "No se pudo procesar la solicitud.",
       });
     } finally {
       setIsRequestingDocs(false);
@@ -2467,17 +2478,17 @@ export function ApplicationsInbox({
                   {/* Selector de Plataforma */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
-                      { id: "meet", name: "Google Meet", badge: "meet.new" },
-                      { id: "zoom", name: "Zoom", badge: "zoom.us" },
-                      { id: "teams", name: "MS Teams", badge: "live.com" },
-                      { id: "custom", name: "Enlace ya hecho", badge: "Personalizado" },
+                      { id: "meet" as const, name: "Google Meet", badge: "meet.new" },
+                      { id: "zoom" as const, name: "Zoom", badge: "zoom.us" },
+                      { id: "teams" as const, name: "MS Teams", badge: "live.com" },
+                      { id: "custom" as const, name: "Enlace ya hecho", badge: "Personalizado" },
                     ].map((plat) => {
                       const isSelected = interviewPlatform === plat.id;
                       return (
                         <button
                           key={plat.id}
                           type="button"
-                          onClick={() => handleSelectPlatform(plat.id as any)}
+                          onClick={() => handleSelectPlatform(plat.id)}
                           className={cn(
                             "p-2.5 rounded-xl border text-center transition-all cursor-pointer",
                             isSelected

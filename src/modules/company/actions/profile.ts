@@ -53,7 +53,6 @@ export async function updateCompanyProfileAction(
 
     revalidatePath("/dashboard/company", "layout");
     revalidatePath("/dashboard/company/profile");
-    revalidatePath("/dashboard/company/settings");
 
     return { success: true, data: result };
   } catch (error: unknown) {

@@ -90,13 +90,14 @@ export function RegisterEmployeeModal({
   onEmployeeCreated,
 }: RegisterEmployeeModalProps) {
   const [activeTab, setActiveTab] = React.useState<"register" | "invite">(defaultTab);
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-
-  React.useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = React.useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
     if (isOpen) {
       setActiveTab(defaultTab);
     }
-  }, [isOpen, defaultTab]);
+  }
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   // Tab 1: Registrar empleado
   const [fullName, setFullName] = React.useState("");

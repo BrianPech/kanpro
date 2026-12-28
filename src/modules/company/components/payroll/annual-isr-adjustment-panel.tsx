@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { downloadSafeCsv } from "../../utils/csv-sanitizer";
 import {
   calculateAnnualIsrAdjustmentAction,
   createAnnualIsrPayrollRunAction,
@@ -81,34 +82,33 @@ export function AnnualIsrAdjustmentPanel({ defaultYear }: { defaultYear: number 
 
   const handleExportCsv = () => {
     if (!summary || summary.rows.length === 0) return;
-    const header =
-      "Colaborador,RFC,Periodos,Ingreso_Bruto_Anual,Gravado_Anual,ISR_Retenido,ISR_Anual_Neto,Diferencia,Resultado,Clave_SAT,Exclusion";
-    const lines = summary.rows.map((r) =>
-      [
-        `"${r.employeeName.replace(/"/g, '""')}"`,
-        `"${r.rfc ?? ""}"`,
-        r.periodsCount,
-        r.annualGrossIncome.toFixed(2),
-        r.annualTaxableIncome.toFixed(2),
-        r.annualIsrWithheld.toFixed(2),
-        r.annualIsrNet.toFixed(2),
-        r.difference.toFixed(2),
-        r.outcome,
-        r.satConceptCode ?? "",
-        `"${r.exclusionReason ? (EXCLUSION_LABELS[r.exclusionReason] ?? r.exclusionReason) : ""}"`,
-      ].join(",")
-    );
-    const blob = new Blob([[header, ...lines].join("\r\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Ajuste_Anual_ISR_${summary.fiscalYear}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const headers = [
+      "Colaborador",
+      "RFC",
+      "Periodos",
+      "Ingreso_Bruto_Anual",
+      "Gravado_Anual",
+      "ISR_Retenido",
+      "ISR_Anual_Neto",
+      "Diferencia",
+      "Resultado",
+      "Clave_SAT",
+      "Exclusion",
+    ];
+    const rows = summary.rows.map((r) => [
+      r.employeeName,
+      r.rfc ?? "",
+      r.periodsCount,
+      r.annualGrossIncome.toFixed(2),
+      r.annualTaxableIncome.toFixed(2),
+      r.annualIsrWithheld.toFixed(2),
+      r.annualIsrNet.toFixed(2),
+      r.difference.toFixed(2),
+      r.outcome,
+      r.satConceptCode ?? "",
+      r.exclusionReason ? (EXCLUSION_LABELS[r.exclusionReason] ?? r.exclusionReason) : "",
+    ]);
+    downloadSafeCsv(`Ajuste_Anual_ISR_${summary.fiscalYear}.csv`, headers, rows);
   };
 
   return (

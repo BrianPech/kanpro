@@ -27,7 +27,7 @@ export interface ReportDefinition {
   description: string;
   recommendedFrequency: string;
   columns: ReportColumn[];
-  data: Record<string, any>[];
+  data: Record<string, unknown>[];
   recordCount: number;
 }
 

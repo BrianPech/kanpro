@@ -201,16 +201,20 @@ export function CompanyAreasView({
 }: CompanyAreasViewProps) {
   const [departments, setDepartments] =
     React.useState<DepartmentWithStats[]>(initialDepartments);
+  const [prevInitialDepartments, setPrevInitialDepartments] =
+    React.useState<DepartmentWithStats[]>(initialDepartments);
+  if (initialDepartments !== prevInitialDepartments) {
+    setPrevInitialDepartments(initialDepartments);
+    setDepartments(initialDepartments);
+  }
   const [searchQuery, setSearchQuery] = React.useState("");
   const [tabFilter, setTabFilter] = React.useState<
     "todas" | "con_personal" | "sin_personal"
   >("todas");
   const [sortBy, setSortBy] = React.useState<"name" | "most" | "least">("name");
 
-  // Sync state if server re-renders
-  React.useEffect(() => {
-    setDepartments(initialDepartments);
-  }, [initialDepartments]);
+  // Modal Crear
+  const [isCreateOpen, setIsCreateOpen] = React.useState(false);
 
   // Escuchar evento del botón "+ Nueva Área" en el Topbar del layout
   React.useEffect(() => {
@@ -220,9 +224,6 @@ export function CompanyAreasView({
       window.removeEventListener("open-create-area-modal", handleOpenModal);
     };
   }, []);
-
-  // Modal Crear
-  const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const [createName, setCreateName] = React.useState("");
   const [createDescription, setCreateDescription] = React.useState("");
   const [createColor, setCreateColor] = React.useState(COLOR_PALETTE[0].hex);
@@ -1021,7 +1022,7 @@ export function CompanyAreasView({
               <AlertTriangle className="size-5" />
             </div>
             <AlertDialogTitle className="text-lg font-bold">
-              ¿Eliminar área "{deletingDept?.name}"?
+              ¿Eliminar área &ldquo;{deletingDept?.name}&rdquo;?
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs text-muted-foreground leading-relaxed">
               {deletingDept && deletingDept.employee_count > 0 ? (

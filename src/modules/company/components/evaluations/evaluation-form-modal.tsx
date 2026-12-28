@@ -109,7 +109,10 @@ export function EvaluationFormModal({
   );
 
   // Synchronize when initialEmployee or employees change
-  useEffect(() => {
+  const syncKey = `${initialEmployee?.id ?? ""}:${employees[0]?.id ?? ""}`;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (initialEmployee) {
       setSelectedEmployeeId(initialEmployee.id);
       setEmployeeName(initialEmployee.name);
@@ -124,7 +127,7 @@ export function EvaluationFormModal({
       setDepartment(first.department);
       setAvatarUrl(first.avatarUrl || null);
     }
-  }, [initialEmployee, employees]);
+  }
 
   const handleSelectEmployee = (val: string | null) => {
     if (!val) return;
@@ -241,10 +244,11 @@ export function EvaluationFormModal({
       });
 
       onOpenChange(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error creating evaluation:", err);
       toast.error("Error al guardar la evaluación", {
-        description: err?.message || "Ocurrió un problema de conexión.",
+        description:
+          err instanceof Error ? err.message : "Ocurrió un problema de conexión.",
       });
     } finally {
       setIsSubmitting(false);

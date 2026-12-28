@@ -150,7 +150,7 @@ export function Nom035SurveyModal({
       onSurveyCreated(newSurvey);
       toast.success("Evaluación NOM-035 guardada con éxito.");
       onOpenChange(false);
-    } catch (err: any) {
+    } catch {
       toast.error("Error inesperado al guardar la evaluación NOM-035.");
     } finally {
       setIsSubmitting(false);

@@ -664,7 +664,7 @@ export function EvaluationQuestionnaireModal({
       });
 
       onOpenChange(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error submitting questionnaire:", err);
       toast.error("Ocurrió un error inesperado al guardar la evaluación.");
     } finally {
@@ -709,7 +709,7 @@ export function EvaluationQuestionnaireModal({
               <span>Cuestionario Guiado 360</span>
             </div>
             <Badge className="bg-primary/10 text-primary border-none text-[11px] font-bold px-2.5 py-0.5">
-              LFT & Estándares K'anPro
+              LFT & Estándares K&apos;anPro
             </Badge>
           </div>
           <DialogTitle className="text-xl font-extrabold text-foreground tracking-tight">

@@ -34,6 +34,15 @@ function escapeHtml(raw: string | null | undefined): string {
     .replace(/'/g, "&#39;");
 }
 
+export function sanitizeSafeImageUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (/^https?:\/\//i.test(trimmed) || (trimmed.startsWith("/") && !trimmed.startsWith("//"))) {
+    return trimmed;
+  }
+  return null;
+}
+
 function formatMoney(amount: number): string {
   const sign = amount < 0 ? "-" : "";
   const abs = Math.abs(amount).toLocaleString("es-MX", {
@@ -89,8 +98,8 @@ function renderSingleReceipt(
     <header class="receipt-header">
       <div class="brand">
         ${
-          companyFiscal.logoUrl
-            ? `<img src="${escapeHtml(companyFiscal.logoUrl)}" alt="${escapeHtml(companyFiscal.legalName)}" class="logo" />`
+          sanitizeSafeImageUrl(companyFiscal.logoUrl)
+            ? `<img src="${escapeHtml(sanitizeSafeImageUrl(companyFiscal.logoUrl))}" alt="${escapeHtml(companyFiscal.legalName)}" class="logo" />`
             : `<div class="brand-text">K&apos;anPro</div>`
         }
       </div>

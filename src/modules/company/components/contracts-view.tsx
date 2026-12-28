@@ -215,9 +215,9 @@ export function ContractsView({
   const [isBuilderOpen, setIsBuilderOpen] = React.useState(false);
   const [previewContract, setPreviewContract] =
     React.useState<EmploymentContract | null>(null);
-  const [dossierEmployee, setDossierEmployee] = React.useState<any | null>(
-    null
-  );
+  const [dossierEmployee, setDossierEmployee] = React.useState<
+    React.ComponentProps<typeof EmployeeDossierSheet>["employee"]
+  >(null);
   const [isDossierOpen, setIsDossierOpen] = React.useState(false);
 
   // Renew modal

@@ -162,23 +162,28 @@ export function CompanySettingsModal({
 }: CompanySettingsModalProps) {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
-  const [activeSection, setActiveSection] = React.useState(
-    defaultSection || "appearance"
+  const mounted = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
   );
+  const [selectedSection, setSelectedSection] = React.useState<string | null>(null);
+  const activeSection = selectedSection ?? defaultSection ?? "appearance";
+  const setActiveSection = React.useCallback((section: string) => {
+    setSelectedSection(section);
+  }, []);
 
-  React.useEffect(() => {
-    if (defaultSection) {
-      setActiveSection(defaultSection);
-    }
-  }, [defaultSection, open]);
-  const [language, setLanguage] = React.useState("es");
+  const readStoredBool = (key: string, fallback: boolean): boolean => {
+    if (typeof window === "undefined") return fallback;
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? fallback : raw === "true";
+  };
 
-  React.useEffect(() => {
-    if (defaultSection) {
-      setActiveSection(defaultSection);
-    }
-  }, [defaultSection, open]);
+  const [language, setLanguage] = React.useState<string>(() =>
+    typeof window !== "undefined"
+      ? window.localStorage.getItem("kanpro_language") || "es"
+      : "es"
+  );
 
   // Account Information States
   const [accountInfo, setAccountInfo] = React.useState<{
@@ -241,11 +246,21 @@ export function CompanySettingsModal({
   );
 
   // Notification Preferences States
-  const [notifyEmail, setNotifyEmail] = React.useState(true);
-  const [notifyWhatsApp, setNotifyWhatsApp] = React.useState(true);
-  const [notifyDigest, setNotifyDigest] = React.useState(false);
-  const [notifyContracts, setNotifyContracts] = React.useState(true);
-  const [notifyLeaves, setNotifyLeaves] = React.useState(true);
+  const [notifyEmail, setNotifyEmail] = React.useState(() =>
+    readStoredBool("kanpro_notify_email", true)
+  );
+  const [notifyWhatsApp, setNotifyWhatsApp] = React.useState(() =>
+    readStoredBool("kanpro_notify_wa", true)
+  );
+  const [notifyDigest, setNotifyDigest] = React.useState(() =>
+    readStoredBool("kanpro_notify_digest", false)
+  );
+  const [notifyContracts, setNotifyContracts] = React.useState(() =>
+    readStoredBool("kanpro_notify_contracts", true)
+  );
+  const [notifyLeaves, setNotifyLeaves] = React.useState(() =>
+    readStoredBool("kanpro_notify_leaves", true)
+  );
   const [leaveApprovalMode, setLeaveApprovalMode] =
     React.useState<LeaveApprovalMode>(
       resolveApprovalMode(
@@ -258,38 +273,20 @@ export function CompanySettingsModal({
       ?.payroll_impact_config ?? null
   );
   const [isSavingApprovalMode, setIsSavingApprovalMode] = React.useState(false);
-  const [usageMode, setUsageMode] = React.useState<CompanyUsageMode>(
-    normalizeCompanyUsageMode(initialProfile?.usage_mode)
-  );
+  const [usageModeOverride, setUsageModeOverride] =
+    React.useState<CompanyUsageMode | null>(null);
+  const usageMode =
+    usageModeOverride ?? normalizeCompanyUsageMode(initialProfile?.usage_mode);
+  const setUsageMode = React.useCallback((mode: CompanyUsageMode) => {
+    setUsageModeOverride(mode);
+  }, []);
   const [isSavingUsageMode, setIsSavingUsageMode] = React.useState(false);
+  const hasLoadedModalDataRef = React.useRef(false);
 
   React.useEffect(() => {
-    if (initialProfile?.usage_mode) {
-      setUsageMode(normalizeCompanyUsageMode(initialProfile.usage_mode));
-    }
-  }, [initialProfile?.usage_mode]);
-
-  React.useEffect(() => {
-    setMounted(true);
-    if (typeof window !== "undefined") {
-      const savedLang = localStorage.getItem("kanpro_language");
-      if (savedLang) setLanguage(savedLang);
-
-      const emailPref = localStorage.getItem("kanpro_notify_email");
-      if (emailPref !== null) setNotifyEmail(emailPref === "true");
-
-      const waPref = localStorage.getItem("kanpro_notify_wa");
-      if (waPref !== null) setNotifyWhatsApp(waPref === "true");
-
-      const digestPref = localStorage.getItem("kanpro_notify_digest");
-      if (digestPref !== null) setNotifyDigest(digestPref === "true");
-
-      const contractsPref = localStorage.getItem("kanpro_notify_contracts");
-      if (contractsPref !== null) setNotifyContracts(contractsPref === "true");
-
-      const leavesPref = localStorage.getItem("kanpro_notify_leaves");
-      if (leavesPref !== null) setNotifyLeaves(leavesPref === "true");
-    }
+    // Carga lazy: evita disparar la Server Action cuando el modal está montado cerrado en el sidebar
+    if (open === false || hasLoadedModalDataRef.current) return;
+    hasLoadedModalDataRef.current = true;
 
     async function loadAccountData() {
       try {
@@ -346,11 +343,12 @@ export function CompanySettingsModal({
           setInvoices(formatted);
         }
       } catch (err) {
+        hasLoadedModalDataRef.current = false;
         console.error("Error loading account data:", err);
       }
     }
     loadAccountData();
-  }, []);
+  }, [open, setUsageMode]);
 
   const handleSaveAccountPhone = async () => {
     const cleanPhone = phoneInput.trim();

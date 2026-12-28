@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
+import { isValidUuid } from "./company-tenant.service";
 import {
   BUSINESS_TIME_ZONE,
   calculateDailySalaryFromMonthly,
@@ -952,6 +953,10 @@ export async function uploadEmployeeDossierDocument(
   meta: UploadDossierDocumentMetaInput,
   file: File
 ): Promise<EmployeeDocument> {
+  if (!isValidUuid(meta.employeeId)) {
+    throw new Error("Identificador de colaborador inválido.");
+  }
+
   const dbDocType = resolveDbDocumentType(meta.docType);
   const uiDocType = resolveUiDocumentType(dbDocType, meta.docType);
 

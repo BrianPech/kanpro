@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { buildSafeCsvContent } from "../utils/csv-sanitizer";
 import {
   getCompanyApplicationsInboxAction,
   registerApplicantContactAction,
@@ -576,19 +577,18 @@ export function useApplicationsInbox(options?: { companyId?: string }) {
     ];
 
     const rows = applicantsToExport.map((app) => [
-      `"${app.name.replace(/"/g, '""')}"`,
-      `"${app.vacancyTitle.replace(/"/g, '""')}"`,
-      `"${app.status}"`,
-      `"${app.location.replace(/"/g, '""')}"`,
-      `"${app.phone}"`,
-      `"${app.email || ""}"`,
-      `"${app.internalRating || app.rating || 5}"`,
-      `"${(app.internalNotes || "").replace(/"/g, '""')}"`,
-      `"${app.elapsedTime}"`,
+      app.name,
+      app.vacancyTitle,
+      app.status,
+      app.location,
+      app.phone,
+      app.email || "",
+      app.internalRating || app.rating || 5,
+      app.internalNotes || "",
+      app.elapsedTime,
     ]);
 
-    const csvContent =
-      "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csvContent = buildSafeCsvContent(headers, rows);
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");

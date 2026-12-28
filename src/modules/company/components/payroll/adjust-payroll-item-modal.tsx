@@ -106,7 +106,10 @@ export function AdjustPayrollItemModal({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => {
+  const syncKey = `${employee?.employeeId ?? ""}:${isOpen}`;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     setPunctuality(toInputString(employee?.punctualityBonus));
     setAttendance(toInputString(employee?.attendanceBonus));
     setPerformance(toInputString(employee?.performanceBonus));
@@ -116,7 +119,7 @@ export function AdjustPayrollItemModal({
     setDiscountValue(toInputString(employee?.infonavitCredit?.discountValue));
     setValidationError(null);
     setIsSaving(false);
-  }, [employee, isOpen]);
+  }
 
   if (!employee) return null;
 

@@ -16,6 +16,7 @@ import {
 } from "@/modules/company/config/usage-mode";
 
 import type { CompanyMemberRole } from "@/modules/company/schemas/tenant.schema";
+import { CompanySettingsModal } from "../company-settings-dialog";
 
 const AREA_LEADER_ALLOWED_PREFIXES = [
   "/dashboard/company/leaves",
@@ -36,6 +37,7 @@ export function CompanyRouteGuard({
   children,
 }: CompanyRouteGuardProps) {
   const pathname = usePathname();
+  const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const isAreaLeader = companyRole === "area_leader";
   if (isAreaLeader) {
     const allowedForLeader = AREA_LEADER_ALLOWED_PREFIXES.some(
@@ -117,15 +119,20 @@ export function CompanyRouteGuard({
               <span>Ir al Inicio</span>
             </Button>
             <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/company/settings" />}
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
               className="w-full sm:w-auto min-h-12 h-12 sm:min-h-9 sm:h-9 rounded-xl font-semibold text-sm sm:text-xs gap-1.5 cursor-pointer"
             >
               <Settings className="size-3.5" />
-              <span>Ir a Configuración</span>
+              <span>Abrir Configuración</span>
             </Button>
           </div>
         </div>
+        <CompanySettingsModal
+          open={isSettingsOpen}
+          onOpenChange={setIsSettingsOpen}
+          defaultSection="usage_mode"
+        />
       </div>
     );
   }

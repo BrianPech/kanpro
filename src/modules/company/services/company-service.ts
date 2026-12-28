@@ -198,6 +198,25 @@ export class CompanyEmployeeService {
   }
 
   /**
+   * Verifica que una postulación heredada pertenezca a una vacante de la empresa activa
+   * antes de aplicar mutaciones de fallback (defensa en profundidad contra IDOR).
+   */
+  private static async assertLegacyApplicationOwnedByCompany(
+    supabase: SupabaseClient<Database>,
+    companyId: string,
+    applicationId: string
+  ): Promise<boolean> {
+    const { data, error } = await supabase
+      .from("applications")
+      .select("id, vacancies!inner(company_id)")
+      .eq("id", applicationId)
+      .eq("vacancies.company_id", companyId)
+      .maybeSingle();
+
+    return Boolean(!error && data);
+  }
+
+  /**
    * Da de baja a un colaborador registrando motivo y fecha.
    */
   public static async terminateEmployee(
@@ -222,7 +241,16 @@ export class CompanyEmployeeService {
       .maybeSingle();
 
     if (!updatedEmployee) {
-      // Fallback a tabla applications si corresponde a una postulación histórica
+      const owned = await this.assertLegacyApplicationOwnedByCompany(
+        supabase,
+        companyId,
+        input.employeeId
+      );
+      if (!owned) {
+        throw new Error("El colaborador no existe o no pertenece a la empresa activa.");
+      }
+
+      // Fallback a tabla applications si corresponde a una postulación histórica verificada
       const { error: appErr } = await supabase
         .from("applications")
         .update({
@@ -260,6 +288,15 @@ export class CompanyEmployeeService {
       .maybeSingle();
 
     if (!updatedEmployee) {
+      const owned = await this.assertLegacyApplicationOwnedByCompany(
+        supabase,
+        companyId,
+        employeeId
+      );
+      if (!owned) {
+        throw new Error("El colaborador no existe o no pertenece a la empresa activa.");
+      }
+
       const { error: appErr } = await supabase
         .from("applications")
         .update({
@@ -295,6 +332,15 @@ export class CompanyEmployeeService {
       .maybeSingle();
 
     if (!updatedEmployee) {
+      const owned = await this.assertLegacyApplicationOwnedByCompany(
+        supabase,
+        companyId,
+        employeeId
+      );
+      if (!owned) {
+        throw new Error("El colaborador no existe o no pertenece a la empresa activa.");
+      }
+
       await supabase
         .from("applications")
         .update({
@@ -348,7 +394,16 @@ export class CompanyEmployeeService {
 
     if (byEmpId) return;
 
-    // 3. Fallback para registros heredados desde applications
+    // 3. Fallback para registros heredados desde applications (con verificación multitenant)
+    const owned = await this.assertLegacyApplicationOwnedByCompany(
+      supabase,
+      companyId,
+      employeeId
+    );
+    if (!owned) {
+      throw new Error("El colaborador no existe o no pertenece a la empresa activa.");
+    }
+
     await supabase
       .from("applications")
       .update({

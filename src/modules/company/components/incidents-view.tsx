@@ -35,6 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { downloadSafeCsv } from "../utils/csv-sanitizer";
 import { LaborIncident } from "../types/incidents";
 import { NewIncidentModal, EmployeeRosterOption } from "./incidents/new-incident-modal";
 import { IncidentEvidenceModal } from "./incidents/incident-evidence-modal";
@@ -121,10 +122,11 @@ export function IncidentsView({
       toast.success("Estatus de la incidencia actualizado", {
         description: `La resolución ha sido guardada en la base de datos.`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       setIncidents(prevIncidents);
       toast.error("Error de conexión", {
-        description: err.message || "No se pudo comunicar con el servidor.",
+        description:
+          err instanceof Error ? err.message : "No se pudo comunicar con el servidor.",
       });
     }
   };
@@ -145,9 +147,11 @@ export function IncidentsView({
         return;
       }
       toast.success("Incidencia eliminada del expediente");
-    } catch (err: any) {
+    } catch (err: unknown) {
       setIncidents(prevIncidents);
-      toast.error("Error al eliminar", { description: err.message });
+      toast.error("Error al eliminar", {
+        description: err instanceof Error ? err.message : "Error inesperado.",
+      });
     }
   };
 
@@ -177,31 +181,23 @@ export function IncidentsView({
       ];
 
       const rows = incidents.map((i) => [
-        `"${(i.employeeName || "").replace(/"/g, '""')}"`,
-        `"${(i.jobTitle || "").replace(/"/g, '""')}"`,
-        `"${(i.department || "").replace(/"/g, '""')}"`,
-        `"${(i.categoryLabel || "").replace(/"/g, '""')}"`,
-        `"${(i.title || "").replace(/"/g, '""')}"`,
-        `"${(i.description || "").replace(/"/g, '""')}"`,
-        `"${i.incidentDate || ""}"`,
-        `"${i.severity || ""}"`,
-        `"${(i.responsibleSupervisor || "").replace(/"/g, '""')}"`,
-        `"${i.status || ""}"`,
+        i.employeeName || "",
+        i.jobTitle || "",
+        i.department || "",
+        i.categoryLabel || "",
+        i.title || "",
+        i.description || "",
+        i.incidentDate || "",
+        i.severity || "",
+        i.responsibleSupervisor || "",
+        i.status || "",
       ]);
 
-      const csvContent =
-        "data:text/csv;charset=utf-8,\uFEFF" +
-        [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute(
-        "download",
-        `bitacora_incidencias_${new Date().toISOString().split("T")[0]}.csv`
+      downloadSafeCsv(
+        `bitacora_incidencias_${new Date().toISOString().split("T")[0]}.csv`,
+        headers,
+        rows
       );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
 
       toast.success("Bitácora de Incidencias descargada", {
         description: `Exportados ${incidents.length} registros en formato CSV.`,

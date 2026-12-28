@@ -29,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
+import { downloadSafeCsvRows } from "../../utils/csv-sanitizer";
 import { cn } from "@/lib/utils";
 import {
   AttendanceRecord,
@@ -53,12 +54,13 @@ export function EmployeeAttendanceDossierModal({
   const [isExporting, setIsExporting] = useState(false);
 
   const [dbHistory, setDbHistory] = useState<EmployeeAttendanceHistory | null>(null);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const currentKey = employee && isOpen ? `${employee.employeeId}:${selectedMonth}:${selectedYear}` : null;
+  const isLoadingHistory = Boolean(currentKey && loadedKey !== currentKey);
 
   useEffect(() => {
-    if (!employee || !isOpen) return;
+    if (!employee || !isOpen || !currentKey) return;
     let isMounted = true;
-    setIsLoadingHistory(true);
     import("../../actions/attendance")
       .then(({ getEmployeeAttendanceHistoryAction }) =>
         getEmployeeAttendanceHistoryAction(employee.employeeId, selectedMonth, selectedYear)
@@ -70,13 +72,13 @@ export function EmployeeAttendanceDossierModal({
       })
       .catch((err) => console.error("Error fetching attendance history:", err))
       .finally(() => {
-        if (isMounted) setIsLoadingHistory(false);
+        if (isMounted) setLoadedKey(currentKey);
       });
 
     return () => {
       isMounted = false;
     };
-  }, [employee, selectedMonth, selectedYear, isOpen]);
+  }, [employee, selectedMonth, selectedYear, isOpen, currentKey]);
 
   const fallbackHistory: EmployeeAttendanceHistory = useMemo(() => {
     if (!employee) {
@@ -115,43 +117,35 @@ export function EmployeeAttendanceDossierModal({
   const handleExportTimesheet = () => {
     setIsExporting(true);
     try {
-      const rows = [
+      const rows: unknown[][] = [
         ["Reporte Oficial de Asistencia - K'anPro"],
-        ["Colaborador", `"${employee.employeeName}"`],
-        ["ID", `"${employee.employeeId}"`],
-        ["Periodo", `"${history.monthName} ${selectedYear}"`],
-        ["Puntualidad", `"${history.individualPunctualityRate}%"`],
-        ["Días Asistidos", String(history.daysPresent)],
-        ["Retardos", String(history.daysLate)],
-        ["Faltas Injustificadas", String(history.daysAbsent)],
-        ["Horas Efectivas", String(history.totalEffectiveHours)],
-        ["Horas Extras", String(history.totalOvertimeHours)],
+        ["Colaborador", employee.employeeName],
+        ["ID", employee.employeeId],
+        ["Periodo", `${history.monthName} ${selectedYear}`],
+        ["Puntualidad", `${history.individualPunctualityRate}%`],
+        ["Días Asistidos", history.daysPresent],
+        ["Retardos", history.daysLate],
+        ["Faltas Injustificadas", history.daysAbsent],
+        ["Horas Efectivas", history.totalEffectiveHours],
+        ["Horas Extras", history.totalOvertimeHours],
         [],
         ["Fecha", "Día", "Estatus", "Entrada", "Salida", "Horas", "Retardo (min)", "Horas Extra"],
         ...history.days.map((d) => [
           d.date,
-          `"${d.dayOfWeek}"`,
-          `"${d.status}"`,
-          `"${d.checkInTime || "--:--"}"`,
-          `"${d.checkOutTime || "--:--"}"`,
-          String(d.effectiveHours || 0),
-          String(d.delayMinutes || 0),
-          String(d.overtimeHours || 0),
+          d.dayOfWeek,
+          d.status,
+          d.checkInTime || "--:--",
+          d.checkOutTime || "--:--",
+          d.effectiveHours || 0,
+          d.delayMinutes || 0,
+          d.overtimeHours || 0,
         ]),
       ];
-      const csvContent =
-        "data:text/csv;charset=utf-8,\uFEFF" +
-        rows.map((e) => e.join(",")).join("\n");
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute(
-        "download",
-        `Asistencia_${employee.employeeName.replace(/[^a-zA-Z0-9]/g, "_")}_${history.monthName}_${selectedYear}.csv`
+
+      downloadSafeCsvRows(
+        `Asistencia_${employee.employeeName.replace(/[^a-zA-Z0-9]/g, "_")}_${history.monthName}_${selectedYear}.csv`,
+        rows
       );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
 
       toast.success("Tarjeta de Asistencia descargada", {
         description: `Se generó el reporte oficial para ${employee.employeeName} (${history.monthName} ${selectedYear}).`,

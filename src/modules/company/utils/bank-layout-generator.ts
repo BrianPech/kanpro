@@ -1,4 +1,5 @@
 import { PayrollEmployeeItem } from "../types/payroll";
+import { escapeCsvCell, escapeQuotedCsvCell } from "./csv-sanitizer";
 
 export type BankLayoutType =
   | "bbva"
@@ -100,18 +101,18 @@ export class StpLayoutStrategy implements IBankLayoutStrategy {
     const rows = employees.map((emp, idx) => {
       const clabe = emp.bankAccount?.clabe || "";
       return [
-        `"90646"`,
-        `"${clabe}"`,
-        `"${emp.employeeName}"`,
-        `${emp.netPayEstimated.toFixed(2)}`,
-        `"NOMINA ${periodName.toUpperCase()}"`,
-        `"${String(idx + 1).padStart(7, "0")}"`,
-        `"${companyRfc}"`,
+        escapeQuotedCsvCell("90646"),
+        escapeQuotedCsvCell(clabe),
+        escapeQuotedCsvCell(emp.employeeName),
+        emp.netPayEstimated.toFixed(2),
+        escapeQuotedCsvCell(`NOMINA ${periodName.toUpperCase()}`),
+        escapeQuotedCsvCell(String(idx + 1).padStart(7, "0")),
+        escapeQuotedCsvCell(companyRfc),
       ];
     });
 
     return {
-      content: [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n"),
+      content: [headers.map(escapeCsvCell).join(","), ...rows.map((r) => r.join(","))].join("\r\n"),
       fileName: `LAYOUT_STP_SPEI_${dateStr}.csv`,
       mimeType: "text/csv;charset=utf-8;",
     };
@@ -143,21 +144,21 @@ export class UniversalCsvLayoutStrategy implements IBankLayoutStrategy {
     ];
 
     const rows = employees.map((emp, idx) => [
-      `${idx + 1}`,
-      `"${emp.employeeName.replace(/"/g, '""')}"`,
-      `"${emp.jobTitle.replace(/"/g, '""')}"`,
-      `"${emp.department.replace(/"/g, '""')}"`,
-      `"${emp.bankAccount?.bankName || "BBVA México"}"`,
-      `"${emp.bankAccount?.clabe || ""}"`,
-      `${emp.baseSalaryPeriod.toFixed(2)}`,
-      `${emp.overtimePay.toFixed(2)}`,
-      `${(emp.punctualityBonus + emp.attendanceBonus + emp.performanceBonus).toFixed(2)}`,
-      `${emp.totalDeductions.toFixed(2)}`,
-      `${emp.netPayEstimated.toFixed(2)}`,
-      `"PAGO PRE-NOMINA ${periodName.toUpperCase()}"`,
+      String(idx + 1),
+      escapeQuotedCsvCell(emp.employeeName),
+      escapeQuotedCsvCell(emp.jobTitle),
+      escapeQuotedCsvCell(emp.department),
+      escapeQuotedCsvCell(emp.bankAccount?.bankName || "BBVA México"),
+      escapeQuotedCsvCell(emp.bankAccount?.clabe || ""),
+      emp.baseSalaryPeriod.toFixed(2),
+      emp.overtimePay.toFixed(2),
+      (emp.punctualityBonus + emp.attendanceBonus + emp.performanceBonus).toFixed(2),
+      emp.totalDeductions.toFixed(2),
+      emp.netPayEstimated.toFixed(2),
+      escapeQuotedCsvCell(`PAGO PRE-NOMINA ${periodName.toUpperCase()}`),
     ]);
 
-    const csv = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
+    const csv = "\uFEFF" + [headers.map(escapeCsvCell).join(","), ...rows.map((r) => r.join(","))].join("\r\n");
 
     return {
       content: csv,
@@ -239,15 +240,15 @@ export class HsbcLayoutStrategy implements IBankLayoutStrategy {
     const headers = ["Secuencia", "CLABE", "Beneficiario", "Importe", "Divisa", "Referencia"];
     const rows = employees.map((emp, idx) => [
       String(idx + 1),
-      `"${emp.bankAccount?.clabe || ""}"`,
-      `"${emp.employeeName.replace(/"/g, '""')}"`,
+      escapeQuotedCsvCell(emp.bankAccount?.clabe || ""),
+      escapeQuotedCsvCell(emp.employeeName),
       emp.netPayEstimated.toFixed(2),
-      `"MXN"`,
-      `"NOMINA ${periodName.replace(/"/g, "").toUpperCase().slice(0, 35)}"`,
+      escapeQuotedCsvCell("MXN"),
+      escapeQuotedCsvCell(`NOMINA ${periodName.replace(/"/g, "").toUpperCase().slice(0, 35)}`),
     ]);
 
     return {
-      content: [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n"),
+      content: [headers.map(escapeCsvCell).join(","), ...rows.map((r) => r.join(","))].join("\r\n"),
       fileName: `LAYOUT_HSBC_NOMINA_${dateStr}.csv`,
       mimeType: "text/csv;charset=utf-8;",
     };

@@ -127,19 +127,26 @@ export function EmployeeDossierModal({
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
   const [remoteDossier, setRemoteDossier] = React.useState<EmployeeDossier | null>(null);
-  const [isLoadingDossier, setIsLoadingDossier] = React.useState(false);
+  const [uploadedDocs, setUploadedDocs] = React.useState<EmployeeDocument[]>([]);
+  const [loadedDossierKey, setLoadedDossierKey] = React.useState<string | null>(null);
+  const dossierKey = open && employee?.id ? employee.id : null;
+  const [prevDossierKey, setPrevDossierKey] = React.useState<string | null>(dossierKey);
+  if (dossierKey !== prevDossierKey) {
+    setPrevDossierKey(dossierKey);
+    setUploadedDocs([]);
+    if (!dossierKey) {
+      setRemoteDossier(null);
+      setLoadedDossierKey(null);
+    }
+  }
+  const isLoadingDossier = Boolean(dossierKey && loadedDossierKey !== dossierKey);
 
   React.useEffect(() => {
-    if (!open || !employee?.id) {
-      setRemoteDossier(null);
-      return;
-    }
+    if (!dossierKey) return;
 
     let cancelled = false;
-    setIsLoadingDossier(true);
-    setUploadedDocs([]);
 
-    getEmployeeDossierDetailsAction(employee.id)
+    getEmployeeDossierDetailsAction(dossierKey)
       .then((res) => {
         if (!cancelled && res.success) {
           setRemoteDossier(res.data);
@@ -150,14 +157,14 @@ export function EmployeeDossierModal({
       })
       .finally(() => {
         if (!cancelled) {
-          setIsLoadingDossier(false);
+          setLoadedDossierKey(dossierKey);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [open, employee?.id]);
+  }, [dossierKey]);
 
   // Construct dynamic dossier from real employee record + hydrated dossier details
   const dossier = React.useMemo<EmployeeDossier | null>(() => {
@@ -291,7 +298,6 @@ export function EmployeeDossierModal({
     };
   }, [employee, remoteDossier]);
 
-  const [uploadedDocs, setUploadedDocs] = React.useState<EmployeeDocument[]>([]);
   const documentsList = React.useMemo<EmployeeDocument[]>(() => {
     const existingIds = new Set(uploadedDocs.map((doc) => doc.id));
     const remoteDocs = (dossier?.documents || []).filter((doc) => !existingIds.has(doc.id));

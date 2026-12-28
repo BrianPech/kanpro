@@ -143,10 +143,11 @@ export function CompanyReportsView({ initialData }: CompanyReportsViewProps) {
       toast.success(`Reporte descargado exitosamente`, {
         description: `Se exportaron ${report.data.length} registros en formato CSV (compatible con Excel/Sheets).`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error exporting report:", err);
       toast.error("Error al exportar reporte", {
-        description: err?.message || "No se pudo generar el archivo CSV.",
+        description:
+          err instanceof Error ? err.message : "No se pudo generar el archivo CSV.",
       });
     } finally {
       setIsExporting(null);
@@ -667,7 +668,7 @@ export function CompanyReportsView({ initialData }: CompanyReportsViewProps) {
                             const val = row[col.key];
                             const format = col.format;
 
-                            let display = val ?? "—";
+                            let display: string = val === null || val === undefined ? "—" : String(val);
                             if (format === "currency" && typeof val === "number") {
                               display = `$${val.toLocaleString("es-MX")}`;
                             } else if (format === "number" && typeof val === "number") {

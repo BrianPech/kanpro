@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { downloadSafeCsv } from "../../utils/csv-sanitizer";
 import { PayrollEmployeeItem } from "../../types/payroll";
 import type { FiscalParameterBundle } from "../../repositories/fiscal-parameters.repository";
 import { formatMXN, roundCurrency } from "../../utils/payroll-calculator";
@@ -133,22 +134,23 @@ export function PayrollReportsComplianceTab({
       return;
     }
 
-    const header = "Departamento,Colaboradores,Percepciones_Brutas,ISR_Retenido,IMSS_Obrero,Neto_Pagar";
-    const lines = departmentSummary.map(
-      (d) =>
-        `"${d.department.replace(/"/g, '""')}",${d.count},${d.gross.toFixed(2)},${d.isr.toFixed(2)},${d.imss.toFixed(2)},${d.net.toFixed(2)}`
-    );
-    const blob = new Blob([[header, ...lines].join("\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Poliza_Contable_${periodEndDate}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const headers = [
+      "Departamento",
+      "Colaboradores",
+      "Percepciones_Brutas",
+      "ISR_Retenido",
+      "IMSS_Obrero",
+      "Neto_Pagar",
+    ];
+    const rows = departmentSummary.map((d) => [
+      d.department,
+      d.count,
+      d.gross.toFixed(2),
+      d.isr.toFixed(2),
+      d.imss.toFixed(2),
+      d.net.toFixed(2),
+    ]);
+    downloadSafeCsv(`Poliza_Contable_${periodEndDate}.csv`, headers, rows);
 
     toast.success("Póliza contable descargada", {
       description: `Resumen por departamento de ${periodName}.`,

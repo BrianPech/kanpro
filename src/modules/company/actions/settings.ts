@@ -6,6 +6,7 @@ import {
   COMPANY_ADMIN_ROLES,
   COMPANY_ALL_ROLES,
   requireCompanyActionScope,
+  sanitizeActionError,
 } from "./_shared/action-guard";
 import {
   toggleGlobalRecruitmentSchema,
@@ -69,16 +70,19 @@ export async function toggleGlobalRecruitment(
       parsed.data.pause
     );
 
-    revalidatePath("/dashboard/company/settings");
     revalidatePath("/dashboard/candidate/discovery");
     revalidatePath("/dashboard/company/vacancies");
     revalidatePath("/");
 
     return { success: true };
   } catch (err) {
-    const errorMsg =
-      err instanceof Error ? err.message : "No se pudo actualizar el estado de reclutamiento.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo actualizar el estado de reclutamiento.", {
+        action: "toggleGlobalRecruitment",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -115,7 +119,6 @@ export async function updateContactChannel(
       parsed.data.channel
     );
 
-    revalidatePath("/dashboard/company/settings");
 
     return { success: true };
   } catch (err) {
@@ -168,7 +171,6 @@ export async function updateSubscriptionPlan(
       parsed.data.plan
     );
 
-    revalidatePath("/dashboard/company/settings");
     revalidatePath("/dashboard/company");
     revalidatePath("/dashboard/company/vacancies");
 
@@ -213,7 +215,6 @@ export async function updateCompanyBranchesAction(
       parsed.data.branches
     );
 
-    revalidatePath("/dashboard/company/settings");
     revalidatePath("/dashboard/company/attendance");
 
     return {
@@ -316,14 +317,17 @@ export async function updateCompanyAccountPhone(
       parsed.data.phone
     );
 
-    revalidatePath("/dashboard/company/settings");
     revalidatePath("/dashboard/company/profile");
 
     return { success: true, data: { phone: result.phone } };
   } catch (err) {
-    const errorMsg =
-      err instanceof Error ? err.message : "No se pudo actualizar el teléfono.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo actualizar el teléfono.", {
+        action: "updateCompanyAccountPhone",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -377,7 +381,6 @@ export async function updatePayrollImpactConfigAction(
     );
 
     revalidatePath("/dashboard/company/rules");
-    revalidatePath("/dashboard/company/settings");
     revalidatePath("/dashboard/company/payroll");
     revalidatePath("/dashboard/company/incidents");
     revalidatePath("/dashboard/company/leaves");
@@ -390,9 +393,13 @@ export async function updatePayrollImpactConfigAction(
       },
     };
   } catch (err) {
-    const errorMsg =
-      err instanceof Error ? err.message : "No se pudieron guardar las reglas de la empresa.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudieron guardar las reglas de la empresa.", {
+        action: "updatePayrollImpactConfigAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -429,18 +436,19 @@ export async function updateCompanyUsageModeAction(
     );
 
     revalidatePath("/dashboard/company", "layout");
-    revalidatePath("/dashboard/company/settings");
 
     return {
       success: true,
       data: { usageMode: result.usageMode },
     };
   } catch (err) {
-    const errorMsg =
-      err instanceof Error
-        ? err.message
-        : "No se pudo actualizar el modo de uso de la empresa.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo actualizar el modo de uso de la empresa.", {
+        action: "updateCompanyUsageModeAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }
 
@@ -476,10 +484,12 @@ export async function getCompanySettingsModalDataAction(): Promise<
 
     return { success: true, data };
   } catch (err) {
-    const errorMsg =
-      err instanceof Error
-        ? err.message
-        : "No se pudo cargar la configuración de la empresa.";
-    return { success: false, error: errorMsg };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "No se pudo cargar la configuración de la empresa.", {
+        action: "getCompanySettingsModalDataAction",
+        correlationId: guard.correlationId,
+      }),
+    };
   }
 }

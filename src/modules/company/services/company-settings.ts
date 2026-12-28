@@ -3,10 +3,7 @@ import type { Database, Json } from "@/types/supabase";
 import type {
   BranchGeofenceInput,
 } from "../schemas/settings.schema";
-import {
-  normalizeCompanyUsageMode,
-  type CompanyUsageMode,
-} from "../config/usage-mode";
+import type { CompanyUsageMode } from "../config/usage-mode";
 import { getSubscriptionPlan } from "@/config/subscriptions";
 
 export interface CompanyInvoiceRecord {
@@ -428,68 +425,6 @@ export class CompanySettingsService {
         : null,
       invoices,
     };
-  }
-
-  /**
-   * Carga los datos iniciales de la página de configuración general de la empresa.
-   */
-  static async getSettingsPageData(
-    supabase: SupabaseClient<Database>,
-    companyId: string,
-    userEmail: string
-  ) {
-    const [profileRes, vacanciesRes, invoicesRes] = await Promise.all([
-      supabase
-        .from("company_profiles")
-        .select("*")
-        .eq("id", companyId)
-        .maybeSingle(),
-      supabase
-        .from("vacancies")
-        .select("id, is_active")
-        .eq("company_id", companyId),
-      supabase
-        .from("company_invoices")
-        .select("*")
-        .eq("company_id", companyId)
-        .order("created_at", { ascending: false }),
-    ]);
-
-    const p = profileRes.data;
-    const vacancies = vacanciesRes.data;
-    const invoices = invoicesRes.data ?? [];
-
-    const hasVacancies = Boolean(vacancies && vacancies.length > 0);
-    const hasActiveVacancies = Boolean(vacancies && vacancies.some((v) => v.is_active));
-    const initialPauseState = hasVacancies ? !hasActiveVacancies : false;
-
-    const initialProfile = {
-      id: companyId,
-      company_name: p?.company_name || "Mi Empresa",
-      credits_available: p?.credits_available ?? 0,
-      contact_channel: p?.contact_channel || "whatsapp",
-      logo_url: p?.logo_url || null,
-      description: p?.description || null,
-      phone: p?.contact_phone || null,
-      company_size: p?.company_size || null,
-      industry: p?.industry || null,
-      website_or_linkedin: p?.website_url || null,
-      whatsapp_number: p?.contact_phone || "",
-      subscription_plan: p?.subscription_plan || "basic",
-      subscription_status: p?.subscription_status || "active",
-      subscription_period_end: p?.subscription_period_end || null,
-      featured_vacancies_allowance: p?.featured_vacancies_allowance ?? 0,
-      featured_vacancies_used: p?.featured_vacancies_used ?? 0,
-      rfc: p?.rfc || null,
-      legal_name: p?.legal_name || null,
-      entity_type: p?.entity_type || null,
-      fiscal_address: p?.fiscal_address || null,
-      corporate_email: p?.corporate_email || userEmail || null,
-      verification_status: p?.verification_status || null,
-      usage_mode: normalizeCompanyUsageMode(p?.usage_mode),
-    };
-
-    return { initialProfile, initialPauseState, initialInvoices: invoices };
   }
 
   /**

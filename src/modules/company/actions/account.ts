@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { sanitizeActionError } from "./_shared/action-guard";
 import {
   companyAccountSchema,
   uploadCompanyAccountAvatarSchema,
@@ -55,9 +56,12 @@ export async function updateCompanyAccountAction(
       },
     };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Error inesperado al guardar tu perfil.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error inesperado al guardar tu perfil.", {
+        action: "updateCompanyAccountAction",
+      }),
+    };
   }
 }
 
@@ -101,10 +105,11 @@ export async function uploadCompanyAccountAvatarAction(
     const uploaded = await uploadCompanyUserAvatar(supabase, user.id, rawFile);
     return { success: true, data: { publicUrl: uploaded.publicUrl } };
   } catch (err: unknown) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Error inesperado al subir tu foto de perfil.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error inesperado al subir tu foto de perfil.", {
+        action: "uploadCompanyAccountAvatarAction",
+      }),
+    };
   }
 }

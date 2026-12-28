@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { sanitizeActionError } from "./_shared/action-guard";
 import {
   createCompanySchema,
   switchActiveCompanySchema,
@@ -64,9 +65,12 @@ export async function createCompanyAction(
       data: result,
     };
   } catch (err: unknown) {
-    console.error("[createCompanyAction] Error:", err);
-    const message = err instanceof Error ? err.message : "Error inesperado al crear la empresa.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error inesperado al crear la empresa.", {
+        action: "createCompanyAction",
+      }),
+    };
   }
 }
 
@@ -120,9 +124,12 @@ export async function switchCompanyAction(
       data: { activeCompanyId: targetCompanyId },
     };
   } catch (err: unknown) {
-    console.error("[switchCompanyAction] Error:", err);
-    const message = err instanceof Error ? err.message : "Error al cambiar de empresa.";
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: sanitizeActionError(err, "Error al cambiar de empresa.", {
+        action: "switchCompanyAction",
+      }),
+    };
   }
 }
 
@@ -163,10 +170,11 @@ export async function updateOwnerPersonalNameAction(
       data: result,
     };
   } catch (err: unknown) {
-    console.error("[updateOwnerPersonalNameAction] Error:", err);
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Error al actualizar el nombre del titular.",
+      error: sanitizeActionError(err, "Error al actualizar el nombre del titular.", {
+        action: "updateOwnerPersonalNameAction",
+      }),
     };
   }
 }

@@ -84,10 +84,10 @@ export const COMPANY_MODULES: readonly CompanyModuleDefinition[] = [
   },
   {
     key: "settings",
-    label: "Configuración de Cuenta",
-    description: "Preferencias, notificaciones y seguridad de la empresa",
+    label: "Reglas y Configuración",
+    description: "Reglas laborales, preferencias y seguridad de la empresa",
     week: 1,
-    routePrefixes: ["/dashboard/company/settings", "/dashboard/company/rules"],
+    routePrefixes: ["/dashboard/company/rules"],
     alwaysEnabled: true,
   },
   {

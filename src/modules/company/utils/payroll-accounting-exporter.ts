@@ -1,3 +1,4 @@
+import { buildSafeCsvContent, escapeCsvCell, escapeQuotedCsvCell } from "./csv-sanitizer";
 import type { PayrollEmployeeItem } from "../types/payroll";
 import { roundCurrency } from "./payroll-calculator";
 
@@ -164,33 +165,40 @@ export function generatePayrollAccountingPolicy(params: {
 
   if (format === "coi") {
     // Formato tabular compatible con importación Aspel COI
-    const header = "Cuenta_COI,Nombre_Cuenta,Concepto_Movimiento,Tipo_Cambio,Debe,Haber";
-    const rows = lines.map(
-      (l) =>
-        `"${l.account}","${l.accountName}","${l.concept.replace(/"/g, '""')}",1.00,${l.debit.toFixed(2)},${l.credit.toFixed(2)}`
-    );
+    const headers = ["Cuenta_COI", "Nombre_Cuenta", "Concepto_Movimiento", "Tipo_Cambio", "Debe", "Haber"];
+    const rows = lines.map((l) => [
+      escapeQuotedCsvCell(l.account),
+      escapeQuotedCsvCell(l.accountName),
+      escapeQuotedCsvCell(l.concept),
+      "1.00",
+      l.debit.toFixed(2),
+      l.credit.toFixed(2),
+    ]);
     return {
       lines,
       totalDebits: finalDebits,
       totalCredits: finalCredits,
       isBalanced: Math.abs(finalDebits - finalCredits) < 0.01,
-      content: [header, ...rows].join("\r\n"),
+      content: [headers.map(escapeCsvCell).join(","), ...rows.map((r) => r.join(","))].join("\r\n"),
       fileName: `Poliza_Aspel_COI_${dateCompact}.csv`,
       mimeType: "text/csv;charset=utf-8;",
     };
   }
 
-  const header = "Cuenta,Nombre_Cuenta,Concepto,Cargo,Abono";
-  const rows = lines.map(
-    (l) =>
-      `"${l.account}","${l.accountName}","${l.concept.replace(/"/g, '""')}",${l.debit.toFixed(2)},${l.credit.toFixed(2)}`
-  );
+  const headers = ["Cuenta", "Nombre_Cuenta", "Concepto", "Cargo", "Abono"];
+  const rows = lines.map((l) => [
+    l.account,
+    l.accountName,
+    l.concept,
+    l.debit.toFixed(2),
+    l.credit.toFixed(2),
+  ]);
   return {
     lines,
     totalDebits: finalDebits,
     totalCredits: finalCredits,
     isBalanced: Math.abs(finalDebits - finalCredits) < 0.01,
-    content: "\uFEFF" + [header, ...rows].join("\r\n"),
+    content: buildSafeCsvContent(headers, rows),
     fileName: `Poliza_Contable_${dateCompact}.csv`,
     mimeType: "text/csv;charset=utf-8;",
   };

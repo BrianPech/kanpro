@@ -20,7 +20,6 @@ import {
   InboxIcon,
   Invoice01Icon,
   Layers01Icon,
-  Settings01Icon,
   SlidersHorizontalIcon,
   StarIcon,
   UserGroupIcon,
@@ -135,11 +134,6 @@ const COMPANY_NAV_GROUPS: NavGroup[] = [
         title: "Reglas de mi empresa",
         url: "/dashboard/company/rules",
         icon: SlidersHorizontalIcon,
-      },
-      {
-        title: "Configuración",
-        url: "/dashboard/company/settings",
-        icon: Settings01Icon,
       },
       {
         title: "Perfil de empresa",

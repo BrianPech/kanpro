@@ -1,9 +1,11 @@
 import type { ReportColumn } from "../types/reports";
+import { escapeCsvCell } from "./csv-sanitizer";
 
 /**
  * Exports tabular data to a well-formatted CSV file with UTF-8 BOM encoding.
  * Ensures proper compatibility with Microsoft Excel, Apple Numbers, and Google Sheets,
- * preserving accented Spanish characters and currency/date formatting.
+ * preserving accented Spanish characters and currency/date formatting while neutralizing
+ * CSV Formula Injection.
  */
 export function exportReportToCSV({
   filename,
@@ -12,28 +14,19 @@ export function exportReportToCSV({
 }: {
   filename: string;
   columns: ReportColumn[];
-  data: Record<string, any>[];
+  data: Record<string, unknown>[];
 }): void {
   if (typeof window === "undefined") return;
 
-  const escapeCSV = (val: any): string => {
-    if (val === null || val === undefined) return "";
-    const str = String(val);
-    if (str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
-
   // Header row
-  const headerRow = columns.map((col) => escapeCSV(col.label)).join(",");
+  const headerRow = columns.map((col) => escapeCsvCell(col.label)).join(",");
 
   // Data rows
   const dataRows = data.map((row) =>
     columns
       .map((col) => {
         const rawValue = row[col.key];
-        return escapeCSV(rawValue);
+        return escapeCsvCell(rawValue);
       })
       .join(",")
   );

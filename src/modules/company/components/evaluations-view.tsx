@@ -77,6 +77,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
+import { downloadSafeCsv } from "../utils/csv-sanitizer";
 import { cn } from "@/lib/utils";
 import {
   EmployeeEvaluation,
@@ -152,9 +153,9 @@ export function EvaluationsView({
   const [isNomModalOpen, setIsNomModalOpen] = React.useState(false);
   const [selectedEvaluation, setSelectedEvaluation] =
     React.useState<EmployeeEvaluation | null>(null);
-  const [dossierEmployee, setDossierEmployee] = React.useState<any | null>(
-    null
-  );
+  const [dossierEmployee, setDossierEmployee] = React.useState<
+    React.ComponentProps<typeof EmployeeDossierSheet>["employee"]
+  >(null);
   const [isDossierOpen, setIsDossierOpen] = React.useState(false);
 
   // Departments List
@@ -233,7 +234,7 @@ export function EvaluationsView({
       candidate_id: `cand-${ev.employeeId}`,
       full_name: ev.employeeName,
       phone: "+52 984 123 4567",
-      avatar_url: ev.avatarUrl,
+      avatar_url: ev.avatarUrl ?? null,
       location: "Riviera Maya, Q. Roo",
       vacancy_title: ev.jobTitle,
       vacancy_category: ev.department,
@@ -250,20 +251,20 @@ export function EvaluationsView({
     }
 
     const exportRows = filteredEvaluations.map((e) => [
-      `"${e.employeeName.replace(/"/g, '""')}"`,
-      `"${e.jobTitle.replace(/"/g, '""')}"`,
-      `"${e.department.replace(/"/g, '""')}"`,
-      `"${e.period.replace(/"/g, '""')}"`,
-      `"${e.evaluatorName.replace(/"/g, '""')}"`,
-      `"${e.averageScore}"`,
-      `"${e.punctualityScore}"`,
-      `"${e.attendanceScore}"`,
-      `"${e.productivityScore}"`,
-      `"${e.teamworkScore}"`,
-      `"${e.customerServiceScore}"`,
-      `"${e.goalsScore}"`,
-      `"${(e.goalsAchieved || "").replace(/"/g, '""')}"`,
-      `"${(e.developmentPlan || "").replace(/"/g, '""')}"`,
+      e.employeeName,
+      e.jobTitle,
+      e.department,
+      e.period,
+      e.evaluatorName,
+      e.averageScore,
+      e.punctualityScore,
+      e.attendanceScore,
+      e.productivityScore,
+      e.teamworkScore,
+      e.customerServiceScore,
+      e.goalsScore,
+      e.goalsAchieved || "",
+      e.developmentPlan || "",
     ]);
 
     const headers = [
@@ -283,20 +284,11 @@ export function EvaluationsView({
       "Plan de Desarrollo",
     ];
 
-    const csvContent =
-      "data:text/csv;charset=utf-8,\uFEFF" +
-      [headers.join(","), ...exportRows.map((r) => r.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `evaluaciones_desempeno_360_${new Date().toISOString().split("T")[0]}.csv`
+    downloadSafeCsv(
+      `evaluaciones_desempeno_360_${new Date().toISOString().split("T")[0]}.csv`,
+      headers,
+      exportRows
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
 
     toast.success("Resumen de evaluaciones exportado a CSV");
   };
@@ -422,19 +414,19 @@ export function EvaluationsView({
     }
 
     const exportRows = nomSurveys.map((s) => [
-      `"${s.employeeName.replace(/"/g, '""')}"`,
-      `"${(s.jobTitle || "Empleado").replace(/"/g, '""')}"`,
-      `"${(s.department || "Operaciones").replace(/"/g, '""')}"`,
-      `"${s.guideType === "guia_i" ? "Guía I (Trauma)" : s.guideType === "guia_iii" ? "Guía III (Entorno)" : "Guía II (Riesgo)"}"`,
-      `"${s.surveyDate}"`,
-      `"${s.environmentScore}"`,
-      `"${s.activityFactorsScore}"`,
-      `"${s.timeOrganizationScore}"`,
-      `"${s.leadershipRelationsScore}"`,
-      `"${s.organizationalClimateScore}"`,
-      `"${s.totalScore}"`,
-      `"${s.riskLevel.toUpperCase()}"`,
-      `"${(s.actionPlan || "").replace(/"/g, '""')}"`,
+      s.employeeName,
+      s.jobTitle || "Empleado",
+      s.department || "Operaciones",
+      s.guideType === "guia_i" ? "Guía I (Trauma)" : s.guideType === "guia_iii" ? "Guía III (Entorno)" : "Guía II (Riesgo)",
+      s.surveyDate,
+      s.environmentScore,
+      s.activityFactorsScore,
+      s.timeOrganizationScore,
+      s.leadershipRelationsScore,
+      s.organizationalClimateScore,
+      s.totalScore,
+      s.riskLevel.toUpperCase(),
+      s.actionPlan || "",
     ]);
 
     const headers = [
@@ -453,20 +445,11 @@ export function EvaluationsView({
       "Plan de Acción STPS",
     ];
 
-    const csvContent =
-      "data:text/csv;charset=utf-8,\uFEFF" +
-      [headers.join(","), ...exportRows.map((r) => r.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `cedula_oficial_nom035_${new Date().toISOString().split("T")[0]}.csv`
+    downloadSafeCsv(
+      `cedula_oficial_nom035_${new Date().toISOString().split("T")[0]}.csv`,
+      headers,
+      exportRows
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
 
     toast.success("Cédula oficial NOM-035-STPS exportada a CSV.");
   };

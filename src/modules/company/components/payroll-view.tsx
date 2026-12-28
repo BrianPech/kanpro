@@ -196,11 +196,15 @@ export function PayrollView({
     "borrador" | "calculada" | "pagada" | "timbrada"
   >(resolveViewStatus(payrollSummary?.status, fallbackPayroll?.status));
 
-  useEffect(() => {
+  const [prevPayrollSummary, setPrevPayrollSummary] = useState(payrollSummary);
+  const [prevFallbackStatus, setPrevFallbackStatus] = useState(fallbackPayroll?.status);
+  if (payrollSummary !== prevPayrollSummary || fallbackPayroll?.status !== prevFallbackStatus) {
+    setPrevPayrollSummary(payrollSummary);
+    setPrevFallbackStatus(fallbackPayroll?.status);
     setPeriodId(payrollSummary?.periodId || "");
     setEmployees(payrollSummary?.employees || []);
     setCurrentStatus(resolveViewStatus(payrollSummary?.status, fallbackPayroll?.status));
-  }, [payrollSummary, fallbackPayroll?.status]);
+  }
 
   const [isDispersing, setIsDispersing] = useState(false);
   const [isStamping, setIsStamping] = useState(false);
@@ -237,17 +241,14 @@ export function PayrollView({
     payrollSummary?.employees?.[0]?.employeeId || ""
   );
 
-  useEffect(() => {
-    if (employees.length === 0) {
-      setActiveEmployeeId("");
-      return;
-    }
-    setActiveEmployeeId((prev) =>
-      employees.some((e) => e.employeeId === prev) ? prev : employees[0].employeeId
-    );
-  }, [employees]);
+  const resolvedActiveEmployeeId =
+    employees.length === 0
+      ? ""
+      : employees.some((e) => e.employeeId === activeEmployeeId)
+        ? activeEmployeeId
+        : employees[0].employeeId;
 
-  const activeEmployeeIndex = employees.findIndex((e) => e.employeeId === activeEmployeeId);
+  const activeEmployeeIndex = employees.findIndex((e) => e.employeeId === resolvedActiveEmployeeId);
   const activeEmployee = activeEmployeeIndex >= 0 ? employees[activeEmployeeIndex] : employees[0] ?? null;
   const prevActiveEmployee = activeEmployeeIndex > 0 ? employees[activeEmployeeIndex - 1] : null;
   const nextActiveEmployee =

@@ -137,19 +137,26 @@ export function HireCandidateWizardModal({
   const [documentHash, setDocumentHash] = useState("");
   const [isProcessingHire, setIsProcessingHire] = useState(false);
 
+  const openCandidateKey = isOpen && candidate ? candidate.id : "";
+  const [prevOpenCandidateKey, setPrevOpenCandidateKey] = useState("");
+  if (openCandidateKey !== prevOpenCandidateKey) {
+    setPrevOpenCandidateKey(openCandidateKey);
+    if (isOpen && candidate) {
+      setStep(1);
+      setJobTitle(candidate.vacancyTitle?.trim() || "");
+      setDepartment(candidate.vacancyCategory?.trim() || "Operaciones");
+      setTemplateType("indeterminado");
+      setStartDate(getMexicoDateISO());
+      setSalary(getInitialCandidateSalary(candidate));
+      setPaymentFrequency(candidate.vacancyPaymentFrequency || "quincenal");
+      setContractFolio(generateContractFolio());
+      setCompanySignatureData(null);
+      setDocumentHash("");
+    }
+  }
+
   React.useEffect(() => {
     if (!isOpen || !candidate) return;
-
-    setStep(1);
-    setJobTitle(candidate.vacancyTitle?.trim() || "");
-    setDepartment(candidate.vacancyCategory?.trim() || "Operaciones");
-    setTemplateType("indeterminado");
-    setStartDate(getMexicoDateISO());
-    setSalary(getInitialCandidateSalary(candidate));
-    setPaymentFrequency(candidate.vacancyPaymentFrequency || "quincenal");
-    setContractFolio(generateContractFolio());
-    setCompanySignatureData(null);
-    setDocumentHash("");
 
     getCompanyDepartmentsAction().then((res) => {
       if (res.success && res.data) {

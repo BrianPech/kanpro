@@ -43,6 +43,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { downloadSafeCsv } from "../../utils/csv-sanitizer";
 import { cn } from "@/lib/utils";
 import { getMexicoDateISO } from "@/lib/formatters";
 import { VacationRequest } from "../../types/employee-dossier";
@@ -313,21 +314,15 @@ export function CompanyLeavesView({
         "Estatus",
       ];
       const rows = requests.map((r) => [
-        `"${r.employeeName.replace(/"/g, '""')}"`,
-        `"${r.department.replace(/"/g, '""')}"`,
-        `"${r.typeLabel.replace(/"/g, '""')}"`,
+        r.employeeName,
+        r.department,
+        r.typeLabel,
         r.startDate,
         r.endDate,
-        String(r.totalWorkingDays),
+        r.totalWorkingDays,
         r.status,
       ]);
-      const csv =
-        "data:text/csv;charset=utf-8,\uFEFF" +
-        [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
-      const link = document.createElement("a");
-      link.href = encodeURI(csv);
-      link.download = `vacaciones_permisos_${getMexicoDateISO()}.csv`;
-      link.click();
+      downloadSafeCsv(`vacaciones_permisos_${getMexicoDateISO()}.csv`, headers, rows);
       toast.success("Reporte de Vacaciones y Permisos descargado");
     } finally {
       setIsExporting(false);

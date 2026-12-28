@@ -22,6 +22,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { toast } from "sonner";
+import { downloadSafeCsv } from "../../utils/csv-sanitizer";
 import type { PayrollEmployeeItem } from "../../types/payroll";
 import {
   buildPayrollReceiptLines,
@@ -138,30 +139,28 @@ export function PayrollConceptsTotalsTab({
       return;
     }
 
-    const header = "Tipo,Clave,Concepto,Colaboradores,Importe_MXN";
-    const percLines = perceptions.map(
-      (r) => `Percepcion,${r.code},"${r.label.replace(/"/g, '""')}",${r.employeesCount},${r.totalAmount.toFixed(2)}`
-    );
-    const dedLines = deductions.map(
-      (r) => `Deduccion,${r.code},"${r.label.replace(/"/g, '""')}",${r.employeesCount},${r.totalAmount.toFixed(2)}`
-    );
-    const summaryLines = [
-      `Resumen,,Total Percepciones,${employees.length},${totalPerceptions.toFixed(2)}`,
-      `Resumen,,Total Deducciones,${employees.length},${totalDeductions.toFixed(2)}`,
-      `Resumen,,Neto a Pagar,${employees.length},${totalNet.toFixed(2)}`,
+    const headers = ["Tipo", "Clave", "Concepto", "Colaboradores", "Importe_MXN"];
+    const rows: unknown[][] = [
+      ...perceptions.map((r) => [
+        "Percepcion",
+        r.code,
+        r.label,
+        r.employeesCount,
+        r.totalAmount.toFixed(2),
+      ]),
+      ...deductions.map((r) => [
+        "Deduccion",
+        r.code,
+        r.label,
+        r.employeesCount,
+        r.totalAmount.toFixed(2),
+      ]),
+      ["Resumen", "", "Total Percepciones", employees.length, totalPerceptions.toFixed(2)],
+      ["Resumen", "", "Total Deducciones", employees.length, totalDeductions.toFixed(2)],
+      ["Resumen", "", "Neto a Pagar", employees.length, totalNet.toFixed(2)],
     ];
 
-    const blob = new Blob([[header, ...percLines, ...dedLines, ...summaryLines].join("\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Totales_Conceptos_${periodEndDate}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadSafeCsv(`Totales_Conceptos_${periodEndDate}.csv`, headers, rows);
 
     toast.success("Cuadre de conceptos descargado", {
       description: `Resumen por clave de ${periodName}.`,

@@ -25,7 +25,6 @@ const companyRouteNames: Record<string, string> = {
   "/dashboard/company/evaluations": "Evaluaciones",
   "/dashboard/company/reports": "Reportes",
   "/dashboard/company/rules": "Reglas de mi empresa",
-  "/dashboard/company/settings": "Configuración",
   "/dashboard/company/account": "Mi perfil",
   "/dashboard/company/profile": "Perfil de empresa",
   "/dashboard/company/verification": "Verificación",

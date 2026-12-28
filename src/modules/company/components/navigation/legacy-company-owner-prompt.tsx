@@ -22,18 +22,16 @@ export function LegacyCompanyOwnerPrompt({
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isDismissed, setIsDismissed] = useState(true); // default true until client checks storage
-
-  useEffect(() => {
-    // Check if user dismissed for this browser session
-    const dismissed = sessionStorage.getItem("kanpro_dismiss_legacy_prompt");
-    if (!dismissed) {
-      setIsDismissed(false);
-    }
-  }, []);
+  const [manuallyDismissed, setManuallyDismissed] = useState(false);
+  const isDismissedInStorage = React.useSyncExternalStore(
+    () => () => {},
+    () => Boolean(sessionStorage.getItem("kanpro_dismiss_legacy_prompt")),
+    () => true
+  );
+  const isDismissed = manuallyDismissed || isDismissedInStorage;
 
   const handleDismiss = () => {
-    setIsDismissed(true);
+    setManuallyDismissed(true);
     sessionStorage.setItem("kanpro_dismiss_legacy_prompt", "true");
   };
 

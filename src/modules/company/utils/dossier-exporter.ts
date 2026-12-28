@@ -1,17 +1,19 @@
 import type { EmployeeDossier } from "../types/employee-dossier";
 
+function escapeHtml(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined) return "";
+  return String(raw)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
- * Genera y despliega el expediente 360 integral en una vista imprimible de alta fidelidad,
- * lista para ser guardada como PDF oficial o impresa conforme a normativas de RRHH y LFT.
+ * Construye el HTML sanitizado del expediente 360 imprimible (protegido contra XSS).
  */
-export function exportDossierToPrintableDocument(dossier: EmployeeDossier): void {
-  if (typeof window === "undefined") return;
-
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) {
-    throw new Error("La ventana emergente de generación de expediente fue bloqueada por el navegador.");
-  }
-
+export function buildDossierPrintableHtml(dossier: EmployeeDossier): string {
   const currentDate = new Date().toLocaleDateString("es-MX", {
     weekday: "long",
     year: "numeric",
@@ -19,11 +21,11 @@ export function exportDossierToPrintableDocument(dossier: EmployeeDossier): void
     day: "numeric",
   });
 
-  const html = `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <title>Expediente Digital 360 - ${dossier.fullName}</title>
+  <title>Expediente Digital 360 - ${escapeHtml(dossier.fullName)}</title>
   <style>
     @page { size: letter; margin: 16mm 14mm; }
     body {
@@ -112,36 +114,36 @@ export function exportDossierToPrintableDocument(dossier: EmployeeDossier): void
     </div>
     <div style="text-align: right;">
       <span class="badge">${dossier.status === "activo" ? "Colaborador Activo" : "Baja Registrada"}</span>
-      <div style="font-size: 11px; color: #475569; font-weight: 700; margin-top: 5px;">${dossier.branchName}</div>
+      <div style="font-size: 11px; color: #475569; font-weight: 700; margin-top: 5px;">${escapeHtml(dossier.branchName)}</div>
     </div>
   </div>
 
   <div class="section">
     <div class="section-title">1. Datos Personales y Fiscales</div>
     <div class="grid">
-      <div class="field"><div class="label">Nombre Completo</div><div class="value">${dossier.fullName}</div></div>
-      <div class="field"><div class="label">RFC Oficial</div><div class="value">${dossier.rfc}</div></div>
-      <div class="field"><div class="label">CURP</div><div class="value">${dossier.curp}</div></div>
-      <div class="field"><div class="label">NSS (IMSS)</div><div class="value">${dossier.nss}</div></div>
-      <div class="field"><div class="label">Correo Electrónico</div><div class="value">${dossier.email || "No registrado"}</div></div>
-      <div class="field"><div class="label">Teléfono</div><div class="value">${dossier.phone || "No registrado"}</div></div>
-      <div class="field"><div class="label">Nacionalidad</div><div class="value">${dossier.nationality}</div></div>
-      <div class="field" style="grid-column: span 2;"><div class="label">Domicilio Registrado</div><div class="value">${dossier.address}</div></div>
+      <div class="field"><div class="label">Nombre Completo</div><div class="value">${escapeHtml(dossier.fullName)}</div></div>
+      <div class="field"><div class="label">RFC Oficial</div><div class="value">${escapeHtml(dossier.rfc)}</div></div>
+      <div class="field"><div class="label">CURP</div><div class="value">${escapeHtml(dossier.curp)}</div></div>
+      <div class="field"><div class="label">NSS (IMSS)</div><div class="value">${escapeHtml(dossier.nss)}</div></div>
+      <div class="field"><div class="label">Correo Electrónico</div><div class="value">${escapeHtml(dossier.email) || "No registrado"}</div></div>
+      <div class="field"><div class="label">Teléfono</div><div class="value">${escapeHtml(dossier.phone) || "No registrado"}</div></div>
+      <div class="field"><div class="label">Nacionalidad</div><div class="value">${escapeHtml(dossier.nationality)}</div></div>
+      <div class="field" style="grid-column: span 2;"><div class="label">Domicilio Registrado</div><div class="value">${escapeHtml(dossier.address)}</div></div>
     </div>
   </div>
 
   <div class="section">
     <div class="section-title">2. Relación Laboral y Condiciones de Contrato</div>
     <div class="grid">
-      <div class="field"><div class="label">Puesto / Cargo</div><div class="value">${dossier.jobTitle}</div></div>
-      <div class="field"><div class="label">Departamento</div><div class="value">${dossier.department}</div></div>
-      <div class="field"><div class="label">Tipo de Contrato</div><div class="value">${dossier.contractTypeLabel}</div></div>
-      <div class="field"><div class="label">Fecha de Ingreso</div><div class="value">${dossier.hireDate}</div></div>
-      <div class="field"><div class="label">Antigüedad Acreditada</div><div class="value">${dossier.yearsOfServiceFormatted}</div></div>
-      <div class="field"><div class="label">Frecuencia de Pago</div><div class="value" style="text-transform: capitalize;">${dossier.paymentFrequency}</div></div>
+      <div class="field"><div class="label">Puesto / Cargo</div><div class="value">${escapeHtml(dossier.jobTitle)}</div></div>
+      <div class="field"><div class="label">Departamento</div><div class="value">${escapeHtml(dossier.department)}</div></div>
+      <div class="field"><div class="label">Tipo de Contrato</div><div class="value">${escapeHtml(dossier.contractTypeLabel)}</div></div>
+      <div class="field"><div class="label">Fecha de Ingreso</div><div class="value">${escapeHtml(dossier.hireDate)}</div></div>
+      <div class="field"><div class="label">Antigüedad Acreditada</div><div class="value">${escapeHtml(dossier.yearsOfServiceFormatted)}</div></div>
+      <div class="field"><div class="label">Frecuencia de Pago</div><div class="value" style="text-transform: capitalize;">${escapeHtml(dossier.paymentFrequency)}</div></div>
       <div class="field"><div class="label">Salario Base Mensual</div><div class="value">$${dossier.baseSalaryMonthly.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN</div></div>
       <div class="field"><div class="label">Salario Diario Integrado (SDI)</div><div class="value">$${dossier.dailyIntegratedSalary.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN</div></div>
-      <div class="field"><div class="label">Jornada Laboral</div><div class="value">${dossier.workSchedule}</div></div>
+      <div class="field"><div class="label">Jornada Laboral</div><div class="value">${escapeHtml(dossier.workSchedule)}</div></div>
     </div>
   </div>
 
@@ -169,10 +171,10 @@ export function exportDossierToPrintableDocument(dossier: EmployeeDossier): void
       <tbody>
         ${dossier.documents.map(d => `
           <tr>
-            <td><strong>${d.title}</strong></td>
-            <td>${d.docType}</td>
-            <td>${d.fileName}</td>
-            <td>${d.uploadedAt}</td>
+            <td><strong>${escapeHtml(d.title)}</strong></td>
+            <td>${escapeHtml(d.docType)}</td>
+            <td>${escapeHtml(d.fileName)}</td>
+            <td>${escapeHtml(d.uploadedAt)}</td>
             <td>${d.status === "validado" ? "Validado" : "Pendiente"}</td>
           </tr>
         `).join("")}
@@ -186,7 +188,7 @@ export function exportDossierToPrintableDocument(dossier: EmployeeDossier): void
       <div style="font-size: 9px; color: #64748b; margin-top: 2px;">Firma y Sello de Certificación</div>
     </div>
     <div class="signature-line">
-      <div>${dossier.fullName}</div>
+      <div>${escapeHtml(dossier.fullName)}</div>
       <div style="font-size: 9px; color: #64748b; margin-top: 2px;">Firma del Colaborador</div>
     </div>
   </div>
@@ -205,7 +207,21 @@ export function exportDossierToPrintableDocument(dossier: EmployeeDossier): void
   </script>
 </body>
 </html>`;
+}
 
+/**
+ * Genera y despliega el expediente 360 integral en una vista imprimible de alta fidelidad,
+ * lista para ser guardada como PDF oficial o impresa conforme a normativas de RRHH y LFT.
+ */
+export function exportDossierToPrintableDocument(dossier: EmployeeDossier): void {
+  if (typeof window === "undefined") return;
+
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    throw new Error("La ventana emergente de generación de expediente fue bloqueada por el navegador.");
+  }
+
+  const html = buildDossierPrintableHtml(dossier);
   printWindow.document.open();
   printWindow.document.write(html);
   printWindow.document.close();

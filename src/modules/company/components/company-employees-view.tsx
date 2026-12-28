@@ -103,6 +103,7 @@ import {
 import { buildWhatsAppUrl } from "@/hooks/use-connection";
 import Link from "next/link";
 import { toast } from "sonner";
+import { downloadSafeCsv } from "../utils/csv-sanitizer";
 import {
   terminateEmployee,
   reactivateEmployee,
@@ -541,30 +542,21 @@ export function CompanyEmployeesView({
       "Notas",
     ];
     const rows = exportItems.map((e) => [
-      `"${e.full_name.replace(/"/g, '""')}"`,
-      `"${e.vacancy_title.replace(/"/g, '""')}"`,
-      `"${e.vacancy_category.replace(/"/g, '""')}"`,
-      `"${e.phone.replace(/"/g, '""')}"`,
-      `"${e.location.replace(/"/g, '""')}"`,
-      `"${e.hired_date}"`,
-      `"${e.status}"`,
-      `"${(e.notes || "").replace(/"/g, '""')}"`,
+      e.full_name,
+      e.vacancy_title,
+      e.vacancy_category,
+      e.phone,
+      e.location,
+      e.hired_date,
+      e.status,
+      e.notes || "",
     ]);
 
-    const csvContent =
-      "data:text/csv;charset=utf-8,\uFEFF" +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `plantilla_empleados_${new Date().toISOString().split("T")[0]}.csv`
+    downloadSafeCsv(
+      `plantilla_empleados_${new Date().toISOString().split("T")[0]}.csv`,
+      headers,
+      rows
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
 
     toast.success("Listado exportado a CSV exitosamente");
   };

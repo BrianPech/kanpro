@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   COMPANY_ADMIN_ROLES,
   requireCompanyActionScope,
+  sanitizeActionError,
 } from "./_shared/action-guard";
 import {
   provisionFacturapiOrgSchema,
@@ -75,7 +76,9 @@ export async function provisionFacturapiOrgAction(
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Error al crear organización Facturapi.",
+      error: sanitizeActionError(error, "Error al crear organización Facturapi.", {
+        action: "provisionFacturapiOrganizationAction",
+      }),
     };
   }
 }
@@ -116,7 +119,9 @@ export async function uploadCompanyCsdAction(
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Error al subir el CSD.",
+      error: sanitizeActionError(error, "Error al subir el CSD.", {
+        action: "uploadCompanyCsdAction",
+      }),
     };
   }
 }
@@ -136,7 +141,9 @@ export async function syncFacturapiOrgStatusAction(): Promise<
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Error al sincronizar estatus en Facturapi.",
+      error: sanitizeActionError(error, "Error al sincronizar estatus en Facturapi.", {
+        action: "syncFacturapiOrgStatusAction",
+      }),
     };
   }
 }
@@ -161,7 +168,9 @@ export async function switchCompanyPacEnvironmentAction(
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "No se pudo cambiar el ambiente PAC.",
+      error: sanitizeActionError(error, "No se pudo cambiar el ambiente PAC.", {
+        action: "switchCompanyPacEnvironmentAction",
+      }),
     };
   }
 }
