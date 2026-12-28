@@ -1,14 +1,12 @@
 import { describe, test, expect, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/supabase";
 import { getCompanyDashboardData } from "@/modules/company/services/company-dashboard";
 import { companyTenantService } from "@/modules/company/services/company-tenant.service";
 
-const mockDashboardSupabase = vi.hoisted(() => ({
-  client: null as unknown,
-}));
-
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(async () => mockDashboardSupabase.client),
-}));
+const mockDashboardSupabase = {
+  client: null as unknown as SupabaseClient<Database>,
+};
 
 describe("Fase 4: Empresa - Dashboard y Cálculo de Métricas KPIs en Tiempo Real", () => {
   interface MockEmployee {
@@ -223,13 +221,13 @@ describe("Fase 4: Empresa - Dashboard y Cálculo de Métricas KPIs en Tiempo Rea
         }
         return makeTableChain(table, []);
       },
-    };
+    } as unknown as SupabaseClient<Database>;
 
     const resolveSpy = vi
       .spyOn(companyTenantService, "resolveActiveCompanyScope")
       .mockResolvedValue({ companyId: multiTenantCompanyId, role: "owner" });
 
-    const data = await getCompanyDashboardData();
+    const data = await getCompanyDashboardData(mockDashboardSupabase.client);
 
     expect(resolveSpy).toHaveBeenCalledWith(ownerUserId, mockDashboardSupabase.client);
     expect(queriedCompanyIds.company_profiles).toContain(multiTenantCompanyId);

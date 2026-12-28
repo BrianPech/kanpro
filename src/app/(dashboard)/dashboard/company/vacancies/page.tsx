@@ -1,6 +1,8 @@
 import * as React from "react";
+import { cookies } from "next/headers";
 import { VacanciesManager } from "@/modules/company/components/vacancies-manager";
 import { createClient } from "@/lib/supabase/server";
+import { ACTIVE_COMPANY_COOKIE } from "@/modules/company/schemas/tenant.schema";
 import { companyTenantService } from "@/modules/company/services/company-tenant.service";
 import {
   CompanyVacanciesService,
@@ -18,9 +20,11 @@ export default async function VacanciesPage() {
     redirect("/login");
   }
 
+  const cookieStore = await cookies();
   const { companyId } = await companyTenantService.resolveActiveCompanyScope(
     user.id,
-    supabase
+    supabase,
+    cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value
   );
 
   let initialProfile: VacancyManagerProfileSummary | null = null;

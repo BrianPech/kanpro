@@ -1,8 +1,12 @@
 import crypto from "crypto";
+import { cookies } from "next/headers";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/supabase";
-import type { CompanyMemberRole } from "../../schemas/tenant.schema";
+import {
+  ACTIVE_COMPANY_COOKIE,
+  type CompanyMemberRole,
+} from "../../schemas/tenant.schema";
 import { companyTenantService } from "../../services/company-tenant.service";
 
 export const COMPANY_ADMIN_ROLES = ["owner", "admin"] as const;
@@ -50,6 +54,19 @@ export function createCorrelationId(): string {
 }
 
 /**
+ * Lee la cookie de empresa activa en la frontera HTTP (Handler / Server Component).
+ * Retorna `undefined` fuera de un contexto de petición Next.js (p.ej. tests unitarios).
+ */
+export async function readActiveCompanyCookie(): Promise<string | undefined> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Valida autenticación, membresía de empresa activa y rol permitido.
  * Rechaza cookies manipuladas en lugar de degradar silenciosamente a otra empresa.
  */
@@ -78,11 +95,16 @@ export async function requireCompanyActionScope(
       };
     }
 
+    const effectiveCookieCompanyId =
+      options.cookieCompanyId !== undefined
+        ? options.cookieCompanyId
+        : await readActiveCompanyCookie();
+
     const scope = await companyTenantService.resolveAuthorizedCompanyScope(
       user.id,
       supabase,
       allowedRoles,
-      options.cookieCompanyId
+      effectiveCookieCompanyId
     );
 
     if (!scope) {

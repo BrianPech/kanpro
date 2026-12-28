@@ -7,15 +7,20 @@ import { ContractsView } from "@/modules/company/components/contracts-view";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function CompanyContractsPage() {
-  const { activeCompanyId, activeCompanyRole } = await getDashboardSession();
-  const [data, supabase] = await Promise.all([
-    getCompanyDashboardData(activeCompanyId),
+  const [{ activeCompanyId, activeCompanyRole }, supabase] = await Promise.all([
+    getDashboardSession(),
     createClient(),
   ]);
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [
+    data,
+    {
+      data: { user },
+    },
+  ] = await Promise.all([
+    getCompanyDashboardData(supabase, { companyId: activeCompanyId }),
+    supabase.auth.getUser(),
+  ]);
 
   if (!user) {
     redirect("/login");

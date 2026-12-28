@@ -188,7 +188,13 @@ export async function getActiveCompanyContextAction(): Promise<
       return { success: false, error: "Sesión no autenticada." };
     }
 
-    const scope = await companyTenantService.resolveActiveCompanyScope(user.id, supabase);
+    const cookieStore = await cookies();
+    const cookieCompanyId = cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value;
+    const scope = await companyTenantService.resolveActiveCompanyScope(
+      user.id,
+      supabase,
+      cookieCompanyId
+    );
     return {
       success: true,
       data: scope,

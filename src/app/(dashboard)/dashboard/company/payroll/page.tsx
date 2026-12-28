@@ -236,7 +236,10 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
       }
       throw err;
     }),
-    getCompanyDashboardData(targetCompanyId),
+    getCompanyDashboardData(supabase, {
+      companyId: targetCompanyId,
+      userId: user?.id,
+    }),
   ]);
 
   payrollData = payrollResult;

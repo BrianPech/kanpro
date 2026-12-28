@@ -251,7 +251,9 @@ describe("Bloque 2: Integración Reglas de mi empresa en Expediente 360, Dashboa
       }),
     } as unknown as SupabaseClient<Database>;
 
-    const dashboard = await getCompanyDashboardData("comp-qa-reglas");
+    const dashboard = await getCompanyDashboardData(mockState.supabase, {
+      companyId: "comp-qa-reglas",
+    });
     expect(dashboard.payrollSummary.frequency).toBe("semanal");
     expect(dashboard.payrollSummary.cutoffDate).toBe(expectedPeriod.cutoffDate);
     expect(dashboard.payrollSummary.paymentDate).toBe(expectedPeriod.endDate);
@@ -259,7 +261,7 @@ describe("Bloque 2: Integración Reglas de mi empresa en Expediente 360, Dashboa
       fromMonthlyEquivalentSalary(15000, "semanal")
     );
 
-    const reports = await getCompanyReportsData();
+    const reports = await getCompanyReportsData(mockState.supabase);
     const payrollReport = reports.reports.find((r) => r.id === "costos_nomina");
     expect(payrollReport).toBeDefined();
     expect(payrollReport?.description).toContain(`semanal, corte ${expectedPeriod.cutoffDate}`);

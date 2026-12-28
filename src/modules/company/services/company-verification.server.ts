@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { createClient as createServerClient } from "@/lib/supabase/server";
+import { ACTIVE_COMPANY_COOKIE } from "../schemas/tenant.schema";
 import { companyTenantService } from "./company-tenant.service";
 import {
   CompanyDocType,
@@ -28,10 +30,19 @@ export async function getCompanyVerificationServerData(
 
   let companyScopeId: string;
   try {
+    let preferredCompanyId = targetCompanyId;
+    if (preferredCompanyId === undefined) {
+      try {
+        const cookieStore = await cookies();
+        preferredCompanyId = cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value;
+      } catch {
+        // Fuera de contexto de cookies HTTP
+      }
+    }
     const scope = await companyTenantService.resolveActiveCompanyScope(
       user.id,
       supabase,
-      targetCompanyId
+      preferredCompanyId
     );
     companyScopeId = scope.companyId;
   } catch {

@@ -32,7 +32,10 @@ export default async function CompanyIncidentsPage() {
           .eq("status", "active")
           .order("full_name", { ascending: true })
       : Promise.resolve({ data: [] }),
-    getCompanyDashboardData(targetCompanyId),
+    getCompanyDashboardData(supabase, {
+      companyId: targetCompanyId,
+      userId: user?.id,
+    }),
     targetCompanyId
       ? supabase
           .from("company_profiles")

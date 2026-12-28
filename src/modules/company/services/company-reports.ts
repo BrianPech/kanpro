@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/supabase";
 import {
   CompanyReportsData,
   ReportsExecutiveKPIs,
@@ -16,11 +17,23 @@ import { resolveCompanyVacationPolicy } from "../strategies/leaves-imss-overtime
 import { resolvePayrollPeriodWithCutoff } from "../strategies/payroll-period-bonuses.engine";
 import { companyTenantService } from "./company-tenant.service";
 
-export async function getCompanyReportsData(): Promise<CompanyReportsData> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export interface CompanyReportsServiceOptions {
+  companyId?: string;
+  userId?: string;
+  cookieCompanyId?: string;
+}
+
+export async function getCompanyReportsData(
+  supabase: SupabaseClient<Database>,
+  options?: CompanyReportsServiceOptions
+): Promise<CompanyReportsData> {
+  let resolvedUserId = options?.userId;
+  if (!resolvedUserId && !options?.companyId && supabase.auth?.getUser) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    resolvedUserId = user?.id;
+  }
 
   // Baseline empty fallback
   const emptyResult: CompanyReportsData = {
@@ -41,14 +54,24 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
     departments: [],
   };
 
-  if (!user) {
+  if (!options?.companyId && !resolvedUserId) {
     return emptyResult;
   }
 
-  const { companyId: companyScopeId } = await companyTenantService.resolveActiveCompanyScope(
-    user.id,
-    supabase
-  );
+  const companyScopeId = options?.companyId
+    ? options.companyId
+    : (
+        options?.cookieCompanyId !== undefined
+          ? await companyTenantService.resolveActiveCompanyScope(
+              resolvedUserId!,
+              supabase,
+              options.cookieCompanyId
+            )
+          : await companyTenantService.resolveActiveCompanyScope(
+              resolvedUserId!,
+              supabase
+            )
+      ).companyId;
 
   // Fetch all related entities from Supabase in parallel
   const [
@@ -168,7 +191,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
 
   const totalEmployees = rawEmployees.length;
   const activeEmployees = rawEmployees.filter(
-    (e: any) => e.status !== "terminated"
+    (e) => e.status !== "terminated"
   );
   const activeCount = activeEmployees.length;
   const retentionRate =
@@ -178,7 +201,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
 
   // Extract unique departments
   const departmentSet = new Set<string>();
-  activeEmployees.forEach((e: any) => {
+  activeEmployees.forEach((e) => {
     if (e.department?.trim()) {
       departmentSet.add(e.department.trim());
     }
@@ -187,7 +210,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
 
   // 1. Payroll Calculations
   let totalMonthlyPayroll = 0;
-  activeEmployees.forEach((e: any) => {
+  activeEmployees.forEach((e) => {
     totalMonthlyPayroll += Number(e.base_salary_monthly) || 0;
   });
   const averageSalary =
@@ -206,7 +229,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
   let totalAccruedVacationDays = 0;
   let totalEstimatedVacationLiability = 0;
 
-  const processedEmployees = activeEmployees.map((e: any) => {
+  const processedEmployees = activeEmployees.map((e) => {
     const hireDateStr = e.hire_date || e.created_at;
     const lft = calculateLFTVacationDays(hireDateStr, undefined, vacationPolicy.strategy);
     const monthlySalary = Number(e.base_salary_monthly) || 0;
@@ -232,7 +255,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
 
   // 3. Contracts Calculation
   const now = new Date();
-  const processedContracts = rawContracts.map((c: any) => {
+  const processedContracts = rawContracts.map((c) => {
     const emp = Array.isArray(c.company_employees)
       ? c.company_employees[0]
       : c.company_employees;
@@ -253,7 +276,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
 
   // 4. Evaluations Calculation
   let sumEvalScores = 0;
-  rawEvaluations.forEach((ev: any) => {
+  rawEvaluations.forEach((ev) => {
     sumEvalScores += Number(ev.average_score) || 0;
   });
   const evaluationsAverageScore =
@@ -338,7 +361,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
   if (totalMonthlyPayroll > 0) {
     // Find department with largest headcount
     const deptCounts: Record<string, { count: number; total: number }> = {};
-    activeEmployees.forEach((e: any) => {
+    activeEmployees.forEach((e) => {
       const d = e.department || "Operaciones";
       if (!deptCounts[d]) deptCounts[d] = { count: 0, total: 0 };
       deptCounts[d].count++;
@@ -381,7 +404,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
 
   // Insight 4: Contracts Expiration
   const expiringContracts = processedContracts.filter(
-    (c: any) => !c.isIndeterminado && c.daysRemaining <= 30
+    (c) => !c.isIndeterminado && c.daysRemaining <= 30
   );
   if (expiringContracts.length > 0) {
     insights.push({
@@ -480,7 +503,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
         { key: "telefono", label: "Teléfono" },
         { key: "email", label: "Correo Electrónico" },
       ],
-      data: rawEmployees.map((e: any, idx: number) => ({
+      data: rawEmployees.map((e, idx: number) => ({
         codigo: e.employee_code || `EMP-${String(idx + 1).padStart(3, "0")}`,
         nombre: e.full_name,
         puesto: e.job_title || "Empleado",
@@ -526,7 +549,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
           format: "currency",
         },
       ],
-      data: processedEmployees.map((e: any) => ({
+      data: processedEmployees.map((e) => ({
         nombre: e.full_name,
         puesto: e.job_title || "Empleado",
         departamento: e.department || "Operaciones",
@@ -563,7 +586,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
         { key: "firma_colaborador", label: "Firma Trabajador" },
         { key: "estatus", label: "Estatus" },
       ],
-      data: processedContracts.map((c: any) => ({
+      data: processedContracts.map((c) => ({
         folio: c.folio || `CTR-${c.id.slice(0, 6).toUpperCase()}`,
         colaborador: c.employeeName,
         puesto: c.job_title || "Empleado",
@@ -606,7 +629,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
         },
         { key: "sueldo_diario", label: "Sueldo Diario", format: "currency" },
       ],
-      data: activeEmployees.map((e: any) => {
+      data: activeEmployees.map((e) => {
         const monthly = Number(e.base_salary_monthly) || 0;
         const effectiveFrequency = e.payment_frequency || workRules.payrollPeriodicity;
         return {
@@ -647,7 +670,7 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
         { key: "metas", label: "Metas" },
         { key: "estatus", label: "Estatus" },
       ],
-      data: rawEvaluations.map((ev: any) => ({
+      data: rawEvaluations.map((ev) => ({
         colaborador: ev.employee_name,
         puesto: ev.job_title || "Empleado",
         departamento: ev.department || "Operaciones",
@@ -687,17 +710,17 @@ export async function getCompanyReportsData(): Promise<CompanyReportsData> {
         { key: "contratados", label: "Contratados", format: "number" },
         { key: "conversion", label: "Tasa Éxito" },
       ],
-      data: rawVacancies.map((v: any) => {
+      data: rawVacancies.map((v) => {
         const apps = v.applications || [];
         const totalApps = apps.length;
         const inReview = apps.filter(
-          (a: any) =>
+          (a) =>
             a.status === "En revisión" ||
             a.status === "Pendiente" ||
             a.status === "Nuevo"
         ).length;
         const hired = apps.filter(
-          (a: any) => a.status === "Contratado" || a.status === "Aceptado"
+          (a) => a.status === "Contratado" || a.status === "Aceptado"
         ).length;
         const conversion =
           totalApps > 0 ? `${Math.round((hired / totalApps) * 100)}%` : "0%";

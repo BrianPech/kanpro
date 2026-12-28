@@ -17,7 +17,6 @@ import {
   type AuthorizedCandidateDocumentsResponse,
   type CandidateCvResponse,
 } from "../services/company-document-access";
-import { companyTenantService } from "../services/company-tenant.service";
 import {
   COMPANY_ATS_ROLES,
   requireCompanyActionScope,
@@ -212,28 +211,16 @@ export async function getAuthorizedCandidateDocuments(
     return { authorized: false, documents: [] };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { authorized: false, documents: [] };
-  }
-
-  const scope = await companyTenantService.resolveAuthorizedCompanyScope(
-    user.id,
-    supabase,
-    ["owner", "admin", "recruiter"]
-  );
-  if (!scope) {
+  const guard = await requireCompanyActionScope(COMPANY_ATS_ROLES, {
+    action: "getAuthorizedCandidateDocuments",
+  });
+  if (!guard.ok) {
     return { authorized: false, documents: [] };
   }
 
   return await CompanyDocumentAccessService.getAuthorizedCandidateDocuments(
-    supabase,
-    scope.companyId,
+    guard.supabase,
+    guard.companyId,
     parsed.data
   );
 }

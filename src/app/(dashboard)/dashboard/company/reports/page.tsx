@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createClient } from "@/lib/supabase/server";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
 import { isCompanyModuleEnabled } from "@/modules/company/config/demo-rollout";
 import { getCompanyReportsData } from "@/modules/company/services/company-reports";
@@ -11,12 +12,15 @@ export const metadata = {
 };
 
 export default async function CompanyReportsPage() {
-  const { enabledCompanyModules } = await getDashboardSession();
+  const [{ enabledCompanyModules, activeCompanyId }, supabase] =
+    await Promise.all([getDashboardSession(), createClient()]);
   if (!isCompanyModuleEnabled("reports", enabledCompanyModules)) {
     return null;
   }
 
-  const reportsData = await getCompanyReportsData();
+  const reportsData = await getCompanyReportsData(supabase, {
+    companyId: activeCompanyId,
+  });
 
   return <CompanyReportsView initialData={reportsData} />;
 }

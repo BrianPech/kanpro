@@ -9,7 +9,6 @@ import {
   type CompanyUsageMode,
 } from "../config/usage-mode";
 import {
-  ACTIVE_COMPANY_COOKIE,
   type CreateCompanyInput,
   type CompanyMemberRole,
 } from "../schemas/tenant.schema";
@@ -236,7 +235,8 @@ export class CompanyTenantService {
 
   /**
    * Resuelve el scope activo verificando membresía real y rol permitido.
-   * Rechaza cookies `kanpro_active_company` manipuladas en lugar de degradar silenciosamente.
+   * Recibe `cookieCompanyId` inyectado desde la capa Handler/Server Component
+   * y rechaza valores manipulados en lugar de degradar silenciosamente.
    */
   async resolveAuthorizedCompanyScope(
     userId: string,
@@ -248,23 +248,12 @@ export class CompanyTenantService {
       return null;
     }
 
-    let preferredId = cookieCompanyId;
-    if (preferredId === undefined) {
-      try {
-        const { cookies } = await import("next/headers");
-        const cookieStore = await cookies();
-        preferredId = cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value;
-      } catch {
-        // fuera de contexto de cookies
-      }
-    }
-
-    if (preferredId !== undefined && preferredId !== "") {
-      const role = await this.verifyUserMembership(userId, preferredId, supabase);
+    if (cookieCompanyId !== undefined && cookieCompanyId !== "") {
+      const role = await this.verifyUserMembership(userId, cookieCompanyId, supabase);
       if (!role || !allowedRoles.includes(role)) {
         return null;
       }
-      return { companyId: preferredId.trim(), role };
+      return { companyId: cookieCompanyId.trim(), role };
     }
 
     const companies = await this.getUserCompanies(userId, supabase);
@@ -281,8 +270,8 @@ export class CompanyTenantService {
   }
 
   /**
-   * Resuelve el ID y rol de la empresa activa para operaciones en Server Actions o backend.
-   * Valida pertenencia en company_members o recuperación legacy de company_profiles.
+   * Resuelve el ID y rol de la empresa activa recibiendo `cookieCompanyId` inyectado
+   * desde la capa Handler o Server Component (sin acoplamiento a `next/headers`).
    */
   async resolveActiveCompanyScope(
     userId: string,
@@ -293,22 +282,11 @@ export class CompanyTenantService {
       throw new Error("Usuario no autenticado");
     }
 
-    let preferredId = cookieCompanyId;
-    if (!preferredId) {
-      try {
-        const { cookies } = await import("next/headers");
-        const cookieStore = await cookies();
-        preferredId = cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value;
-      } catch {
-        // fuera de contexto de cookies
-      }
-    }
-
-    // 1. Si hay ID preferido en cookie, verificar que pertenezca a esa empresa
-    if (preferredId) {
-      const role = await this.verifyUserMembership(userId, preferredId, supabase);
+    // 1. Si hay ID preferido inyectado desde cookie, verificar que pertenezca a esa empresa
+    if (cookieCompanyId) {
+      const role = await this.verifyUserMembership(userId, cookieCompanyId, supabase);
       if (role) {
-        return { companyId: preferredId, role };
+        return { companyId: cookieCompanyId, role };
       }
     }
 

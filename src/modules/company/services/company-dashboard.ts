@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/supabase";
 import { fromMonthlyEquivalentSalary, getMexicoDateISO } from "@/lib/formatters";
 import { calculatePunctualityRate } from "../utils/attendance-utils";
 import { buildMonthlyComparison } from "../utils/kpi-comparison";
@@ -20,35 +21,62 @@ import {
 import { getSubscriptionPlan, SUBSCRIPTION_PLANS } from "@/config/subscriptions";
 import { companyTenantService } from "./company-tenant.service";
 
+export interface CompanyDashboardServiceOptions {
+  companyId?: string;
+  userId?: string;
+  cookieCompanyId?: string;
+}
+
+async function resolveServiceUserId(
+  supabase: SupabaseClient<Database>,
+  explicitUserId?: string
+): Promise<string | undefined> {
+  if (explicitUserId) return explicitUserId;
+  if (!supabase.auth?.getUser) return undefined;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user?.id;
+}
+
 async function resolveDashboardCompanyScopeId(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient<Database>,
   userId: string | undefined,
-  targetCompanyId?: string
+  targetCompanyId?: string,
+  cookieCompanyId?: string
 ): Promise<string | undefined> {
   if (targetCompanyId) return targetCompanyId;
   if (!userId) return undefined;
 
   try {
-    const scope = await companyTenantService.resolveActiveCompanyScope(
-      userId,
-      supabase
-    );
+    const scope =
+      cookieCompanyId !== undefined
+        ? await companyTenantService.resolveActiveCompanyScope(
+            userId,
+            supabase,
+            cookieCompanyId
+          )
+        : await companyTenantService.resolveActiveCompanyScope(
+            userId,
+            supabase
+          );
     return scope.companyId;
   } catch {
     return userId;
   }
 }
 
-export async function getCompanyDashboardData(targetCompanyId?: string): Promise<CompanyDashboardData> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export async function getCompanyDashboardData(
+  supabase: SupabaseClient<Database>,
+  options?: CompanyDashboardServiceOptions
+): Promise<CompanyDashboardData> {
+  const resolvedUserId = await resolveServiceUserId(supabase, options?.userId);
 
   const effectiveCompanyId = await resolveDashboardCompanyScopeId(
     supabase,
-    user?.id,
-    targetCompanyId
+    resolvedUserId,
+    options?.companyId,
+    options?.cookieCompanyId
   );
 
   let companyName = "Mi Empresa";
@@ -138,7 +166,9 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
 
   let recentCandidates: RecentCandidateItem[] = [];
 
-  if (user) {
+  const companyScopeId = effectiveCompanyId || resolvedUserId;
+
+  if (companyScopeId) {
     const monday = new Date(todayUtc);
     const dayOfWeek = (todayUtc.getUTCDay() + 6) % 7; // 0 = Lunes, 6 = Domingo
     monday.setUTCDate(todayUtc.getUTCDate() - dayOfWeek);
@@ -154,8 +184,6 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
     ).padStart(2, "0")}-${String(Math.min(curDay, prevMonthLastDay)).padStart(2, "0")}`;
     const earliestAttendanceStart =
       prevMonthStartStr < mondayStr ? prevMonthStartStr : mondayStr;
-
-    const companyScopeId = effectiveCompanyId || user.id;
 
     // 1. Fetch Company Profile, Vacancies, Employees, Contracts, Attendance, Incidents & Payroll in parallel
     const [companyRes, vacanciesRes, employeesRes, contractsRes, attendanceRes, incidentsRes, payrollPeriodRes] = await Promise.all([
@@ -479,10 +507,10 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
     const departmentTally: Record<string, { headcount: number; amount: number }> = {};
 
     const activeList = rawEmployees.filter(
-      (emp: any) => emp.status === "Contratado" || emp.status === "active" || emp.status === "onboarding"
+      (emp) => String(emp.status) === "Contratado" || emp.status === "active" || emp.status === "onboarding"
     );
     kpis.activeEmployees = activeList.length;
-    kpis.onboardingEmployees = rawEmployees.filter((emp: any) => emp.status === "onboarding").length;
+    kpis.onboardingEmployees = rawEmployees.filter((emp) => emp.status === "onboarding").length;
 
     // 2. Retention Rate Real
     if (kpis.totalEmployees > 0) {
@@ -493,7 +521,7 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
 
     // 3. Process Real Contracts Expiration from company_contracts
     const rawContracts = contractsRes?.data || [];
-    rawContracts.forEach((c: any) => {
+    rawContracts.forEach((c) => {
       const isIndeterminado = c.template_type === "indeterminado" || !c.end_date;
       if (!isIndeterminado && c.end_date) {
         const endDate = new Date(c.end_date);
@@ -536,9 +564,9 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
 
     // 4. Build Attendance and Department tallies for active employees
     const rawAttendance = attendanceRes?.data || [];
-    const todayAttendanceRows = rawAttendance.filter((a: any) => a.work_date === todayStr);
-    const attByEmp = new Map<string, any>();
-    todayAttendanceRows.forEach((a: any) => attByEmp.set(a.employee_id, a));
+    const todayAttendanceRows = rawAttendance.filter((a) => a.work_date === todayStr);
+    const attByEmp = new Map<string, (typeof todayAttendanceRows)[number]>();
+    todayAttendanceRows.forEach((a) => attByEmp.set(a.employee_id, a));
 
     // Comparaciones reales mes actual vs mes pasado (mismo avance de días)
     const isAttendedRecord = (a: { status?: string | null; check_in_time?: string | null }) =>
@@ -604,13 +632,14 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
     };
 
     if (activeList.length > 0) {
-      activeList.forEach((emp: any, index: number) => {
+      activeList.forEach((emp, index: number) => {
         const candidateData = Array.isArray(emp.candidate) ? emp.candidate[0] : emp.candidate;
-        const profileData = candidateData?.profiles
-          ? Array.isArray(candidateData.profiles)
-            ? candidateData.profiles[0]
-            : candidateData.profiles
-          : {};
+        const profileData: { full_name?: string | null; avatar_url?: string | null } | null =
+          candidateData?.profiles
+            ? Array.isArray(candidateData.profiles)
+              ? candidateData.profiles[0]
+              : candidateData.profiles
+            : null;
 
         const employeeName = emp.full_name || profileData?.full_name || `Colaborador #${emp.employee_code || index + 1}`;
         const avatarUrl = emp.avatar_url || profileData?.avatar_url || null;
@@ -690,12 +719,12 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
         const targetDay = new Date(monday);
         targetDay.setUTCDate(monday.getUTCDate() + idx);
         const dayStr = targetDay.toISOString().split("T")[0];
-        const dayRecords = rawAttendance.filter((a: any) => a.work_date === dayStr);
+        const dayRecords = rawAttendance.filter((a) => a.work_date === dayStr);
         return {
           day,
-          asistencia: dayRecords.filter((a: any) => a.status === "presente").length,
-          retardos: dayRecords.filter((a: any) => a.status === "retardo").length,
-          ausencias: dayRecords.filter((a: any) => a.status === "falta_injustificada" || a.status === "ausente").length,
+          asistencia: dayRecords.filter((a) => a.status === "presente").length,
+          retardos: dayRecords.filter((a) => a.status === "retardo").length,
+          ausencias: dayRecords.filter((a) => a.status === "falta_injustificada" || a.status === "ausente").length,
         };
       });
     } else {
@@ -707,35 +736,35 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
 
     // Incidents: Real data from company_incidents table
     const allIncidents = incidentsRes?.data || [];
-    const pendingIncidentsList = allIncidents.filter((i: any) => i.status === "pendiente");
+    const pendingIncidentsList = allIncidents.filter((i) => i.status === "pendiente");
     const criticalIncidentsList = allIncidents.filter(
-      (i: any) => (i.severity === "alta" || i.severity === "critica") && i.status !== "resuelto"
+      (i) => (i.severity === "alta" || i.severity === "critica") && i.status !== "resuelto"
     );
 
     kpis.pendingIncidentsCount = pendingIncidentsList.length;
     kpis.criticalIncidentsCount = criticalIncidentsList.length;
 
     const empAvatarMap = new Map<string, string | null>();
-    (employeesRes.data || []).forEach((emp: any) => {
+    (employeesRes.data || []).forEach((emp) => {
       if (emp.id) {
         empAvatarMap.set(emp.id, emp.avatar_url || null);
       }
     });
 
     pendingIncidents.push(
-      ...pendingIncidentsList.map((row: any) => ({
+      ...pendingIncidentsList.map((row) => ({
         id: row.id,
         employeeId: row.employee_id || "",
         employeeName: row.employee_name,
         avatarUrl: row.employee_id ? empAvatarMap.get(row.employee_id) || null : null,
         department: row.department || "Operaciones",
-        type: row.category,
+        type: row.category as PendingIncidentItem["type"],
         typeLabel: row.category_label || row.category,
         title: row.title,
         description: row.description,
         date: row.incident_date,
-        severity: row.severity,
-        status: row.status,
+        severity: row.severity as PendingIncidentItem["severity"],
+        status: row.status as PendingIncidentItem["status"],
       }))
     );
 
@@ -822,21 +851,21 @@ export async function getCompanyDashboardData(targetCompanyId?: string): Promise
   };
 }
 
-export async function getCompanyProfileData(targetCompanyId?: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) return null;
+export async function getCompanyProfileData(
+  supabase: SupabaseClient<Database>,
+  options?: CompanyDashboardServiceOptions
+) {
+  const resolvedUserId = await resolveServiceUserId(supabase, options?.userId);
+  if (!resolvedUserId) return null;
 
   const effectiveCompanyId = await resolveDashboardCompanyScopeId(
     supabase,
-    user.id,
-    targetCompanyId
+    resolvedUserId,
+    options?.companyId,
+    options?.cookieCompanyId
   );
 
-  const companyScopeId = effectiveCompanyId || user.id;
+  const companyScopeId = effectiveCompanyId || resolvedUserId;
 
   const [{ data: companyProfile }, { data: baseProfile }] = await Promise.all([
     supabase
@@ -847,7 +876,7 @@ export async function getCompanyProfileData(targetCompanyId?: string) {
     supabase
       .from("profiles")
       .select("*")
-      .eq("id", user.id)
+      .eq("id", resolvedUserId)
       .maybeSingle(),
   ]);
 
@@ -915,7 +944,7 @@ export async function getCompanyProfileData(targetCompanyId?: string) {
 
   return {
     profile,
-    userId: user.id,
+    userId: resolvedUserId,
     companyId: companyProfile?.id || companyScopeId,
   };
 }
