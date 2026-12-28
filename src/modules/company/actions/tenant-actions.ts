@@ -170,39 +170,3 @@ export async function updateOwnerPersonalNameAction(
     };
   }
 }
-
-/**
- * Devuelve el ID y rol de la empresa activa en la sesión actual para hooks/componentes cliente.
- */
-export async function getActiveCompanyContextAction(): Promise<
-  ActionResult<{ companyId: string; role: string }>
-> {
-  try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Sesión no autenticada." };
-    }
-
-    const cookieStore = await cookies();
-    const cookieCompanyId = cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value;
-    const scope = await companyTenantService.resolveActiveCompanyScope(
-      user.id,
-      supabase,
-      cookieCompanyId
-    );
-    return {
-      success: true,
-      data: scope,
-    };
-  } catch (err: unknown) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : "No se pudo resolver la empresa activa.",
-    };
-  }
-}
