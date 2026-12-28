@@ -194,6 +194,9 @@ export interface CompanySidebarProps
   activeCompanyRole?: CompanyMemberRole;
   userName?: string;
   userInitials?: string;
+  userEmail?: string;
+  userAvatarUrl?: string;
+  activeCompanyVerified?: boolean;
 }
 
 export function CompanySidebar({
@@ -205,6 +208,9 @@ export function CompanySidebar({
   activeCompanyRole,
   userName,
   userInitials,
+  userEmail,
+  userAvatarUrl,
+  activeCompanyVerified,
   ...props
 }: CompanySidebarProps) {
   const pathname = usePathname();
@@ -388,6 +394,9 @@ export function CompanySidebar({
           variant="sidebar"
           initialName={userName}
           initialInitials={userInitials}
+          initialEmail={userEmail}
+          initialAvatarUrl={userAvatarUrl}
+          initialVerified={activeCompanyVerified}
         />
       </SidebarFooter>
     </Sidebar>

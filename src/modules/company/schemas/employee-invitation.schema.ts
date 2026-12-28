@@ -81,6 +81,12 @@ export interface BulkImportPreviewItem extends BulkEmployeeImportRow {
   errors: string[];
 }
 
+export const invitationIdSchema = z.object({
+  invitationId: z.string().trim().min(1, "Identificador de invitación inválido."),
+});
+
+export type InvitationIdInput = z.infer<typeof invitationIdSchema>;
+
 export const invitationTokenSchema = z.object({
   rawToken: z.string().min(10, "El token de invitación es inválido."),
 });

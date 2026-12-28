@@ -3,15 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
 import { CompanyWorkRulesPanel } from "@/modules/company/components/settings/company-work-rules-panel";
-import type { LeaveApprovalMode } from "@/modules/company/strategies/leave-approval.strategy";
-
-function resolveApprovalMode(config: unknown): LeaveApprovalMode {
-  return config &&
-    typeof config === "object" &&
-    (config as { approvalMode?: string }).approvalMode === "two_step"
-    ? "two_step"
-    : "single_step";
-}
+import { CompanySettingsService } from "@/modules/company/services/company-settings";
 
 export default async function CompanyRulesPage() {
   const [{ activeCompanyId }, supabase] = await Promise.all([
@@ -28,22 +20,15 @@ export default async function CompanyRulesPage() {
   }
 
   const targetCompanyId = activeCompanyId || user.id;
-
-  const { data: profile } = await supabase
-    .from("company_profiles")
-    .select("payroll_impact_config, leave_approval_config")
-    .eq("id", targetCompanyId)
-    .maybeSingle();
-
-  const initialPayrollImpactConfig = profile?.payroll_impact_config ?? null;
-  const initialLeaveApprovalMode = resolveApprovalMode(profile?.leave_approval_config);
+  const { payrollImpactConfig, leaveApprovalMode } =
+    await CompanySettingsService.getWorkRulesPageData(supabase, targetCompanyId);
 
   return (
     <div className="pb-12 font-sans animate-in fade-in duration-300">
       <CompanyWorkRulesPanel
         companyId={targetCompanyId}
-        initialPayrollImpactConfig={initialPayrollImpactConfig}
-        initialLeaveApprovalMode={initialLeaveApprovalMode}
+        initialPayrollImpactConfig={payrollImpactConfig}
+        initialLeaveApprovalMode={leaveApprovalMode}
       />
     </div>
   );

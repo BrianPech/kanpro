@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCompanyDashboardData } from "@/modules/company/services/company-dashboard";
 import {
   getCompanyPayrollData,
+  getCompanyPayrollPageBootstrap,
   type CompanyPayrollDataResult,
 } from "@/modules/company/services/company-payroll";
 import {
@@ -65,47 +66,18 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
   const requestedYear = resolvedParams.year?.trim() || "all";
   const requestedPeriodicity = resolvedParams.periodicity?.trim() || "all";
 
-  const [savedPeriodsRes, employeeFreqsRes, companyConfigRes] = targetCompanyId
-    ? await Promise.all([
-        supabase
-          .from("company_payrolls")
-          .select("id, period_name, period_type, start_date, end_date, status")
-          .eq("company_id", targetCompanyId)
-          .order("start_date", { ascending: false })
-          .limit(36),
-        supabase
-          .from("company_employees")
-          .select("payment_frequency")
-          .eq("company_id", targetCompanyId)
-          .in("status", ["active", "onboarding"]),
-        supabase
-          .from("company_profiles")
-          .select("payroll_impact_config")
-          .eq("id", targetCompanyId)
-          .maybeSingle(),
-      ])
-    : [
-        {
-          data: [] as Array<{
-            id: string;
-            period_name: string | null;
-            period_type: string | null;
-            start_date: string;
-            end_date: string;
-            status: string | null;
-          }>,
-        },
-        { data: [] as Array<{ payment_frequency: string | null }> },
-        { data: null as { payroll_impact_config: unknown } | null },
-      ];
+  const {
+    savedPeriods: rawSavedPeriods,
+    employeeFrequencies,
+    payrollImpactConfig: rawImpactConfig,
+  } = await getCompanyPayrollPageBootstrap(supabase, targetCompanyId);
 
-  const rawImpactConfig = companyConfigRes.data?.payroll_impact_config ?? null;
   const workRules = parseCompanyWorkRulesConfig(rawImpactConfig);
   const defaultPeriodicity = normalizeFiscalPeriodicity(workRules.payrollPeriodicity);
   const todayISO = getMexicoDateISO();
 
   const activePeriodicitiesSet = new Set<FiscalPeriodicity>();
-  for (const emp of employeeFreqsRes.data ?? []) {
+  for (const emp of employeeFrequencies) {
     activePeriodicitiesSet.add(
       normalizeFiscalPeriodicity(emp.payment_frequency || defaultPeriodicity)
     );
@@ -150,7 +122,7 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
     }
   }
 
-  const savedPeriods: PayrollPeriodOption[] = (savedPeriodsRes.data ?? []).map((row) => {
+  const savedPeriods: PayrollPeriodOption[] = rawSavedPeriods.map((row) => {
     const pType = normalizePeriodType(row.period_type);
     const currentForFreq = currentPeriodByFreq.get(normalizeFiscalPeriodicity(pType));
     return {
@@ -216,33 +188,39 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
     matchedPeriod?.periodType ?? defaultPeriodicity
   );
 
-  let payrollData: CompanyPayrollDataResult | null = null;
-  let fiscalBlockError: { periodDate: string; missingParameters: string[] } | null = null;
+  type PayrollOutcome =
+    | { ok: true; data: CompanyPayrollDataResult }
+    | { ok: false; fiscalBlockError: { periodDate: string; missingParameters: string[] } };
 
-  const [payrollResult, dashboardData] = await Promise.all([
+  const [payrollOutcome, dashboardData] = await Promise.all([
     getCompanyPayrollData(
       supabase,
       targetCompanyId,
       refDate,
       explicitPayrollId,
       matchedPeriodicity
-    ).catch((err: unknown) => {
-      if (err instanceof MissingFiscalParametersError) {
-        fiscalBlockError = {
-          periodDate: err.periodDate,
-          missingParameters: [...err.missingParameters],
-        };
-        return null;
-      }
-      throw err;
-    }),
+    )
+      .then((data): PayrollOutcome => ({ ok: true, data }))
+      .catch((err: unknown): PayrollOutcome => {
+        if (err instanceof MissingFiscalParametersError) {
+          return {
+            ok: false,
+            fiscalBlockError: {
+              periodDate: err.periodDate,
+              missingParameters: [...err.missingParameters],
+            },
+          };
+        }
+        throw err;
+      }),
     getCompanyDashboardData(supabase, {
       companyId: targetCompanyId,
       userId: user?.id,
     }),
   ]);
 
-  payrollData = payrollResult;
+  const payrollData = payrollOutcome.ok ? payrollOutcome.data : null;
+  const fiscalBlockError = payrollOutcome.ok ? null : payrollOutcome.fiscalBlockError;
 
   const fiscalPeriodDate = payrollData?.summary.endDate || defaultPeriod.endDate;
   let fiscalBundle: FiscalParameterBundle | null = null;

@@ -4,7 +4,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RotateCcw, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
 import { optimizeImageForStorage } from "@/lib/storage/optimize-upload";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { updateCompanyAccountAction } from "../actions/account";
+import {
+  updateCompanyAccountAction,
+  uploadCompanyAccountAvatarAction,
+} from "../actions/account";
 import type { CompanyUserAccount } from "../services/company-account.service";
 
 interface CompanyAccountFormProps {
@@ -92,33 +94,18 @@ export function CompanyAccountForm({
 
       setAvatarUrl(previewUrl);
 
-      const supabase = createClient();
-      const fileExt =
-        optimizedFile.name.split(".").pop()?.toLowerCase() || "webp";
-      // Usamos nombre único con upsert: false porque storage.objects en `avatars`
-      // solo exige política INSERT (evita fallar si aún no se aplica SELECT RLS).
-      const filePath = `${initialAccount.id}/avatar-${Date.now()}.${fileExt}`;
+      const formData = new FormData();
+      formData.append("file", optimizedFile);
 
-      const { error: uploadError } = await supabase.storage
-        .from("avatars")
-        .upload(filePath, optimizedFile, {
-          upsert: false,
-          contentType: optimizedFile.type,
-          cacheControl: "31536000",
-        });
-
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = supabase.storage
-        .from("avatars")
-        .getPublicUrl(filePath);
-
-      if (urlData?.publicUrl) {
-        setAvatarUrl(urlData.publicUrl);
-        toast.success("Foto cargada", {
-          description: "Guarda los cambios para actualizar tu perfil.",
-        });
+      const uploadRes = await uploadCompanyAccountAvatarAction(formData);
+      if (!uploadRes.success) {
+        throw new Error(uploadRes.error);
       }
+
+      setAvatarUrl(uploadRes.data.publicUrl);
+      toast.success("Foto cargada", {
+        description: "Guarda los cambios para actualizar tu perfil.",
+      });
     } catch (err: unknown) {
       setAvatarUrl(saved.avatar_url);
       const message =

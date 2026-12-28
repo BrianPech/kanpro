@@ -27,3 +27,26 @@ export const companyAccountSchema = z.object({
 });
 
 export type CompanyAccountFormValues = z.infer<typeof companyAccountSchema>;
+
+export const AVATAR_ALLOWED_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
+export const AVATAR_MAX_BYTES = 1024 * 1024; // 1 MB optimizado
+
+export const uploadCompanyAccountAvatarSchema = z.object({
+  name: z.string().trim().min(1, "Nombre de archivo inválido."),
+  type: z.enum(AVATAR_ALLOWED_MIME_TYPES, {
+    message: "Usa una imagen JPG, PNG o WEBP.",
+  }),
+  size: z
+    .number()
+    .positive("El archivo está vacío.")
+    .max(AVATAR_MAX_BYTES, "La imagen optimizada supera el límite de 1 MB."),
+});
+
+export type UploadCompanyAccountAvatarInput = z.infer<
+  typeof uploadCompanyAccountAvatarSchema
+>;

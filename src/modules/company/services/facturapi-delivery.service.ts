@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/supabase";
 import Facturapi, { FacturapiError } from "facturapi";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { FacturapiMultiRfcService } from "./facturapi-multi-rfc.service";
@@ -37,10 +39,13 @@ type FacturapiDeliveryClient = {
   >;
 };
 
-async function resolveFacturapiApiKeyForDelivery(companyId: string): Promise<string> {
+async function resolveFacturapiApiKeyForDelivery(
+  companyId: string,
+  adminClient?: SupabaseClient<Database>
+): Promise<string> {
   if (companyId) {
     try {
-      const multiRfc = new FacturapiMultiRfcService(createAdminClient());
+      const multiRfc = new FacturapiMultiRfcService(adminClient ?? createAdminClient());
       const resolved = await multiRfc.resolveApiKeyForCompany(companyId);
       if (resolved?.apiKey) return resolved.apiKey;
     } catch {

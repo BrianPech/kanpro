@@ -9,9 +9,10 @@ import {
 async function resolveSupabaseClient(
   injectedSupabase?: SupabaseClient<Database>
 ): Promise<SupabaseClient<Database>> {
-  if (injectedSupabase) return injectedSupabase;
-  const { createClient } = await import("@/lib/supabase/client");
-  return createClient();
+  if (!injectedSupabase) {
+    throw new Error("SupabaseClient inyectado requerido en companyVerificationService.");
+  }
+  return injectedSupabase;
 }
 
 export type CompanyDocType =

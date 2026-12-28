@@ -1,6 +1,5 @@
-import { cookies } from "next/headers";
-import { createClient as createServerClient } from "@/lib/supabase/server";
-import { ACTIVE_COMPANY_COOKIE } from "../schemas/tenant.schema";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/supabase";
 import { companyTenantService } from "./company-tenant.service";
 import {
   CompanyDocType,
@@ -16,12 +15,12 @@ const VERIFICATION_DOC_TYPES: CompanyDocType[] = [
 ];
 
 export async function getCompanyVerificationServerData(
+  supabase: SupabaseClient<Database>,
   targetCompanyId?: string
 ): Promise<{
   companyId: string;
   verificationData: CompanyVerificationData;
 } | null> {
-  const supabase = await createServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -30,19 +29,10 @@ export async function getCompanyVerificationServerData(
 
   let companyScopeId: string;
   try {
-    let preferredCompanyId = targetCompanyId;
-    if (preferredCompanyId === undefined) {
-      try {
-        const cookieStore = await cookies();
-        preferredCompanyId = cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value;
-      } catch {
-        // Fuera de contexto de cookies HTTP
-      }
-    }
     const scope = await companyTenantService.resolveActiveCompanyScope(
       user.id,
       supabase,
-      preferredCompanyId
+      targetCompanyId
     );
     companyScopeId = scope.companyId;
   } catch {

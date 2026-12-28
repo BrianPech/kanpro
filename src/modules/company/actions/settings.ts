@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { isValidUuid } from "../services/company-tenant.service";
 import {
   COMPANY_ADMIN_ROLES,
+  COMPANY_ALL_ROLES,
   requireCompanyActionScope,
 } from "./_shared/action-guard";
 import {
@@ -12,14 +13,17 @@ import {
   updateSubscriptionPlanSchema,
   updateCompanyBranchesSchema,
   getCompanyInvoicesSchema,
+  getCompanyBranchesSchema,
   updateCompanyAccountPhoneSchema,
   updateCompanyUsageModeSchema,
+  updatePayrollImpactConfigEnvelopeSchema,
   type BranchGeofenceInput,
 } from "../schemas/settings.schema";
 import type { CompanyUsageMode } from "../config/usage-mode";
 import {
   CompanySettingsService,
   type CompanyInvoiceRecord,
+  type CompanySettingsModalSnapshot,
 } from "../services/company-settings";
 import { safeParseCompanyWorkRulesConfig } from "../strategies/company-policies.parser";
 import type { CompanyWorkRulesConfig } from "../types/company-policies";
@@ -257,13 +261,14 @@ export async function getCompanyInvoices(companyId: string): Promise<CompanyInvo
  * Fetches branches and geofences configured for a company.
  */
 export async function getCompanyBranches(companyId: string): Promise<BranchGeofenceInput[]> {
-  if (!isValidUuid(companyId)) {
-    throw new Error("Identificador de empresa inválido.");
+  const parsed = getCompanyBranchesSchema.safeParse({ companyId });
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message || "Identificador de empresa inválido.");
   }
 
   const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
     action: "get_company_branches",
-    cookieCompanyId: companyId,
+    cookieCompanyId: parsed.data.companyId,
     forbiddenMessage:
       "No tienes permisos para consultar las sucursales de esta empresa.",
   });
@@ -273,7 +278,7 @@ export async function getCompanyBranches(companyId: string): Promise<BranchGeofe
 
   return await CompanySettingsService.getCompanyBranches(
     guard.supabase,
-    companyId
+    parsed.data.companyId
   );
 }
 
@@ -340,20 +345,21 @@ export async function updatePayrollImpactConfigAction(
     return { success: false, error: parsed.error };
   }
 
-  if (
-    input.leaveApprovalMode !== undefined &&
-    input.leaveApprovalMode !== "single_step" &&
-    input.leaveApprovalMode !== "two_step"
-  ) {
-    return { success: false, error: "Modo de aprobación de permisos inválido." };
+  const envelope = updatePayrollImpactConfigEnvelopeSchema.safeParse({
+    companyId: input.companyId && isValidUuid(input.companyId) ? input.companyId : undefined,
+    payrollImpactConfig: input.payrollImpactConfig,
+    leaveApprovalMode: input.leaveApprovalMode,
+  });
+  if (!envelope.success) {
+    return {
+      success: false,
+      error: envelope.error.issues[0]?.message || "Modo de aprobación de permisos inválido.",
+    };
   }
-
-  const explicitCompanyId =
-    input.companyId && isValidUuid(input.companyId) ? input.companyId : undefined;
 
   const guard = await requireCompanyActionScope(COMPANY_ADMIN_ROLES, {
     action: "update_payroll_impact_config",
-    cookieCompanyId: explicitCompanyId,
+    cookieCompanyId: envelope.data.companyId,
     forbiddenMessage:
       "No tienes permisos para modificar las reglas de esta empresa.",
   });
@@ -367,7 +373,7 @@ export async function updatePayrollImpactConfigAction(
       supabase,
       targetCompanyId,
       parsed.data as unknown as Json,
-      input.leaveApprovalMode
+      envelope.data.leaveApprovalMode
     );
 
     revalidatePath("/dashboard/company/rules");
@@ -434,6 +440,46 @@ export async function updateCompanyUsageModeAction(
       err instanceof Error
         ? err.message
         : "No se pudo actualizar el modo de uso de la empresa.";
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Obtiene los datos consolidados de perfil, empresa activa y facturas para el modal de configuración.
+ */
+export async function getCompanySettingsModalDataAction(): Promise<
+  SettingsActionResult<CompanySettingsModalSnapshot>
+> {
+  const guard = await requireCompanyActionScope(COMPANY_ALL_ROLES, {
+    action: "get_company_settings_modal_data",
+    forbiddenMessage:
+      "No tienes permisos para consultar la configuración de esta empresa.",
+  });
+  if (!guard.ok) {
+    return { success: false, error: guard.error };
+  }
+
+  try {
+    const data = await CompanySettingsService.getSettingsSnapshot(
+      guard.supabase,
+      guard.user.id,
+      guard.companyId,
+      {
+        email: guard.user.email,
+        fullName:
+          typeof guard.user.user_metadata?.full_name === "string"
+            ? guard.user.user_metadata.full_name
+            : null,
+        phone: guard.user.phone,
+      }
+    );
+
+    return { success: true, data };
+  } catch (err) {
+    const errorMsg =
+      err instanceof Error
+        ? err.message
+        : "No se pudo cargar la configuración de la empresa.";
     return { success: false, error: errorMsg };
   }
 }

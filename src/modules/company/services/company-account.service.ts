@@ -80,3 +80,35 @@ export async function updateCompanyUserAccount(
     avatar_url: updated?.avatar_url || "",
   };
 }
+
+export async function uploadCompanyUserAvatar(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  file: File
+): Promise<{ publicUrl: string; path: string }> {
+  const fileExt = file.name.split(".").pop()?.toLowerCase() || "webp";
+  // Nombre único con upsert: false para respetar la política INSERT de storage.objects en `avatars`
+  const filePath = `${userId}/avatar-${Date.now()}.${fileExt}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("avatars")
+    .upload(filePath, file, {
+      upsert: false,
+      contentType: file.type,
+      cacheControl: "31536000",
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message || "No se pudo subir tu foto de perfil.");
+  }
+
+  const { data: urlData } = supabase.storage
+    .from("avatars")
+    .getPublicUrl(filePath);
+
+  if (!urlData?.publicUrl) {
+    throw new Error("No se pudo obtener la URL pública de la foto.");
+  }
+
+  return { publicUrl: urlData.publicUrl, path: filePath };
+}

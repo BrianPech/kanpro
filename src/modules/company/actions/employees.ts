@@ -29,6 +29,8 @@ import {
   createEmployeeInvitationSchema,
   acceptEmployeeInvitationSchema,
   bulkEmployeeImportSchema,
+  invitationIdSchema,
+  invitationTokenSchema,
   type CreateEmployeeInvitationValues,
   type BulkEmployeeImportRow,
 } from "../schemas/employee-invitation.schema";
@@ -539,8 +541,12 @@ export async function getCompanyInvitationsAction() {
 export async function resendEmployeeInvitationAction(
   invitationId: string
 ): Promise<ResendInvitationActionResult> {
-  if (!invitationId || invitationId.trim().length === 0) {
-    return { success: false, error: "Identificador de invitación inválido." };
+  const parsed = invitationIdSchema.safeParse({ invitationId });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Identificador de invitación inválido.",
+    };
   }
 
   const guard = await requireEmployeeAdminScope("resend_employee_invitation");
@@ -553,7 +559,7 @@ export async function resendEmployeeInvitationAction(
     const result = await CompanyEmployeeService.resendEmployeeInvitation(
       supabase,
       companyScopeId,
-      invitationId
+      parsed.data.invitationId
     );
 
     revalidatePath("/dashboard/company/employees");
@@ -576,8 +582,12 @@ export async function resendEmployeeInvitationAction(
 export async function cancelEmployeeInvitationAction(
   invitationId: string
 ): Promise<ActionResponse<void>> {
-  if (!invitationId || invitationId.trim().length === 0) {
-    return { success: false, error: "Identificador de invitación inválido." };
+  const parsed = invitationIdSchema.safeParse({ invitationId });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Identificador de invitación inválido.",
+    };
   }
 
   const guard = await requireEmployeeAdminScope("cancel_employee_invitation");
@@ -590,7 +600,7 @@ export async function cancelEmployeeInvitationAction(
     await CompanyEmployeeService.cancelEmployeeInvitation(
       supabase,
       companyScopeId,
-      invitationId
+      parsed.data.invitationId
     );
 
     revalidatePath("/dashboard/company/employees");
@@ -607,7 +617,14 @@ export async function cancelEmployeeInvitationAction(
  * Consulta pública de una invitación por token para la pantalla de bienvenida / aceptación.
  */
 export async function getInvitationByTokenAction(rawToken: string) {
-  return getInvitationByToken(rawToken);
+  const parsed = invitationTokenSchema.safeParse({ rawToken });
+  if (!parsed.success) {
+    return {
+      status: "invalid" as const,
+      error: parsed.error.issues[0]?.message || "El enlace de invitación es inválido.",
+    };
+  }
+  return getInvitationByToken(parsed.data.rawToken);
 }
 
 /**

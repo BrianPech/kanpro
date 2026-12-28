@@ -2,9 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { companyAccountSchema } from "../schemas/company-account.schema";
+import {
+  companyAccountSchema,
+  uploadCompanyAccountAvatarSchema,
+} from "../schemas/company-account.schema";
 import {
   updateCompanyUserAccount,
+  uploadCompanyUserAvatar,
   type CompanyUserAccount,
 } from "../services/company-account.service";
 
@@ -53,6 +57,54 @@ export async function updateCompanyAccountAction(
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Error inesperado al guardar tu perfil.";
+    return { success: false, error: message };
+  }
+}
+
+export type UploadCompanyAvatarResult =
+  | { success: true; data: { publicUrl: string } }
+  | { success: false; error: string };
+
+export async function uploadCompanyAccountAvatarAction(
+  formData: FormData
+): Promise<UploadCompanyAvatarResult> {
+  const rawFile = formData.get("file");
+  if (!(rawFile instanceof File)) {
+    return { success: false, error: "Debes seleccionar una imagen válida." };
+  }
+
+  const parsed = uploadCompanyAccountAvatarSchema.safeParse({
+    name: rawFile.name,
+    type: rawFile.type,
+    size: rawFile.size,
+  });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Archivo de avatar inválido.",
+    };
+  }
+
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return {
+        success: false,
+        error: "Debes iniciar sesión para subir tu foto de perfil.",
+      };
+    }
+
+    const uploaded = await uploadCompanyUserAvatar(supabase, user.id, rawFile);
+    return { success: true, data: { publicUrl: uploaded.publicUrl } };
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Error inesperado al subir tu foto de perfil.";
     return { success: false, error: message };
   }
 }

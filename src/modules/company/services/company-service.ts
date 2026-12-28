@@ -260,8 +260,8 @@ export class CompanyEmployeeService {
       .maybeSingle();
 
     if (!updatedEmployee) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error: appErr } = await (supabase.from as any)("applications")
+      const { error: appErr } = await supabase
+        .from("applications")
         .update({
           status: "Contratado",
           updated_at: new Date().toISOString(),
@@ -295,8 +295,8 @@ export class CompanyEmployeeService {
       .maybeSingle();
 
     if (!updatedEmployee) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (supabase.from as any)("applications")
+      await supabase
+        .from("applications")
         .update({
           notes: startDate ? `Inicio de labores: ${startDate}` : null,
           updated_at: new Date().toISOString(),
@@ -349,8 +349,8 @@ export class CompanyEmployeeService {
     if (byEmpId) return;
 
     // 3. Fallback para registros heredados desde applications
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.from as any)("applications")
+    await supabase
+      .from("applications")
       .update({
         notes: finalDept ? `Área asignada: ${finalDept}` : null,
         updated_at: new Date().toISOString(),
@@ -1344,6 +1344,243 @@ export class CompanyEmployeeService {
       userId: newUserId,
     };
   }
+
+  /**
+   * Carga todos los datos necesarios para la vista principal de Empleados (directos +
+   * postulaciones contratadas legadas + invitaciones + departamentos activos).
+   */
+  public static async getEmployeesPageData(
+    supabase: SupabaseClient<Database>,
+    companyId: string
+  ) {
+    const [directRes, vacsRes, rawInvitationsRes, rawDepartmentsRes] = await Promise.all([
+      supabase
+        .from("company_employees")
+        .select(`
+          id,
+          company_id,
+          employee_id,
+          full_name,
+          job_title,
+          department,
+          employee_code,
+          phone,
+          email,
+          avatar_url,
+          base_salary_monthly,
+          payment_frequency,
+          work_schedule,
+          rfc,
+          curp,
+          nss,
+          fiscal_zip,
+          sat_state_code,
+          sat_contract_type,
+          sat_regime_type,
+          sat_workday_type,
+          sat_risk_class,
+          notes,
+          status,
+          hire_date,
+          termination_reason,
+          termination_date,
+          created_at
+        `)
+        .eq("company_id", companyId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("vacancies")
+        .select("id")
+        .or(`company_id.eq.${companyId},recruiter_id.eq.${companyId}`),
+      supabase
+        .from("employee_invitations")
+        .select(`
+          id,
+          company_id,
+          employee_id,
+          email,
+          full_name,
+          position,
+          salary,
+          hire_date,
+          contract_type,
+          status,
+          expires_at,
+          accepted_at,
+          created_at
+        `)
+        .eq("company_id", companyId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("company_departments")
+        .select("id, name, color")
+        .eq("company_id", companyId)
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
+    ]);
+
+    if (directRes.error) {
+      console.error("[CompanyEmployeeService.getEmployeesPageData] Error loading direct employees:", directRes.error);
+    }
+
+    const directEmployees = directRes.data || [];
+    const vacIds = (vacsRes.data || []).map((v) => v.id);
+
+    interface LegacyApplicationRow {
+      id: string;
+      status: string | null;
+      notes: string | null;
+      applied_at: string | null;
+      vacancies:
+        | { id: string; title: string | null; category: string | null; location: string | null; zone: string | null }
+        | Array<{ id: string; title: string | null; category: string | null; location: string | null; zone: string | null }>
+        | null;
+      candidate_profiles:
+        | {
+            id: string;
+            skills: string[] | null;
+            profiles:
+              | { id: string; full_name: string | null; location: string | null; avatar_url: string | null; whatsapp_number: string | null }
+              | Array<{ id: string; full_name: string | null; location: string | null; avatar_url: string | null; whatsapp_number: string | null }>
+              | null;
+          }
+        | Array<{
+            id: string;
+            skills: string[] | null;
+            profiles:
+              | { id: string; full_name: string | null; location: string | null; avatar_url: string | null; whatsapp_number: string | null }
+              | Array<{ id: string; full_name: string | null; location: string | null; avatar_url: string | null; whatsapp_number: string | null }>
+              | null;
+          }>
+        | null;
+    }
+
+    let rawApplications: LegacyApplicationRow[] = [];
+    if (vacIds.length > 0) {
+      const { data: apps } = await supabase
+        .from("applications")
+        .select(`
+          id,
+          status,
+          notes,
+          applied_at,
+          vacancies (
+            id,
+            title,
+            category,
+            location,
+            zone
+          ),
+          candidate_profiles (
+            id,
+            skills,
+            profiles (
+              id,
+              full_name,
+              location,
+              avatar_url,
+              whatsapp_number
+            )
+          )
+        `)
+        .in("vacancy_id", vacIds)
+        .in("status", ["Contratado", "hired", "accepted", "Baja", "Finalizado"])
+        .order("applied_at", { ascending: false });
+
+      rawApplications = (apps || []) as unknown as LegacyApplicationRow[];
+    }
+
+    const directMapped = directEmployees.map((emp) => ({
+      id: emp.id,
+      candidate_id: emp.employee_id || emp.id,
+      full_name: emp.full_name || "Empleado",
+      phone: emp.phone || "",
+      avatar_url: emp.avatar_url || null,
+      location: emp.department || "",
+      vacancy_title: emp.job_title || "",
+      vacancy_category: emp.department || "",
+      hired_date: emp.hire_date || emp.created_at || new Date().toISOString(),
+      notes: emp.notes || (emp.termination_reason ? `Motivo de baja: ${emp.termination_reason}` : ""),
+      status: (emp.status === "terminated" ? "Baja" : "Contratado") as "Contratado" | "Baja",
+      base_salary_monthly: emp.base_salary_monthly,
+      payment_frequency: emp.payment_frequency,
+      employee_code: emp.employee_code,
+      department: emp.department,
+      job_title: emp.job_title,
+      rfc: emp.rfc,
+      curp: emp.curp,
+      nss: emp.nss,
+      fiscal_zip: emp.fiscal_zip,
+      sat_state_code: emp.sat_state_code,
+      sat_contract_type: emp.sat_contract_type,
+      sat_regime_type: emp.sat_regime_type,
+      sat_workday_type: emp.sat_workday_type,
+      sat_risk_class: emp.sat_risk_class,
+      work_schedule: emp.work_schedule,
+      email: emp.email,
+      termination_date: emp.termination_date,
+    }));
+
+    const legacyMapped = rawApplications.map((app) => {
+      const candidateProfile = Array.isArray(app.candidate_profiles)
+        ? app.candidate_profiles[0]
+        : app.candidate_profiles;
+      const candProfile = candidateProfile?.profiles
+        ? Array.isArray(candidateProfile.profiles)
+          ? candidateProfile.profiles[0]
+          : candidateProfile.profiles
+        : null;
+      const vacancyData = Array.isArray(app.vacancies)
+        ? app.vacancies[0]
+        : app.vacancies;
+
+      return {
+        id: app.id,
+        candidate_id: candidateProfile?.id || app.id,
+        full_name: candProfile?.full_name || "Candidato Contratado",
+        phone: candProfile?.whatsapp_number || "",
+        avatar_url: candProfile?.avatar_url || null,
+        location: candProfile?.location || vacancyData?.location || "Riviera Maya",
+        vacancy_title: vacancyData?.title || "Puesto General",
+        vacancy_category: vacancyData?.category || "General",
+        hired_date: app.applied_at || new Date().toISOString(),
+        notes: app.notes || "",
+        status: (app.status === "Baja" || app.status === "Finalizado"
+          ? "Baja"
+          : "Contratado") as "Contratado" | "Baja",
+      };
+    });
+
+    const combinedEmployees = combineCompanyEmployees(
+      directMapped,
+      legacyMapped,
+      directEmployees.map((emp) => emp.employee_id)
+    );
+
+    const now = new Date();
+    const invitations = (rawInvitationsRes.data || []).map((inv) => {
+      let currentStatus = inv.status;
+      if (
+        (currentStatus === "sent" || currentStatus === "pending") &&
+        new Date(inv.expires_at) < now
+      ) {
+        currentStatus = "expired";
+      }
+      return { ...inv, status: currentStatus };
+    });
+
+    const companyDepartments = (rawDepartmentsRes.data || []).map((d) => ({
+      id: d.id,
+      name: d.name,
+      color: d.color,
+    }));
+
+    return {
+      employees: combinedEmployees,
+      invitations,
+      companyDepartments,
+    };
+  }
 }
 
 export class CompanyContractService {
@@ -1507,13 +1744,22 @@ export class CompanyContractService {
   }
 }
 
+function requireInjectedSupabase(
+  injectedSupabase?: SupabaseClient<Database>
+): SupabaseClient<Database> {
+  if (!injectedSupabase) {
+    throw new Error("SupabaseClient inyectado requerido en companyService.");
+  }
+  return injectedSupabase;
+}
+
 // Compatibilidad con perfiles de empresa y vacantes previas
 export const companyService = {
   employee: CompanyEmployeeService,
   contract: CompanyContractService,
 
   async updateProfile(userId: string, profile: CompanyProfileFormValues, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+    const supabase = requireInjectedSupabase(injectedSupabase);
     const finalLocation = profile.location || "Mérida";
 
     const normalizedWebsite = profile.website && profile.website.trim() !== ""
@@ -1522,8 +1768,7 @@ export const companyService = {
           : `https://${profile.website.trim()}`)
       : null;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const companyPayload: any = {
+    const companyPayload: Database["public"]["Tables"]["company_profiles"]["Update"] = {
       company_name: profile.company_name.trim(),
       industry: profile.industry || "General",
       fiscal_address: finalLocation || profile.address_details || "Mérida, Yucatán",
@@ -1572,15 +1817,6 @@ export const companyService = {
       companyPayload.entity_type = profile.fiscal_regime;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const profileUpdates: any = {
-      full_name: profile.company_name.trim(),
-      avatar_url: profile.logo_url || null,
-      location: finalLocation,
-      whatsapp_number: profile.phone?.trim() || "",
-      updated_at: new Date().toISOString(),
-    };
-
     const actorUserId = await resolveActorUserId(supabase);
 
     const updateRes = await supabase
@@ -1592,19 +1828,26 @@ export const companyService = {
     if (updateRes.error) throw updateRes.error;
 
     if (!updateRes.data || updateRes.data.length === 0) {
-      const { error: upsertErr } = await supabase.from("company_profiles").upsert({
+      const insertPayload: Database["public"]["Tables"]["company_profiles"]["Insert"] = {
+        ...companyPayload,
         id: userId,
         owner_id: actorUserId || userId,
+        company_name: profile.company_name.trim(),
+        fiscal_address: finalLocation || profile.address_details || "Mérida, Yucatán",
+        industry: profile.industry || "General",
         rfc: profile.rfc?.toUpperCase().trim() || "XAXX010101000",
-        ...companyPayload,
-      });
+        branch_addresses: companyPayload.branch_addresses ?? undefined,
+      };
+      const { error: upsertErr } = await supabase
+        .from("company_profiles")
+        .upsert(insertPayload);
 
       if (upsertErr) throw upsertErr;
     }
   },
 
   async getVacancies(companyId: string, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+    const supabase = requireInjectedSupabase(injectedSupabase);
     const { data, error } = await supabase
       .from("vacancies")
       .select("*")
@@ -1615,39 +1858,64 @@ export const companyService = {
     return data || [];
   },
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async createVacancy(companyId: string, vacancy: any, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+  async createVacancy(
+    companyId: string,
+    vacancy: {
+      recruiter_id?: string | null;
+      title: string;
+      description?: string | null;
+      requirements?: string | null;
+      modality?: string | null;
+      location?: string | null;
+      zone?: string | null;
+      category?: string | null;
+      seniority?: string | null;
+      contract_type?: string | null;
+      employment_type?: string | null;
+      application_deadline?: string | null;
+      benefits?: string | string[] | null;
+      salary_min?: number | string | null;
+      salary_max?: number | string | null;
+      currency?: string | null;
+      skills?: string | string[] | null;
+    },
+    injectedSupabase?: SupabaseClient<Database>
+  ) {
+    const supabase = requireInjectedSupabase(injectedSupabase);
     const authUser = supabase.auth?.getUser ? (await supabase.auth.getUser()).data?.user : null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (supabase.from("vacancies") as any).insert({
+    const normalizeList = (val?: string | string[] | null): string[] =>
+      Array.isArray(val) ? val : splitCsv(val);
+
+    const vacancyInsertPayload = {
       company_id: companyId,
       recruiter_id: vacancy.recruiter_id || authUser?.id || companyId,
       title: vacancy.title,
       description: vacancy.description || vacancy.requirements || "",
       requirements: vacancy.requirements || vacancy.description || "",
-      modality: vacancy.modality,
-      location: vacancy.location || vacancy.zone || null,
-      zone: vacancy.zone || vacancy.location || null,
-      category: vacancy.category || null,
+      modality: vacancy.modality || "Presencial",
+      location: vacancy.location || vacancy.zone || undefined,
+      zone: vacancy.zone || vacancy.location || "",
+      category: vacancy.category || "",
       seniority: vacancy.seniority || null,
       contract_type: vacancy.contract_type || null,
-      employment_type: vacancy.employment_type || null,
+      employment_type: vacancy.employment_type || "",
       application_deadline: vacancy.application_deadline || null,
-      benefits: splitCsv(vacancy.benefits),
+      benefits: normalizeList(vacancy.benefits),
       salary_min: vacancy.salary_min && !isNaN(Number(vacancy.salary_min)) ? Number(vacancy.salary_min) : null,
       salary_max: vacancy.salary_max && !isNaN(Number(vacancy.salary_max)) ? Number(vacancy.salary_max) : null,
       currency: vacancy.currency || "USD",
-      skills: splitCsv(vacancy.skills),
+      skills: normalizeList(vacancy.skills),
       status: "Activa",
       is_active: true,
-    });
+    } as unknown as Database["public"]["Tables"]["vacancies"]["Insert"];
+
+    const { error } = await supabase.from("vacancies").insert(vacancyInsertPayload);
 
     if (error) throw error;
   },
 
   async updateVacancyStatus(vacancyId: string, status: string, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+    const supabase = requireInjectedSupabase(injectedSupabase);
     const { error } = await supabase
       .from("vacancies")
       .update({ status, updated_at: new Date().toISOString() })
@@ -1657,7 +1925,7 @@ export const companyService = {
   },
 
   async getApplications(companyId: string, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+    const supabase = requireInjectedSupabase(injectedSupabase);
 
     const { data, error } = await supabase
       .from("applications")
@@ -1764,7 +2032,7 @@ export const companyService = {
   },
 
   async updateApplicationStatus(applicationId: string, status: string, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+    const supabase = requireInjectedSupabase(injectedSupabase);
     const { error } = await supabase
       .from("applications")
       .update({ status, updated_at: new Date().toISOString() })
@@ -1774,7 +2042,7 @@ export const companyService = {
   },
 
   async updateApplicationNotes(applicationId: string, notes: string, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+    const supabase = requireInjectedSupabase(injectedSupabase);
     const { error } = await supabase
       .from("applications")
       .update({ notes, updated_at: new Date().toISOString() })
@@ -1784,7 +2052,7 @@ export const companyService = {
   },
 
   async updateApplicationRating(applicationId: string, rating: number, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+    const supabase = requireInjectedSupabase(injectedSupabase);
     const { error } = await supabase
       .from("applications")
       .update({ rating, updated_at: new Date().toISOString() })
@@ -1793,9 +2061,17 @@ export const companyService = {
     if (error) throw error;
   },
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async updateApplicationInterview(applicationId: string, interviewDetails: any, injectedSupabase?: SupabaseClient<Database>) {
-    const supabase = injectedSupabase || (await import("@/lib/supabase/client")).createClient();
+  async updateApplicationInterview(
+    applicationId: string,
+    interviewDetails: {
+      date?: string;
+      time?: string;
+      status?: string;
+      [key: string]: unknown;
+    },
+    injectedSupabase?: SupabaseClient<Database>
+  ) {
+    const supabase = requireInjectedSupabase(injectedSupabase);
 
     let scheduledDateTime: string | null = null;
     if (interviewDetails?.date) {

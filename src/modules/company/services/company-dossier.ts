@@ -111,8 +111,33 @@ export async function getEmployeeDossierById(
   const { data: emp } = await empQuery.maybeSingle();
 
   // 2. If not found directly, check applications
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let candidateData: any = null;
+  interface DossierFallbackApplication {
+    id: string;
+    status: string | null;
+    notes: string | null;
+    applied_at: string | null;
+    vacancies: {
+      id: string;
+      title: string | null;
+      category: string | null;
+      location: string | null;
+      company_id: string | null;
+    } | null;
+    candidate_profiles: {
+      id: string;
+      skills: string[] | null;
+      profiles: {
+        id: string;
+        full_name: string | null;
+        location: string | null;
+        avatar_url: string | null;
+        whatsapp_number: string | null;
+        email: string | null;
+      } | null;
+    } | null;
+  }
+
+  let candidateData: DossierFallbackApplication | null = null;
   if (!emp && isUuid) {
     const { data: app } = await supabase
       .from("applications")
@@ -146,7 +171,25 @@ export async function getEmployeeDossierById(
       .maybeSingle();
 
     if (app) {
-      candidateData = app;
+      const rawVacancy = Array.isArray(app.vacancies) ? app.vacancies[0] ?? null : app.vacancies ?? null;
+      const rawCand = Array.isArray(app.candidate_profiles)
+        ? app.candidate_profiles[0] ?? null
+        : app.candidate_profiles ?? null;
+      const rawProf = rawCand?.profiles
+        ? Array.isArray(rawCand.profiles)
+          ? rawCand.profiles[0] ?? null
+          : rawCand.profiles
+        : null;
+      candidateData = {
+        id: app.id,
+        status: app.status,
+        notes: app.notes,
+        applied_at: app.applied_at,
+        vacancies: rawVacancy,
+        candidate_profiles: rawCand
+          ? { id: rawCand.id, skills: rawCand.skills, profiles: rawProf }
+          : null,
+      };
     }
   }
 
@@ -175,38 +218,34 @@ export async function getEmployeeDossierById(
   });
 
   if (dbReviews && dbReviews.length > 0) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    realReviews = dbReviews.map((r: any) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const parseStringArray = (val: any): string[] => {
-        if (Array.isArray(val)) return val.map(String);
-        if (typeof val === "string") {
-          try {
-            const parsed = JSON.parse(val);
-            return Array.isArray(parsed) ? parsed.map(String) : [val];
-          } catch {
-            return val
-              .split(".")
-              .map((s: string) => s.trim())
-              .filter(Boolean);
-          }
+    const parseStringArray = (val: unknown): string[] => {
+      if (Array.isArray(val)) return val.map(String);
+      if (typeof val === "string") {
+        try {
+          const parsed: unknown = JSON.parse(val);
+          return Array.isArray(parsed) ? parsed.map(String) : [val];
+        } catch {
+          return val
+            .split(".")
+            .map((s: string) => s.trim())
+            .filter(Boolean);
         }
-        return [];
-      };
+      }
+      return [];
+    };
 
-      return {
-        id: r.id,
-        period: r.period,
-        evaluationDate: r.evaluation_date,
-        evaluatorName: r.evaluator_name,
-        score: Number(r.average_score) || 5.0,
-        strengths: parseStringArray(r.strengths),
-        growthAreas: parseStringArray(r.growth_areas),
-        goalsMet:
-          r.goals_achieved || "Objetivos cumplidos satisfactoriamente.",
-        generalComments: r.comments || "",
-      };
-    });
+    realReviews = dbReviews.map((r) => ({
+      id: r.id,
+      period: r.period,
+      evaluationDate: r.evaluation_date,
+      evaluatorName: r.evaluator_name,
+      score: Number(r.average_score) || 5.0,
+      strengths: parseStringArray(r.strengths),
+      growthAreas: parseStringArray(r.growth_areas),
+      goalsMet:
+        r.goals_achieved || "Objetivos cumplidos satisfactoriamente.",
+      generalComments: r.comments || "",
+    }));
   }
 
   // 4. Determine dates & calculations
@@ -243,8 +282,7 @@ export async function getEmployeeDossierById(
   const { data: contracts } = await contractQuery.limit(5);
 
   if (contracts && contracts.length > 0) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    contracts.forEach((c: any) => {
+    contracts.forEach((c) => {
       documents.push({
         id: c.id,
         docType: "contrato_laboral",
@@ -344,13 +382,12 @@ export async function getEmployeeDossierById(
     phone: "No registrado",
     relationship: "No registrado",
   };
-  if (emp?.emergency_contact && typeof emp.emergency_contact === "object") {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const ec = emp.emergency_contact as any;
+  if (emp?.emergency_contact && typeof emp.emergency_contact === "object" && !Array.isArray(emp.emergency_contact)) {
+    const ec = emp.emergency_contact as Record<string, unknown>;
     emergencyContact = {
-      name: ec.name || "No registrado",
-      phone: ec.phone || "No registrado",
-      relationship: ec.relationship || "Familiar",
+      name: typeof ec.name === "string" && ec.name ? ec.name : "No registrado",
+      phone: typeof ec.phone === "string" && ec.phone ? ec.phone : "No registrado",
+      relationship: typeof ec.relationship === "string" && ec.relationship ? ec.relationship : "Familiar",
     };
   }
 

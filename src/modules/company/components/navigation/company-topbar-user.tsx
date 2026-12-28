@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import {
   Avatar,
   AvatarFallback,
@@ -30,6 +29,9 @@ import { CompanySettingsModal } from "../company-settings-dialog";
 export interface CompanyTopbarUserProps {
   initialName?: string;
   initialInitials?: string;
+  initialEmail?: string;
+  initialAvatarUrl?: string;
+  initialVerified?: boolean;
   className?: string;
   showName?: boolean;
   variant?: "topbar" | "sidebar";
@@ -38,87 +40,43 @@ export interface CompanyTopbarUserProps {
 export function CompanyTopbarUser({
   initialName,
   initialInitials,
+  initialEmail,
+  initialAvatarUrl,
+  initialVerified = false,
   className,
   showName = false,
   variant = "topbar",
 }: CompanyTopbarUserProps) {
   const isSidebar = variant === "sidebar";
-  const usePersonalProfile = showName || isSidebar;
   const { isMobile } = useSidebar();
   const router = useRouter();
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const [settingsSection, setSettingsSection] = React.useState("appearance");
 
-  const [userData, setUserData] = React.useState({
-    name: initialName || "Usuario",
-    email: "usuario@kanpro.com",
-    avatar: "",
-    isVerified: false,
+  const [profileOverride, setProfileOverride] = React.useState<{
+    name?: string;
+    avatar?: string;
+  } | null>(null);
+
+  const userData = {
+    name: profileOverride?.name || initialName || "Usuario",
+    email: initialEmail || "usuario@kanpro.com",
+    avatar:
+      profileOverride?.avatar !== undefined
+        ? profileOverride.avatar
+        : initialAvatarUrl || "",
+    isVerified: initialVerified,
     role: "company" as const,
-  });
+  };
 
   React.useEffect(() => {
-    const supabase = createClient();
-
-    async function fetchUserData() {
-      try {
-        const {
-          data: { user: authUser },
-        } = await supabase.auth.getUser();
-
-        if (authUser) {
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("full_name, avatar_url, email")
-            .eq("id", authUser.id)
-            .maybeSingle();
-
-          let name =
-            profile?.full_name ||
-            authUser.user_metadata?.full_name ||
-            authUser.email?.split("@")[0] ||
-            initialName ||
-            "Usuario K'anPro";
-
-          let avatar =
-            profile?.avatar_url || authUser.user_metadata?.avatar_url || "";
-          let isVerified = false;
-
-          const { data: companyProfile } = await supabase
-            .from("company_profiles")
-            .select("company_name, logo_url, verification_status")
-            .or(`id.eq.${authUser.id},owner_id.eq.${authUser.id}`)
-            .limit(1)
-            .maybeSingle();
-
-          if (companyProfile) {
-            if (companyProfile.company_name && !usePersonalProfile) {
-              name = companyProfile.company_name;
-            }
-            if (companyProfile.logo_url && !usePersonalProfile) {
-              avatar = companyProfile.logo_url;
-            }
-            isVerified = companyProfile.verification_status === "approved";
-          }
-
-          const email = authUser.email || profile?.email || "usuario@kanpro.com";
-          setUserData({ name, email, avatar, isVerified, role: "company" });
-        }
-      } catch (err) {
-        console.error("Error obteniendo datos de usuario para topbar:", err);
-      }
-    }
-
-    fetchUserData();
-
     const handleProfileUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ name?: string; avatar?: string }>)
         .detail;
       if (!detail) return;
-      setUserData((prev) => ({
-        ...prev,
-        name: detail.name ? detail.name : prev.name,
-        avatar: detail.avatar !== undefined ? detail.avatar : prev.avatar,
+      setProfileOverride((prev) => ({
+        name: detail.name ?? prev?.name,
+        avatar: detail.avatar !== undefined ? detail.avatar : prev?.avatar,
       }));
     };
 
@@ -129,7 +87,7 @@ export function CompanyTopbarUser({
         handleProfileUpdated
       );
     };
-  }, [initialName, usePersonalProfile]);
+  }, []);
 
   const handleLogout = () => {
     window.location.href = "/auth/logout";

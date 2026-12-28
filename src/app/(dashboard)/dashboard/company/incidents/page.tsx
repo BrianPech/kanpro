@@ -4,10 +4,8 @@ import { getCompanyDashboardData } from "@/modules/company/services/company-dash
 import { getCompanyIncidentsAction } from "@/modules/company/actions/incidents";
 import { IncidentsView } from "@/modules/company/components/incidents-view";
 import { getDashboardSession } from "@/modules/auth/services/dashboard-session";
-import {
-  CompanyAreasService,
-  isEmployeeInManagedScope,
-} from "@/modules/company/services/company-areas";
+import { CompanyAreasService } from "@/modules/company/services/company-areas";
+import { CompanyIncidentsService } from "@/modules/company/services/company-incidents";
 
 export default async function CompanyIncidentsPage() {
   const [{ activeCompanyId, activeCompanyRole }, supabase] = await Promise.all([
@@ -19,51 +17,33 @@ export default async function CompanyIncidentsPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const targetCompanyId = activeCompanyId || user?.id;
+  const targetCompanyId = activeCompanyId || user?.id || "";
   const isAreaLeader = activeCompanyRole === "area_leader";
 
-  const [incidentsRes, employeesRes, dashboardData, profileRes, managedScope] = await Promise.all([
+  const managedScope =
+    isAreaLeader && targetCompanyId && user
+      ? await CompanyAreasService.getManagedDepartments(supabase, targetCompanyId, user.id)
+      : null;
+
+  const [incidentsRes, auxData, dashboardData] = await Promise.all([
     getCompanyIncidentsAction(),
-    targetCompanyId
-      ? supabase
-          .from("company_employees")
-          .select("id, full_name, job_title, department, department_id, base_salary_monthly")
-          .eq("company_id", targetCompanyId)
-          .eq("status", "active")
-          .order("full_name", { ascending: true })
-      : Promise.resolve({ data: [] }),
+    CompanyIncidentsService.getIncidentsPageAuxData(
+      supabase,
+      targetCompanyId,
+      managedScope
+    ),
     getCompanyDashboardData(supabase, {
-      companyId: targetCompanyId,
+      companyId: targetCompanyId || undefined,
       userId: user?.id,
     }),
-    targetCompanyId
-      ? supabase
-          .from("company_profiles")
-          .select("payroll_impact_config")
-          .eq("id", targetCompanyId)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-    isAreaLeader && targetCompanyId && user
-      ? CompanyAreasService.getManagedDepartments(supabase, targetCompanyId, user.id)
-      : Promise.resolve(null),
   ]);
-
-  const employees = (employeesRes.data || [])
-    .filter((e) => (!managedScope ? true : isEmployeeInManagedScope(e, managedScope)))
-    .map((e) => ({
-      id: e.id,
-      fullName: e.full_name || "Sin nombre",
-      jobTitle: e.job_title,
-      department: e.department,
-      baseSalaryMonthly: e.base_salary_monthly,
-    }));
 
   return (
     <IncidentsView
       initialIncidents={incidentsRes.incidents || []}
-      employees={employees}
+      employees={auxData.employees}
       kpis={dashboardData.kpis}
-      payrollImpactConfig={profileRes.data?.payroll_impact_config ?? null}
+      payrollImpactConfig={auxData.payrollImpactConfig}
       userRole={activeCompanyRole}
       managedDepartments={managedScope?.names ?? []}
     />

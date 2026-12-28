@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/supabase";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { FacturapiMultiRfcService } from "./facturapi-multi-rfc.service";
 import { FacturapiPacProvider } from "./facturapi-pac-provider";
@@ -28,10 +30,13 @@ export function getActivePacLabel(): string {
  *    usa su llave descifrada (test o live según environment).
  * 2. Si no tiene org propia, cae al fallback global resolvePacProvider().
  */
-export async function resolvePacProviderForCompany(companyId: string): Promise<IPacProvider> {
+export async function resolvePacProviderForCompany(
+  companyId: string,
+  adminClient?: SupabaseClient<Database>
+): Promise<IPacProvider> {
   if (companyId) {
     try {
-      const multiRfc = new FacturapiMultiRfcService(createAdminClient());
+      const multiRfc = new FacturapiMultiRfcService(adminClient ?? createAdminClient());
       const resolved = await multiRfc.resolveApiKeyForCompany(companyId);
       if (resolved) {
         return new FacturapiPacProvider({
@@ -46,10 +51,13 @@ export async function resolvePacProviderForCompany(companyId: string): Promise<I
   return resolvePacProvider();
 }
 
-export async function getActivePacLabelForCompany(companyId: string): Promise<string> {
+export async function getActivePacLabelForCompany(
+  companyId: string,
+  adminClient?: SupabaseClient<Database>
+): Promise<string> {
   if (companyId) {
     try {
-      const multiRfc = new FacturapiMultiRfcService(createAdminClient());
+      const multiRfc = new FacturapiMultiRfcService(adminClient ?? createAdminClient());
       const config = await multiRfc.getCompanyPacConfig(companyId);
       if (config?.isActive && config.provider === "facturapi" && config.facturapiOrganizationId) {
         return config.environment === "live"

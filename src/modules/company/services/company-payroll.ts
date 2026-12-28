@@ -2211,3 +2211,53 @@ export async function getCompanyPayrollData(
   const service = new CompanyPayrollService(supabase);
   return service.getCompanyPayrollData(companyId, refDate, payrollId, periodType);
 }
+
+export interface CompanyPayrollPageBootstrap {
+  savedPeriods: Array<{
+    id: string;
+    period_name: string | null;
+    period_type: string | null;
+    start_date: string;
+    end_date: string;
+    status: string | null;
+  }>;
+  employeeFrequencies: Array<{ payment_frequency: string | null }>;
+  payrollImpactConfig: unknown;
+}
+
+/**
+ * Carga en paralelo los metadatos necesarios para construir el selector de periodos de nómina.
+ */
+export async function getCompanyPayrollPageBootstrap(
+  supabase: SupabaseClient<Database>,
+  companyId: string
+): Promise<CompanyPayrollPageBootstrap> {
+  if (!companyId) {
+    return { savedPeriods: [], employeeFrequencies: [], payrollImpactConfig: null };
+  }
+
+  const [savedPeriodsRes, employeeFreqsRes, companyConfigRes] = await Promise.all([
+    supabase
+      .from("company_payrolls")
+      .select("id, period_name, period_type, start_date, end_date, status")
+      .eq("company_id", companyId)
+      .order("start_date", { ascending: false })
+      .limit(36),
+    supabase
+      .from("company_employees")
+      .select("payment_frequency")
+      .eq("company_id", companyId)
+      .in("status", ["active", "onboarding"]),
+    supabase
+      .from("company_profiles")
+      .select("payroll_impact_config")
+      .eq("id", companyId)
+      .maybeSingle(),
+  ]);
+
+  return {
+    savedPeriods: savedPeriodsRes.data ?? [],
+    employeeFrequencies: employeeFreqsRes.data ?? [],
+    payrollImpactConfig: companyConfigRes.data?.payroll_impact_config ?? null,
+  };
+}

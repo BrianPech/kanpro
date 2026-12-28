@@ -12,7 +12,11 @@ import type {
   UpdateIncidentStatusInput,
 } from "../schemas/incidents.schema";
 import type { CompanyMemberRole } from "../schemas/tenant.schema";
-import { CompanyAreasService, isEmployeeInManagedScope } from "./company-areas";
+import {
+  CompanyAreasService,
+  isEmployeeInManagedScope,
+  type ManagedDepartmentsScope,
+} from "./company-areas";
 import { resolveEmployeeUserId } from "./employee-user-resolver";
 
 export interface IncidentActorContext {
@@ -456,6 +460,58 @@ export class CompanyIncidentsService {
         row.complemento_empresa !== null && row.complemento_empresa !== undefined
           ? Number(row.complemento_empresa)
           : undefined,
+    };
+  }
+
+  /**
+   * Obtiene la lista de empleados activos (filtrada por alcance de líder de área) y
+   * la configuración de impacto en nómina para inicializar la vista de incidencias.
+   */
+  static async getIncidentsPageAuxData(
+    supabase: SupabaseClient<Database>,
+    companyId: string,
+    managedScope: ManagedDepartmentsScope | null
+  ): Promise<{
+    employees: Array<{
+      id: string;
+      fullName: string;
+      jobTitle: string | null;
+      department: string | null;
+      baseSalaryMonthly: number | null;
+    }>;
+    payrollImpactConfig: unknown;
+  }> {
+    if (!companyId) {
+      return { employees: [], payrollImpactConfig: null };
+    }
+
+    const [employeesRes, profileRes] = await Promise.all([
+      supabase
+        .from("company_employees")
+        .select("id, full_name, job_title, department, department_id, base_salary_monthly")
+        .eq("company_id", companyId)
+        .eq("status", "active")
+        .order("full_name", { ascending: true }),
+      supabase
+        .from("company_profiles")
+        .select("payroll_impact_config")
+        .eq("id", companyId)
+        .maybeSingle(),
+    ]);
+
+    const employees = (employeesRes.data || [])
+      .filter((e) => (!managedScope ? true : isEmployeeInManagedScope(e, managedScope)))
+      .map((e) => ({
+        id: e.id,
+        fullName: e.full_name || "Sin nombre",
+        jobTitle: e.job_title,
+        department: e.department,
+        baseSalaryMonthly: e.base_salary_monthly,
+      }));
+
+    return {
+      employees,
+      payrollImpactConfig: profileRes.data?.payroll_impact_config ?? null,
     };
   }
 }

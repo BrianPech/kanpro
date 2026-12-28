@@ -48,4 +48,60 @@ export class CompanyRadarService {
       message: `Invitación enviada exitosamente al candidato para la vacante "${vacancyTitle}".`,
     };
   }
+
+  static async getRadarPageData(
+    supabase: SupabaseClient<Database>,
+    companyId: string
+  ) {
+    const [
+      { data: companyProfile },
+      { data: vacanciesData },
+      { data: candidatesData },
+      { data: companyEmployeesData },
+    ] = await Promise.all([
+      supabase
+        .from("company_profiles")
+        .select("company_name, fiscal_address")
+        .eq("id", companyId)
+        .maybeSingle(),
+      supabase
+        .from("vacancies")
+        .select("id, title, location")
+        .eq("company_id", companyId)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false }),
+      supabase.from("candidate_directory").select("*").limit(60),
+      supabase
+        .from("company_employees")
+        .select("employee_id, email")
+        .eq("company_id", companyId)
+        .not("status", "eq", "terminated"),
+    ]);
+
+    const companyAddress = companyProfile?.fiscal_address || "";
+    let companyCity = "";
+    if (companyAddress.includes(" - ")) {
+      companyCity = companyAddress.split(" - ")[0].trim();
+    } else if (companyAddress) {
+      companyCity = companyAddress.split(",")[0].trim();
+    }
+
+    const vacancies = (vacanciesData || []).map((v) => ({
+      id: v.id,
+      title: v.title,
+      location: v.location,
+    }));
+
+    const internalEmployeeIds = new Set(
+      (companyEmployeesData || [])
+        .map((e) => e.employee_id)
+        .filter((id): id is string => Boolean(id))
+    );
+
+    const candidates = (candidatesData || []).filter(
+      (c) => !c.id || !internalEmployeeIds.has(c.id)
+    );
+
+    return { candidates, companyCity, vacancies };
+  }
 }

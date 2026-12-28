@@ -3,7 +3,6 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { getActiveCompanyContextAction } from "@/modules/company/actions/tenant-actions";
 import {
   X,
   Sun,
@@ -65,7 +64,6 @@ import {
   SidebarGroup,
   SidebarGroupContent,
 } from "@/components/ui/sidebar";
-import { createClient } from "@/lib/supabase/client";
 import { DeleteAccountModal } from "@/modules/account/components/delete-account-modal";
 import { ChangePasswordForm, TwoFactorSetup } from "@/modules/account/components";
 import {
@@ -73,7 +71,7 @@ import {
   type BillingRecord,
 } from "./billing-subscriptions-table";
 import {
-  getCompanyInvoices,
+  getCompanySettingsModalDataAction,
   updateCompanyAccountPhone,
   updateCompanyUsageModeAction,
 } from "@/modules/company/actions/settings";
@@ -293,109 +291,59 @@ export function CompanySettingsModal({
       if (leavesPref !== null) setNotifyLeaves(leavesPref === "true");
     }
 
-    const supabase = createClient();
     async function loadAccountData() {
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (user) {
-          const scopeRes = await getActiveCompanyContextAction();
-          const companyScopeId = scopeRes.success ? scopeRes.data.companyId : user.id;
+        const res = await getCompanySettingsModalDataAction();
+        if (!res.success || !res.data) return;
 
-          const [profileRes, companyRes, invoicesRes] = await Promise.all([
-            supabase
-              .from("profiles")
-              .select("full_name, email, role, whatsapp_number")
-              .eq("id", user.id)
-              .maybeSingle(),
-            supabase
-              .from("company_profiles")
-              .select("*")
-              .eq("id", companyScopeId)
-              .maybeSingle(),
-            supabase
-              .from("company_invoices")
-              .select("*")
-              .eq("company_id", companyScopeId)
-              .order("created_at", { ascending: false }),
-          ]);
+        const { companyId, account, company, invoices: rawInvoices } = res.data;
+        setActiveCompanyId(companyId);
 
-          const comp = companyRes.data;
-          setActiveCompanyId(comp?.id || companyScopeId);
+        setPhoneInput(account.phone);
+        setAccountInfo({
+          id: account.id,
+          name: account.name,
+          email: account.email,
+          phone: account.phone || "No registrado",
+        });
 
-          const resolvedPhone =
-            comp?.contact_phone ||
-            profileRes.data?.whatsapp_number ||
-            user.phone ||
-            "";
+        if (company) {
+          const plan = (company.subscriptionPlan as SubscriptionPlanId) || "basic";
+          setSubscriptionPlan(plan);
+          const planCfg = getSubscriptionPlan(plan);
+          setFeaturedAllowance(
+            company.featuredVacanciesAllowance ??
+              planCfg.featuredVacanciesAllowance
+          );
+          setFeaturedUsed(company.featuredVacanciesUsed);
+          setSubscriptionStatus(company.subscriptionStatus || "active");
+          setSubscriptionPeriodEnd(company.subscriptionPeriodEnd);
 
-          setPhoneInput(resolvedPhone);
-          setAccountInfo({
-            id: user.id,
-            name:
-              comp?.company_name ||
-              profileRes.data?.full_name ||
-              (user.user_metadata?.full_name as string) ||
-              "Mi Empresa",
-            email:
-              comp?.corporate_email ||
-              user.email ||
-              profileRes.data?.email ||
-              "",
-            phone: resolvedPhone || "No registrado",
+          setFiscalProfile({
+            rfc: company.rfc,
+            legalName: company.legalName,
+            entityType: company.entityType,
+            fiscalAddress: company.fiscalAddress,
+            corporateEmail: company.corporateEmail,
+            verificationStatus: company.verificationStatus,
           });
+          setLeaveApprovalMode(resolveApprovalMode(company.leaveApprovalConfig));
+          setPayrollImpactConfig(company.payrollImpactConfig ?? null);
+          setUsageMode(normalizeCompanyUsageMode(company.usageMode));
+        }
 
-          if (comp) {
-            const plan = (comp.subscription_plan as SubscriptionPlanId) || "basic";
-            setSubscriptionPlan(plan);
-            const planCfg = getSubscriptionPlan(plan);
-            setFeaturedAllowance(
-              comp.featured_vacancies_allowance ??
-                planCfg.featuredVacanciesAllowance
-            );
-            setFeaturedUsed(comp.featured_vacancies_used ?? 0);
-            setSubscriptionStatus(comp.subscription_status || "active");
-            setSubscriptionPeriodEnd(comp.subscription_period_end || null);
-
-            setFiscalProfile({
-              rfc: comp.rfc || "",
-              legalName: comp.legal_name || comp.company_name || "",
-              entityType: comp.entity_type || "",
-              fiscalAddress: comp.fiscal_address || "",
-              corporateEmail: comp.corporate_email || user.email || "",
-              verificationStatus: comp.verification_status || null,
-            });
-            setLeaveApprovalMode(
-              resolveApprovalMode(
-                (comp as { leave_approval_config?: unknown })
-                  .leave_approval_config
-              )
-            );
-            setPayrollImpactConfig(
-              (comp as { payroll_impact_config?: unknown })
-                .payroll_impact_config ?? null
-            );
-            setUsageMode(
-              normalizeCompanyUsageMode(
-                (comp as { usage_mode?: unknown }).usage_mode
-              )
-            );
-          }
-
-          if (invoicesRes.data && invoicesRes.data.length > 0) {
-            const formatted: BillingRecord[] = invoicesRes.data.map((inv: any) => ({
-              id: inv.id,
-              plan_name: inv.plan_name || "Plan K'anPro",
-              type: "Factura Fiscal",
-              amount: Number(inv.amount) || 0,
-              currency: inv.currency || "MXN",
-              status: inv.status || "PAGADO",
-              payment_method: inv.payment_method || "Tarjeta / SPEI",
-              created_at: inv.created_at || new Date().toISOString(),
-            }));
-            setInvoices(formatted);
-          }
+        if (rawInvoices.length > 0) {
+          const formatted: BillingRecord[] = rawInvoices.map((inv) => ({
+            id: inv.id,
+            plan_name: inv.plan_name || "Plan K'anPro",
+            type: "Factura Fiscal",
+            amount: Number(inv.amount) || 0,
+            currency: inv.currency || "MXN",
+            status: inv.status || "PAGADO",
+            payment_method: inv.payment_method || "Tarjeta / SPEI",
+            created_at: inv.created_at || new Date().toISOString(),
+          }));
+          setInvoices(formatted);
         }
       } catch (err) {
         console.error("Error loading account data:", err);

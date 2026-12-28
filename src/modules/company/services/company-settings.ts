@@ -3,7 +3,10 @@ import type { Database, Json } from "@/types/supabase";
 import type {
   BranchGeofenceInput,
 } from "../schemas/settings.schema";
-import type { CompanyUsageMode } from "../config/usage-mode";
+import {
+  normalizeCompanyUsageMode,
+  type CompanyUsageMode,
+} from "../config/usage-mode";
 import { getSubscriptionPlan } from "@/config/subscriptions";
 
 export interface CompanyInvoiceRecord {
@@ -22,6 +25,33 @@ export interface UpdateSubscriptionPlanResult {
   plan: "basic" | "pro" | "enterprise";
   planPrice: number;
   featuredAllowance: number;
+}
+
+export interface CompanySettingsModalSnapshot {
+  companyId: string;
+  account: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+  };
+  company: {
+    subscriptionPlan: string;
+    subscriptionStatus: string;
+    subscriptionPeriodEnd: string | null;
+    featuredVacanciesAllowance: number | null;
+    featuredVacanciesUsed: number;
+    rfc: string;
+    legalName: string;
+    entityType: string;
+    fiscalAddress: string;
+    corporateEmail: string;
+    verificationStatus: string | null;
+    leaveApprovalConfig: unknown;
+    payrollImpactConfig: unknown;
+    usageMode: unknown;
+  } | null;
+  invoices: CompanyInvoiceRecord[];
 }
 
 export class CompanySettingsService {
@@ -312,5 +342,183 @@ export class CompanySettingsService {
     }
 
     return { success: true, usageMode };
+  }
+
+  /**
+   * Obtiene el snapshot completo de cuenta, empresa y facturas para el modal de configuración.
+   */
+  static async getSettingsSnapshot(
+    supabase: SupabaseClient<Database>,
+    userId: string,
+    companyId: string,
+    fallback: { email?: string | null; fullName?: string | null; phone?: string | null } = {}
+  ): Promise<CompanySettingsModalSnapshot> {
+    const [profileRes, companyRes, invoicesRes] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("full_name, email, whatsapp_number")
+        .eq("id", userId)
+        .maybeSingle(),
+      supabase
+        .from("company_profiles")
+        .select(
+          "id, company_name, legal_name, rfc, entity_type, fiscal_address, corporate_email, contact_phone, verification_status, subscription_plan, subscription_status, subscription_period_end, featured_vacancies_allowance, featured_vacancies_used, leave_approval_config, payroll_impact_config, usage_mode"
+        )
+        .eq("id", companyId)
+        .maybeSingle(),
+      supabase
+        .from("company_invoices")
+        .select("id, company_id, plan_name, amount, currency, status, payment_method, created_at")
+        .eq("company_id", companyId)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    const comp = companyRes.data;
+    const resolvedCompanyId = comp?.id || companyId;
+    const resolvedPhone =
+      comp?.contact_phone ||
+      profileRes.data?.whatsapp_number ||
+      fallback.phone ||
+      "";
+
+    const invoices: CompanyInvoiceRecord[] = (invoicesRes.data ?? []).map((inv) => ({
+      id: inv.id,
+      company_id: inv.company_id,
+      plan_name: inv.plan_name || "Plan K'anPro",
+      amount: Number(inv.amount) || 0,
+      currency: inv.currency || "MXN",
+      status: inv.status || "PAGADO",
+      payment_method: inv.payment_method ?? "Tarjeta / SPEI",
+      created_at: inv.created_at || new Date().toISOString(),
+    }));
+
+    return {
+      companyId: resolvedCompanyId,
+      account: {
+        id: userId,
+        name:
+          comp?.company_name ||
+          profileRes.data?.full_name ||
+          fallback.fullName ||
+          "Mi Empresa",
+        email:
+          comp?.corporate_email ||
+          fallback.email ||
+          profileRes.data?.email ||
+          "",
+        phone: resolvedPhone,
+      },
+      company: comp
+        ? {
+            subscriptionPlan: comp.subscription_plan || "basic",
+            subscriptionStatus: comp.subscription_status || "active",
+            subscriptionPeriodEnd: comp.subscription_period_end || null,
+            featuredVacanciesAllowance: comp.featured_vacancies_allowance ?? null,
+            featuredVacanciesUsed: comp.featured_vacancies_used ?? 0,
+            rfc: comp.rfc || "",
+            legalName: comp.legal_name || comp.company_name || "",
+            entityType: comp.entity_type || "",
+            fiscalAddress: comp.fiscal_address || "",
+            corporateEmail: comp.corporate_email || fallback.email || "",
+            verificationStatus: comp.verification_status || null,
+            leaveApprovalConfig: comp.leave_approval_config ?? null,
+            payrollImpactConfig: comp.payroll_impact_config ?? null,
+            usageMode: comp.usage_mode ?? null,
+          }
+        : null,
+      invoices,
+    };
+  }
+
+  /**
+   * Carga los datos iniciales de la página de configuración general de la empresa.
+   */
+  static async getSettingsPageData(
+    supabase: SupabaseClient<Database>,
+    companyId: string,
+    userEmail: string
+  ) {
+    const [profileRes, vacanciesRes, invoicesRes] = await Promise.all([
+      supabase
+        .from("company_profiles")
+        .select("*")
+        .eq("id", companyId)
+        .maybeSingle(),
+      supabase
+        .from("vacancies")
+        .select("id, is_active")
+        .eq("company_id", companyId),
+      supabase
+        .from("company_invoices")
+        .select("*")
+        .eq("company_id", companyId)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    const p = profileRes.data;
+    const vacancies = vacanciesRes.data;
+    const invoices = invoicesRes.data ?? [];
+
+    const hasVacancies = Boolean(vacancies && vacancies.length > 0);
+    const hasActiveVacancies = Boolean(vacancies && vacancies.some((v) => v.is_active));
+    const initialPauseState = hasVacancies ? !hasActiveVacancies : false;
+
+    const initialProfile = {
+      id: companyId,
+      company_name: p?.company_name || "Mi Empresa",
+      credits_available: p?.credits_available ?? 0,
+      contact_channel: p?.contact_channel || "whatsapp",
+      logo_url: p?.logo_url || null,
+      description: p?.description || null,
+      phone: p?.contact_phone || null,
+      company_size: p?.company_size || null,
+      industry: p?.industry || null,
+      website_or_linkedin: p?.website_url || null,
+      whatsapp_number: p?.contact_phone || "",
+      subscription_plan: p?.subscription_plan || "basic",
+      subscription_status: p?.subscription_status || "active",
+      subscription_period_end: p?.subscription_period_end || null,
+      featured_vacancies_allowance: p?.featured_vacancies_allowance ?? 0,
+      featured_vacancies_used: p?.featured_vacancies_used ?? 0,
+      rfc: p?.rfc || null,
+      legal_name: p?.legal_name || null,
+      entity_type: p?.entity_type || null,
+      fiscal_address: p?.fiscal_address || null,
+      corporate_email: p?.corporate_email || userEmail || null,
+      verification_status: p?.verification_status || null,
+      usage_mode: normalizeCompanyUsageMode(p?.usage_mode),
+    };
+
+    return { initialProfile, initialPauseState, initialInvoices: invoices };
+  }
+
+  /**
+   * Carga las reglas laborales y el modo de aprobación de permisos para la página de Reglas.
+   */
+  static async getWorkRulesPageData(
+    supabase: SupabaseClient<Database>,
+    companyId: string
+  ): Promise<{
+    payrollImpactConfig: unknown;
+    leaveApprovalMode: "single_step" | "two_step";
+  }> {
+    const { data: profile } = await supabase
+      .from("company_profiles")
+      .select("payroll_impact_config, leave_approval_config")
+      .eq("id", companyId)
+      .maybeSingle();
+
+    const cfg = profile?.leave_approval_config;
+    const leaveApprovalMode =
+      cfg &&
+      typeof cfg === "object" &&
+      (cfg as { approvalMode?: string }).approvalMode === "two_step"
+        ? "two_step"
+        : "single_step";
+
+    return {
+      payrollImpactConfig: profile?.payroll_impact_config ?? null,
+      leaveApprovalMode,
+    };
   }
 }

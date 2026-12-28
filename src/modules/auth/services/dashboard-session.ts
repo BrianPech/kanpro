@@ -60,6 +60,8 @@ async function resolveDashboardSession() {
 
   let userName = "Invitado"
   let userInitials = "G"
+  let userEmail = ""
+  let userAvatarUrl = ""
   let role: "company" | "candidate" | "admin" = "candidate"
   let plan = "Plan Básico"
   let isImpersonated = false
@@ -71,14 +73,18 @@ async function resolveDashboardSession() {
   let activeCompanyId: string | undefined = undefined
   let activeCompanyRole: CompanyMemberRole | undefined = undefined
   let activeCompanyUsageMode: CompanyUsageMode = "laboral"
+  let activeCompanyVerified = false
 
   if (user) {
     // 1. Authoritative source of truth: database profile
     const { data: profile } = await supabase
       .from('profiles')
-      .select('role, full_name')
+      .select('role, full_name, email, avatar_url')
       .eq('id', user.id)
       .maybeSingle()
+
+    userEmail = user.email || profile?.email || ""
+    userAvatarUrl = profile?.avatar_url || (typeof user.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : "")
 
     // Determine role: strictly rely on database profile role
     if (profile?.role === "admin" || profile?.role === "company" || profile?.role === "candidate") {
@@ -137,7 +143,7 @@ async function resolveDashboardSession() {
       if (impersonationState.isImpersonating && impersonationState.targetUserId) {
         const { data: targetProfile } = await supabase
           .from('profiles')
-          .select('id, role, full_name, email')
+          .select('id, role, full_name, email, avatar_url')
           .eq('id', impersonationState.targetUserId)
           .maybeSingle()
 
@@ -149,6 +155,8 @@ async function resolveDashboardSession() {
           isImpersonated = true
           targetUserId = impersonationState.targetUserId
           role = effectiveRole
+          userEmail = effectiveEmail || userEmail
+          userAvatarUrl = targetProfile?.avatar_url || ""
 
           if (role === "admin") {
             plan = "Administrador"
@@ -216,6 +224,7 @@ async function resolveDashboardSession() {
           activeCompanyId = activeCompany.companyId
           activeCompanyRole = activeCompany.role
           activeCompanyUsageMode = activeCompany.usageMode ?? "laboral"
+          activeCompanyVerified = activeCompany.verificationStatus === "approved"
           if (role === "company") {
             plan = `Empresa • ${activeCompany.companyName}`
           }
@@ -253,6 +262,8 @@ async function resolveDashboardSession() {
   return {
     userName,
     userInitials,
+    userEmail,
+    userAvatarUrl,
     role,
     plan,
     isImpersonated,
@@ -264,6 +275,7 @@ async function resolveDashboardSession() {
     activeCompanyId,
     activeCompanyRole,
     activeCompanyUsageMode,
+    activeCompanyVerified,
   }
 }
 

@@ -317,23 +317,23 @@ export class CompanyEvaluationsService {
 
     // Mapeo de evaluaciones de desempeño 360
     const rawEvaluations = evaluationsRes.data || [];
-    const evaluations: EmployeeEvaluation[] = rawEvaluations.map((ev: any) => {
+    const parseStringArray = (val: unknown): string[] => {
+      if (Array.isArray(val)) return val.map(String);
+      if (typeof val === "string") {
+        try {
+          const parsed: unknown = JSON.parse(val);
+          return Array.isArray(parsed) ? parsed.map(String) : [val];
+        } catch {
+          return val.split(".").map((s) => s.trim()).filter(Boolean);
+        }
+      }
+      return [];
+    };
+
+    const evaluations: EmployeeEvaluation[] = rawEvaluations.map((ev) => {
       const linkedEmp = Array.isArray(ev.company_employees)
         ? ev.company_employees[0]
         : ev.company_employees;
-
-      const parseStringArray = (val: any): string[] => {
-        if (Array.isArray(val)) return val.map(String);
-        if (typeof val === "string") {
-          try {
-            const parsed = JSON.parse(val);
-            return Array.isArray(parsed) ? parsed.map(String) : [val];
-          } catch {
-            return val.split(".").map((s) => s.trim()).filter(Boolean);
-          }
-        }
-        return [];
-      };
 
       return {
         id: ev.id,
@@ -372,13 +372,13 @@ export class CompanyEvaluationsService {
 
     // Mapeo de encuestas NOM-035
     const rawNom035 = nom035Res.data || [];
-    const nom035Surveys: Nom035Survey[] = rawNom035.map((s: any) => ({
+    const nom035Surveys: Nom035Survey[] = rawNom035.map((s) => ({
       id: s.id,
       employeeId: s.employee_id,
       employeeName: s.employee_name || "Colaborador",
       jobTitle: s.job_title,
       department: s.department,
-      guideType: s.guide_type,
+      guideType: s.guide_type as Nom035Survey["guideType"],
       surveyDate: s.survey_date,
       environmentScore: Number(s.environment_score) || 0,
       activityFactorsScore: Number(s.activity_factors_score) || 0,

@@ -141,7 +141,8 @@ export interface CompanyContractsPageData {
 export async function getCompanyContractsPageData(
   supabase: SupabaseClient<Database>,
   companyId: string,
-  fallbackOwnerId: string
+  fallbackOwnerId: string,
+  injectedAdminClient?: SupabaseClient<Database>
 ): Promise<CompanyContractsPageData> {
   const [contractsRes, terminationsRes, activeEmpsRes, companyProfileRes] =
     await Promise.all([
@@ -247,7 +248,7 @@ export async function getCompanyContractsPageData(
   const rawTerminations = terminationsRes.data ?? [];
 
   // Enrich candidate CURP/RFC/address via authorized adminClient when company owns the contract/employee
-  const adminClient = getOptionalAdminClient();
+  const adminClient = injectedAdminClient ?? getOptionalAdminClient();
   const candidateIds = new Set<string>();
   for (const c of rawContracts) {
     const emp = Array.isArray(c.company_employees)

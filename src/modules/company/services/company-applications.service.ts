@@ -183,4 +183,32 @@ export class CompanyApplicationsService {
 
     return { contacted: true };
   }
+
+  static async getCompanyLegalRepName(
+    supabase: SupabaseClient<Database>,
+    companyId: string,
+    fallbackOwnerId?: string
+  ): Promise<string> {
+    if (!companyId) return "";
+
+    const { data: comp } = await supabase
+      .from("company_profiles")
+      .select("legal_rep_name, owner_id")
+      .eq("id", companyId)
+      .maybeSingle();
+
+    const directName = comp?.legal_rep_name?.trim() || "";
+    if (directName) return directName;
+
+    const ownerId = comp?.owner_id || fallbackOwnerId;
+    if (!ownerId) return "";
+
+    const { data: ownerProf } = await supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", ownerId)
+      .maybeSingle();
+
+    return ownerProf?.full_name?.trim() || "";
+  }
 }

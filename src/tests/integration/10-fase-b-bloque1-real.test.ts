@@ -483,14 +483,16 @@ describe("[REAL INTEGRATION] 10 - Fase B Bloque 1 (#5, #8, Adiciones A, B, C) co
       const docA = await companyVerificationService.uploadDocument(
         companyAId,
         "constancia_situacion_fiscal",
-        pdfA
+        pdfA,
+        ownerClient
       );
       uploadedProfileDocsPaths.push(docA.file_url);
 
       const docB = await companyVerificationService.uploadDocument(
         companyBId,
         "constancia_situacion_fiscal",
-        pdfB
+        pdfB,
+        ownerClient
       );
       uploadedProfileDocsPaths.push(docB.file_url);
 
@@ -502,8 +504,8 @@ describe("[REAL INTEGRATION] 10 - Fase B Bloque 1 (#5, #8, Adiciones A, B, C) co
       );
 
       // getCompanyVerificationServerData devuelve companyScopeId y documentos separados
-      const serverDataA = await getCompanyVerificationServerData(companyAId);
-      const serverDataB = await getCompanyVerificationServerData(companyBId);
+      const serverDataA = await getCompanyVerificationServerData(ownerClient, companyAId);
+      const serverDataB = await getCompanyVerificationServerData(ownerClient, companyBId);
 
       expect(serverDataA?.companyId).toBe(companyAId);
       expect(serverDataB?.companyId).toBe(companyBId);

@@ -477,4 +477,30 @@ export class CompanyAreasService {
 
     return { success: true, deletedName: dept.name };
   }
+
+  /**
+   * Lista empleados activos o en onboarding con cuenta vinculada elegibles como líderes de área.
+   */
+  static async getLeaderCandidates(
+    supabase: SupabaseClient<Database>,
+    companyId: string
+  ): Promise<Array<{ userId: string; fullName: string; jobTitle: string | null }>> {
+    const { data, error } = await supabase
+      .from("company_employees")
+      .select("employee_id, full_name, job_title")
+      .eq("company_id", companyId)
+      .in("status", ["active", "onboarding"])
+      .not("employee_id", "is", null)
+      .order("full_name", { ascending: true });
+
+    if (error) {
+      throw new Error("No se pudieron consultar los candidatos a líder de área.");
+    }
+
+    return (data ?? []).flatMap((e) =>
+      e.employee_id
+        ? [{ userId: e.employee_id, fullName: e.full_name, jobTitle: e.job_title ?? null }]
+        : []
+    );
+  }
 }

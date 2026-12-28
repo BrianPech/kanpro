@@ -9,6 +9,7 @@ import {
 import {
   provisionFacturapiOrgSchema,
   switchPacEnvironmentSchema,
+  uploadCompanyCsdSchema,
   type ProvisionFacturapiOrgInput,
   type SwitchPacEnvironmentInput,
 } from "../schemas/pac-multi-rfc.schema";
@@ -82,19 +83,24 @@ export async function provisionFacturapiOrgAction(
 export async function uploadCompanyCsdAction(
   formData: FormData
 ): Promise<ActionResult<CompanyPacPublicConfig>> {
+  const parsed = uploadCompanyCsdSchema.safeParse({
+    cerFile: formData.get("cerFile"),
+    keyFile: formData.get("keyFile"),
+    password: String(formData.get("password") ?? ""),
+  });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error:
+        parsed.error.issues[0]?.message ||
+        "Debes adjuntar ambos archivos del CSD (.cer y .key) y su contraseña.",
+    };
+  }
+
   const auth = await resolveAdminCompanyId("upload_company_csd");
   if (!auth.ok) return { success: false, error: auth.error };
 
-  const cerFile = formData.get("cerFile");
-  const keyFile = formData.get("keyFile");
-  const password = String(formData.get("password") ?? "");
-
-  if (!(cerFile instanceof File) || !(keyFile instanceof File)) {
-    return { success: false, error: "Debes adjuntar ambos archivos del CSD (.cer y .key)." };
-  }
-  if (!password.trim()) {
-    return { success: false, error: "Ingresa la contraseña de la llave privada (.key)." };
-  }
+  const { cerFile, keyFile, password } = parsed.data;
 
   try {
     const [cerBuf, keyBuf] = await Promise.all([cerFile.arrayBuffer(), keyFile.arrayBuffer()]);

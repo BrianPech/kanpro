@@ -17,6 +17,8 @@ export default async function CompanyDashboardLayout({
   const {
     userName,
     userInitials,
+    userEmail,
+    userAvatarUrl,
     role,
     plan,
     isImpersonated,
@@ -26,6 +28,7 @@ export default async function CompanyDashboardLayout({
     activeCompanyId,
     activeCompanyRole,
     activeCompanyUsageMode,
+    activeCompanyVerified,
   } = await getDashboardSession();
 
   if (role === "company" && (!userCompanies || userCompanies.length === 0)) {
@@ -62,6 +65,9 @@ export default async function CompanyDashboardLayout({
         activeCompanyRole={activeCompanyRole}
         userName={userName}
         userInitials={userInitials}
+        userEmail={userEmail}
+        userAvatarUrl={userAvatarUrl}
+        activeCompanyVerified={activeCompanyVerified}
       />
       <SidebarInset className="flex flex-1 h-full min-h-0 flex-col overflow-hidden">
         <CompanyTopbar

@@ -86,3 +86,23 @@ export const updateCompanyUsageModeSchema = z.object({
 });
 
 export type UpdateCompanyUsageModeInput = z.infer<typeof updateCompanyUsageModeSchema>;
+
+export const getCompanyBranchesSchema = z.object({
+  companyId: z.string().uuid("Identificador de empresa inválido."),
+});
+
+export type GetCompanyBranchesInput = z.infer<typeof getCompanyBranchesSchema>;
+
+export const updatePayrollImpactConfigEnvelopeSchema = z.object({
+  companyId: z.string().uuid().optional(),
+  payrollImpactConfig: z.unknown(),
+  leaveApprovalMode: z
+    .enum(["single_step", "two_step"], {
+      message: "Modo de aprobación de permisos inválido.",
+    })
+    .optional(),
+});
+
+export type UpdatePayrollImpactConfigEnvelope = z.infer<
+  typeof updatePayrollImpactConfigEnvelopeSchema
+>;
