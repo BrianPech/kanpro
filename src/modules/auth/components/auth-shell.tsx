@@ -6,6 +6,8 @@ interface AuthShellProps {
   headerLeft?: React.ReactNode;
   headerRight?: React.ReactNode;
   hideHeaderLogo?: boolean;
+  hideFooter?: boolean;
+  alignTop?: boolean;
   topAccent?: boolean;
   children: React.ReactNode;
 }
@@ -14,6 +16,8 @@ export function AuthShell({
   headerLeft,
   headerRight,
   hideHeaderLogo = false,
+  hideFooter = false,
+  alignTop = false,
   topAccent = false,
   children,
 }: AuthShellProps) {
@@ -66,42 +70,50 @@ export function AuthShell({
         {headerRight}
       </header>
 
-      {/* Área principal: centrado óptico ligeramente arriba; en pantallas pequeñas o con teclado abierto empieza desde arriba y permite scroll */}
-      <main className="relative z-10 w-full flex-1 flex flex-col items-center px-4 py-3 sm:py-10">
-        <div className="w-full flex flex-col items-center my-auto pb-6 sm:pb-10">
+      {/* Área principal */}
+      <main className="relative z-10 w-full flex-1 flex flex-col items-center px-4 py-2 sm:py-8">
+        <div
+          className={
+            alignTop
+              ? "w-full flex flex-col items-center pt-1 pb-8"
+              : "w-full flex flex-col items-center my-auto pb-6 sm:pb-10"
+          }
+        >
           {children}
         </div>
       </main>
 
       {/* Pie de página */}
-      <footer className="w-full flex flex-col sm:flex-row items-center justify-between gap-1 sm:gap-2 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-8 lg:px-12 text-xs leading-4 text-muted-foreground shrink-0">
-        <p className="font-normal">
-          © 2026 K&apos;anPro. México.
-        </p>
-        <nav
-          aria-label="Enlaces legales y soporte"
-          className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 sm:gap-5 font-normal text-muted-foreground"
-        >
-          <Link
-            href="/privacy"
-            className="min-h-10 inline-flex items-center px-1.5 hover:text-foreground hover:underline underline-offset-4 transition-colors"
+      {!hideFooter && (
+        <footer className="w-full flex flex-col sm:flex-row items-center justify-between gap-1 sm:gap-2 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-8 lg:px-12 text-xs leading-4 text-muted-foreground shrink-0">
+          <p className="font-normal">
+            © 2026 K&apos;anPro. México.
+          </p>
+          <nav
+            aria-label="Enlaces legales y soporte"
+            className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 sm:gap-5 font-normal text-muted-foreground"
           >
-            Aviso de privacidad
-          </Link>
-          <Link
-            href="/terms"
-            className="min-h-10 inline-flex items-center px-1.5 hover:text-foreground hover:underline underline-offset-4 transition-colors"
-          >
-            Términos
-          </Link>
-          <Link
-            href="/contact"
-            className="min-h-10 inline-flex items-center px-1.5 hover:text-foreground hover:underline underline-offset-4 transition-colors"
-          >
-            Soporte
-          </Link>
-        </nav>
-      </footer>
+            <Link
+              href="/privacy"
+              className="min-h-10 inline-flex items-center px-1.5 hover:text-foreground hover:underline underline-offset-4 transition-colors"
+            >
+              Aviso de privacidad
+            </Link>
+            <Link
+              href="/terms"
+              className="min-h-10 inline-flex items-center px-1.5 hover:text-foreground hover:underline underline-offset-4 transition-colors"
+            >
+              Términos
+            </Link>
+            <Link
+              href="/contact"
+              className="min-h-10 inline-flex items-center px-1.5 hover:text-foreground hover:underline underline-offset-4 transition-colors"
+            >
+              Soporte
+            </Link>
+          </nav>
+        </footer>
+      )}
     </div>
   );
 }

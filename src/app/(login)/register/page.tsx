@@ -8,7 +8,7 @@ export default function RegisterPage() {
     <AuthShell
       headerRight={
         <div className="flex items-center justify-end gap-1.5 text-[14px] leading-[20px]">
-          <span className="hidden xs:inline sm:inline text-muted-foreground font-normal whitespace-nowrap">
+          <span className="hidden sm:inline text-muted-foreground font-normal whitespace-nowrap">
             ¿Ya tienes cuenta?
           </span>
           <Link

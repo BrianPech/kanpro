@@ -5,12 +5,6 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useWatch } from "react-hook-form";
 import {
-  AsYouType,
-  getCountryCallingCode,
-  parsePhoneNumberFromString,
-  type CountryCode,
-} from "libphonenumber-js";
-import {
   ArrowLeft,
   Briefcase,
   Building2,
@@ -28,6 +22,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneNumberInput } from "@/components/shared/phone-number-input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -135,34 +130,6 @@ const CONTROL_CLASS =
 
 const LABEL_CLASS = "text-xs font-medium text-foreground";
 
-const PHONE_COUNTRIES: { code: CountryCode; label: string; flag: string }[] = [
-  { code: "MX", label: "México", flag: "🇲🇽" },
-  { code: "US", label: "Estados Unidos", flag: "🇺🇸" },
-  { code: "CA", label: "Canadá", flag: "🇨🇦" },
-  { code: "GT", label: "Guatemala", flag: "🇬🇹" },
-  { code: "BZ", label: "Belice", flag: "🇧🇿" },
-  { code: "CO", label: "Colombia", flag: "🇨🇴" },
-  { code: "AR", label: "Argentina", flag: "🇦🇷" },
-  { code: "CL", label: "Chile", flag: "🇨🇱" },
-  { code: "PE", label: "Perú", flag: "🇵🇪" },
-  { code: "ES", label: "España", flag: "🇪🇸" },
-];
-
-function extractNationalPhoneInput(raw: string, country: CountryCode): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  const parsed = parsePhoneNumberFromString(trimmed, country);
-  if (parsed?.nationalNumber) {
-    return new AsYouType(country).input(parsed.nationalNumber);
-  }
-  const callingCode = getCountryCallingCode(country);
-  const withoutPrefix = trimmed.startsWith(`+${callingCode}`)
-    ? trimmed.slice(callingCode.length + 1)
-    : trimmed;
-  const digits = withoutPrefix.replace(/\D/g, "");
-  return digits ? new AsYouType(country).input(digits) : "";
-}
-
 function extractSocialHandle(raw: string, domains: string[]): string {
   let clean = raw.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "");
   for (const domain of domains) {
@@ -247,19 +214,6 @@ export function CompanyProfileForm({
   const description = descriptionValue || "";
   const [isUploadingLogo, setIsUploadingLogo] = React.useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = React.useState(false);
-  const [phoneCountry, setPhoneCountry] = React.useState<CountryCode>(() => {
-    const initialRaw =
-      initialProfile?.phone ||
-      initialProfile?.contact_phone ||
-      initialProfile?.whatsapp_number ||
-      "";
-    const parsed = parsePhoneNumberFromString(initialRaw, "MX");
-    const detected = parsed?.country;
-    if (detected && PHONE_COUNTRIES.some((c) => c.code === detected)) {
-      return detected;
-    }
-    return "MX";
-  });
   const [activeSection, setActiveSection] = React.useState<
     "info" | "contact" | "location" | "preview" | null
   >(null);
@@ -1149,89 +1103,18 @@ export function CompanyProfileForm({
                       <label htmlFor="company_phone" className={LABEL_CLASS}>
                         WhatsApp
                       </label>
-                      <div
-                        className={cn(
-                          "flex h-12 sm:h-10 w-full items-stretch rounded-xl border border-input bg-background overflow-hidden focus-within:ring-2 focus-within:ring-ring focus-within:border-ring transition-shadow",
-                          errors.phone && "border-destructive focus-within:ring-destructive/30 focus-within:border-destructive"
-                        )}
-                      >
-                        <Select
-                          value={phoneCountry}
-                          onValueChange={(val) => {
-                            if (!val) return;
-                            const nextCountry = val as CountryCode;
-                            setPhoneCountry(nextCountry);
-                            const currentDigits = extractNationalPhoneInput(
-                              phone || "",
-                              phoneCountry
-                            ).replace(/\D/g, "");
-                            if (currentDigits) {
-                              const nextCode = getCountryCallingCode(nextCountry);
-                              setValue("phone", `+${nextCode}${currentDigits}`, {
-                                shouldValidate: true,
-                                shouldDirty: true,
-                              });
-                            }
-                          }}
-                        >
-                          <SelectTrigger
-                            aria-label="Código de país de WhatsApp"
-                            className="h-full data-[size=default]:h-full w-auto shrink-0 rounded-none border-0 border-r border-input bg-muted/40 hover:bg-muted/60 px-3 gap-1.5 text-sm font-medium text-foreground shadow-none focus-visible:ring-0 cursor-pointer"
-                          >
-                            <span className="whitespace-nowrap">
-                              {PHONE_COUNTRIES.find((c) => c.code === phoneCountry)?.flag}{" "}
-                              +{getCountryCallingCode(phoneCountry)}
-                            </span>
-                          </SelectTrigger>
-                          <SelectContent className="min-w-[220px]">
-                            {PHONE_COUNTRIES.map((c) => (
-                              <SelectItem key={c.code} value={c.code}>
-                                <span className="flex items-center gap-2">
-                                  <span>{c.flag}</span>
-                                  <span>{c.label}</span>
-                                  <span className="text-muted-foreground">
-                                    +{getCountryCallingCode(c.code)}
-                                  </span>
-                                </span>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <input
-                          id="company_phone"
-                          type="tel"
-                          inputMode="tel"
-                          autoComplete="tel-national"
-                          placeholder={phoneCountry === "MX" ? "999 000 0123" : "Número de teléfono"}
-                          value={extractNationalPhoneInput(phone || "", phoneCountry)}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            const trimmed = raw.trim();
-                            if (trimmed.startsWith("+")) {
-                              const parsed = parsePhoneNumberFromString(trimmed);
-                              if (
-                                parsed?.country &&
-                                PHONE_COUNTRIES.some((c) => c.code === parsed.country)
-                              ) {
-                                setPhoneCountry(parsed.country);
-                                setValue("phone", parsed.number, {
-                                  shouldValidate: true,
-                                  shouldDirty: true,
-                                });
-                                return;
-                              }
-                            }
-                            const digits = raw.replace(/\D/g, "");
-                            const callingCode = getCountryCallingCode(phoneCountry);
-                            setValue("phone", digits ? `+${callingCode}${digits}` : "", {
-                              shouldValidate: true,
-                              shouldDirty: true,
-                            });
-                          }}
-                          aria-invalid={Boolean(errors.phone)}
-                          className="h-full w-full min-w-0 bg-transparent px-3.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground outline-none"
-                        />
-                      </div>
+                      <PhoneNumberInput
+                        id="company_phone"
+                        value={phone || ""}
+                        invalid={Boolean(errors.phone)}
+                        onChange={(val) =>
+                          setValue("phone", val, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          })
+                        }
+                        className="bg-background"
+                      />
                       {errors.phone && (
                         <p className="text-xs font-medium text-destructive">
                           {errors.phone.message}

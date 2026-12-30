@@ -305,18 +305,21 @@ export class CompanyTenantService {
   async updateOwnerPersonalName(
     userId: string,
     fullName: string,
-    supabase: SupabaseClient<Database>
-  ): Promise<{ fullName: string }> {
+    supabase: SupabaseClient<Database>,
+    whatsappNumber?: string
+  ): Promise<{ fullName: string; whatsappNumber?: string }> {
     if (!userId) {
       throw new Error("Usuario no autenticado");
     }
 
     const newFullName = fullName.trim();
+    const cleanWhatsapp = whatsappNumber?.trim() || undefined;
 
     const { error: profileErr } = await supabase
       .from("profiles")
       .update({
         full_name: newFullName,
+        ...(cleanWhatsapp ? { whatsapp_number: cleanWhatsapp } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", userId);
@@ -330,13 +333,14 @@ export class CompanyTenantService {
         data: {
           full_name: newFullName,
           name: newFullName,
+          ...(cleanWhatsapp ? { whatsapp_number: cleanWhatsapp } : {}),
         },
       });
     } catch {
       // Ignorar fallback secundario si no tiene permisos
     }
 
-    return { fullName: newFullName };
+    return { fullName: newFullName, whatsappNumber: cleanWhatsapp };
   }
 }
 

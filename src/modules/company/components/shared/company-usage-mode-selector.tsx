@@ -31,8 +31,8 @@ export function CompanyUsageModeSelector({
   value,
   onChange,
   disabled = false,
-  label = "¿De qué forma vas a usar la plataforma?",
-  helperText = "Editable después en Configuración",
+  label = "¿Cómo usarás K'anPro?",
+  helperText = "Puedes cambiarlo después en Configuración",
   className,
 }: CompanyUsageModeSelectorProps) {
   return (

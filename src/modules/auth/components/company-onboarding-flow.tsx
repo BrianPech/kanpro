@@ -7,12 +7,19 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Gps01Icon, Location01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowLeft02Icon,
+  Building03Icon,
+  Gps01Icon,
+  Location01Icon,
+  UserIcon,
+} from "@hugeicons/core-free-icons";
 import { AlertCircle, CheckCircle2, ChevronLeft, Circle, Loader2, Search, X } from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Onboarding } from "@/components/ui/onboarding";
+import { PhoneNumberInput } from "@/components/shared/phone-number-input";
 import {
   updateOwnerNameSchema,
   type UpdateOwnerNameInput,
@@ -85,11 +92,13 @@ function formatLocationLabels(
 interface CompanyOnboardingFlowProps {
   initialStep?: 1 | 2;
   initialFullName?: string;
+  initialWhatsapp?: string;
 }
 
 export function CompanyOnboardingFlow({
   initialStep = 1,
   initialFullName = "",
+  initialWhatsapp = "",
 }: CompanyOnboardingFlowProps) {
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState<number>(initialStep);
@@ -107,9 +116,11 @@ export function CompanyOnboardingFlow({
     resolver: zodResolver(updateOwnerNameSchema),
     defaultValues: {
       fullName: initialFullName,
+      whatsappNumber: initialWhatsapp,
     },
     mode: "onTouched",
   });
+  const ownerWhatsappValue = ownerForm.watch("whatsappNumber") || "";
 
   const companyForm = useForm<CompanyOnboardingWorkspaceValues>({
     resolver: zodResolver(companyOnboardingWorkspaceSchema),
@@ -223,10 +234,11 @@ export function CompanyOnboardingFlow({
       setIsSavingName(true);
       const res = await updateOwnerPersonalNameAction({
         fullName: data.fullName,
+        whatsappNumber: data.whatsappNumber || "",
       });
 
       if (!res.success) {
-        toast.error("No se pudo guardar tu nombre", {
+        toast.error("No se pudo guardar tus datos", {
           description: res.error,
         });
         return;
@@ -237,7 +249,7 @@ export function CompanyOnboardingFlow({
       const msg =
         error instanceof Error
           ? error.message
-          : "Ocurrió un error al guardar tu nombre.";
+          : "Ocurrió un error al guardar tus datos.";
       toast.error("Error en onboarding", { description: msg });
     } finally {
       setIsSavingName(false);
@@ -298,250 +310,332 @@ export function CompanyOnboardingFlow({
       onValueChange={setCurrentStep}
       className="w-full border-0 bg-transparent rounded-none p-0 shadow-none"
     >
-      {/* ── PASO 1: Nombre del Dueño / Titular ── */}
+      {/* ── PASO 2 DE 4: Nombre del Dueño y WhatsApp ── */}
       <Onboarding.Step step={1}>
-        <div className="w-full max-w-[432px] mx-auto flex flex-col gap-5">
-          <div className="flex flex-col items-center text-center gap-2">
-            <p className="text-[14px] font-semibold leading-[20px] text-link">
-              Paso 1 de 3
-            </p>
-            <div
-              role="progressbar"
-              aria-valuenow={1}
-              aria-valuemin={1}
-              aria-valuemax={3}
-              aria-label="Progreso de configuración inicial"
-              className="w-full max-w-[160px] h-1.5 rounded-full bg-muted overflow-hidden"
-            >
-              <div className="h-full w-1/3 rounded-full bg-primary transition-all" />
+        <form
+          onSubmit={ownerForm.handleSubmit(onOwnerSubmit)}
+          className="w-full max-w-[432px] mx-auto min-h-[calc(100dvh-6rem)] sm:min-h-0 flex flex-col justify-between gap-6"
+          noValidate
+        >
+          <div className="flex flex-col gap-5">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                <span>Paso 2 de 4</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuenow={50}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Paso 2 de 4"
+                className="w-full h-1.5 rounded-full bg-muted overflow-hidden"
+              >
+                <div className="h-full w-2/4 rounded-full bg-primary transition-all" />
+              </div>
             </div>
-            <h1 className="text-[26px] sm:text-[32px] font-semibold leading-[34px] sm:leading-[40px] tracking-[-0.8px] text-foreground">
-              Completa tu perfil
-            </h1>
+
+            <div className="flex flex-col items-start text-left">
+              <h1 className="text-[26px] sm:text-[30px] font-semibold leading-tight tracking-[-0.6px] text-foreground">
+                Datos del dueño
+              </h1>
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label
+                  htmlFor="fullName"
+                  className="text-[14px] font-semibold leading-[20px] text-foreground"
+                >
+                  Nombre completo del dueño
+                </Label>
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground flex items-center"
+                  >
+                    <HugeiconsIcon icon={UserIcon} size={18} strokeWidth={1.75} />
+                  </span>
+                  <Input
+                    id="fullName"
+                    type="text"
+                    enterKeyHint="next"
+                    placeholder="Ej. Mariana Ruiz"
+                    autoComplete="name"
+                    disabled={isSavingName}
+                    aria-invalid={Boolean(ownerForm.formState.errors.fullName)}
+                    aria-describedby={
+                      ownerForm.formState.errors.fullName?.message
+                        ? "fullName-error"
+                        : undefined
+                    }
+                    className="h-[52px] rounded-[10px] border-input bg-card pl-11 pr-3.5 text-[16px] leading-[24px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+                    {...ownerForm.register("fullName")}
+                  />
+                </div>
+                {ownerForm.formState.errors.fullName?.message && (
+                  <p
+                    id="fullName-error"
+                    role="alert"
+                    className="flex items-start gap-1.5 text-xs font-medium text-destructive"
+                  >
+                    <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{ownerForm.formState.errors.fullName.message}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label
+                  htmlFor="ownerWhatsapp"
+                  className="text-[14px] font-semibold leading-[20px] text-foreground"
+                >
+                  WhatsApp
+                </Label>
+                <PhoneNumberInput
+                  id="ownerWhatsapp"
+                  value={ownerWhatsappValue}
+                  disabled={isSavingName}
+                  invalid={Boolean(ownerForm.formState.errors.whatsappNumber)}
+                  ariaDescribedBy={
+                    ownerForm.formState.errors.whatsappNumber?.message
+                      ? "ownerWhatsapp-error"
+                      : "ownerWhatsapp-help"
+                  }
+                  onChange={(val) =>
+                    ownerForm.setValue("whatsappNumber", val, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    })
+                  }
+                />
+                {ownerForm.formState.errors.whatsappNumber?.message ? (
+                  <p
+                    id="ownerWhatsapp-error"
+                    role="alert"
+                    className="flex items-start gap-1.5 text-xs font-medium text-destructive"
+                  >
+                    <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{ownerForm.formState.errors.whatsappNumber.message}</span>
+                  </p>
+                ) : (
+                  <p
+                    id="ownerWhatsapp-help"
+                    className="text-xs leading-4 text-muted-foreground"
+                  >
+                    Opcional. Úsalo para avisos importantes de tu cuenta.
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
 
-          <form
-            onSubmit={ownerForm.handleSubmit(onOwnerSubmit)}
-            className="w-full flex flex-col gap-5"
-            noValidate
-          >
-            <div className="flex flex-col gap-1.5">
-              <Label
-                htmlFor="fullName"
-                className="text-[14px] font-semibold leading-[20px] text-foreground"
-              >
-                Nombre completo del dueño
-              </Label>
-              <Input
-                id="fullName"
-                type="text"
-                enterKeyHint="next"
-                placeholder="Ej. Mariana Ruiz"
-                autoComplete="name"
-                aria-invalid={Boolean(ownerForm.formState.errors.fullName)}
-                aria-describedby={
-                  ownerForm.formState.errors.fullName?.message
-                    ? "fullName-error"
-                    : undefined
-                }
-                className="h-14 rounded-[8px] border-input bg-card px-4 text-[16px] leading-[24px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
-                {...ownerForm.register("fullName")}
-              />
-              {ownerForm.formState.errors.fullName?.message && (
-                <p
-                  id="fullName-error"
-                  role="alert"
-                  className="flex items-start gap-1.5 text-[13px] font-medium leading-[18px] text-destructive"
-                >
-                  <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{ownerForm.formState.errors.fullName.message}</span>
-                </p>
-              )}
-            </div>
-
+          <div className="pb-[env(safe-area-inset-bottom,0px)]">
             <Button
               type="submit"
               disabled={isSavingName}
-              className="w-full h-12 rounded-[8px] bg-primary text-primary-foreground hover:bg-primary-hover text-[15px] font-semibold leading-[20px] cursor-pointer gap-2 transition-colors"
+              className="w-full h-12 rounded-[10px] bg-primary text-primary-foreground hover:bg-primary-hover text-[15px] font-semibold leading-[20px] cursor-pointer gap-2 transition-colors"
             >
               {isSavingName ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  <span>Guardando...</span>
+                  <span>Guardando…</span>
                 </>
               ) : (
                 <span>Continuar</span>
               )}
             </Button>
-          </form>
-        </div>
+          </div>
+        </form>
       </Onboarding.Step>
 
-      {/* ── PASO 2: Nombre de la empresa y regla inicial ── */}
+      {/* ── PASO 3 DE 4: Tu empresa y modo de uso ── */}
       <Onboarding.Step step={2}>
-        <div className="w-full max-w-[480px] mx-auto flex flex-col gap-5">
-          <div className="flex flex-col items-center text-center gap-2">
-            <p className="text-[14px] font-semibold leading-[20px] text-link">
-              Paso 2 de 3
-            </p>
-            <div
-              role="progressbar"
-              aria-valuenow={2}
-              aria-valuemin={1}
-              aria-valuemax={3}
-              aria-label="Progreso de configuración inicial"
-              className="w-full max-w-[160px] h-1.5 rounded-full bg-muted overflow-hidden"
-            >
-              <div className="h-full w-2/3 rounded-full bg-primary transition-all" />
-            </div>
-            <h1 className="text-[26px] sm:text-[32px] font-semibold leading-[34px] sm:leading-[40px] tracking-[-0.8px] text-foreground">
-              Cuéntanos sobre tu empresa
-            </h1>
-          </div>
-
-          <div className="w-full flex flex-col gap-5">
-            {/* Nombre de la empresa */}
-            <div className="flex flex-col gap-1.5">
-              <Label
-                htmlFor="company_name"
-                className="text-[14px] font-semibold leading-[20px] text-foreground"
-              >
-                Nombre de la empresa
-              </Label>
-              <Input
-                id="company_name"
-                type="text"
-                enterKeyHint="next"
-                placeholder="Ej. Hotel Tierra Maya"
-                aria-invalid={Boolean(companyForm.formState.errors.company_name)}
-                aria-describedby={
-                  companyForm.formState.errors.company_name?.message
-                    ? "company_name-error"
-                    : undefined
-                }
-                className="h-14 rounded-[8px] border-input bg-card px-4 text-[16px] leading-[24px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
-                {...companyForm.register("company_name")}
-              />
-              {companyForm.formState.errors.company_name?.message && (
-                <p
-                  id="company_name-error"
-                  role="alert"
-                  className="flex items-start gap-1.5 text-[13px] font-medium leading-[18px] text-destructive"
+        <div className="w-full max-w-[480px] mx-auto min-h-[calc(100dvh-6rem)] sm:min-h-0 flex flex-col justify-between gap-6">
+          <div className="flex flex-col gap-5">
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(1)}
+                  aria-label="Volver al paso anterior"
+                  className="-ml-2 inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-foreground/80 hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{companyForm.formState.errors.company_name.message}</span>
-                </p>
+                  <HugeiconsIcon
+                    icon={ArrowLeft02Icon}
+                    size={20}
+                    strokeWidth={1.8}
+                    aria-hidden="true"
+                  />
+                </button>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Paso 3 de 4
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuenow={75}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Paso 3 de 4"
+                className="w-full h-1.5 rounded-full bg-muted overflow-hidden"
+              >
+                <div className="h-full w-3/4 rounded-full bg-primary transition-all" />
+              </div>
+            </div>
+
+            <div className="flex flex-col items-start text-left">
+              <h1 className="text-[26px] sm:text-[30px] font-semibold leading-tight tracking-[-0.6px] text-foreground">
+                Tu empresa
+              </h1>
+            </div>
+
+            <div className="w-full flex flex-col gap-5">
+              {/* Nombre de la empresa */}
+              <div className="flex flex-col gap-1.5">
+                <Label
+                  htmlFor="company_name"
+                  className="text-[14px] font-semibold leading-[20px] text-foreground"
+                >
+                  Nombre
+                </Label>
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground flex items-center"
+                  >
+                    <HugeiconsIcon
+                      icon={Building03Icon}
+                      size={18}
+                      strokeWidth={1.75}
+                    />
+                  </span>
+                  <Input
+                    id="company_name"
+                    type="text"
+                    enterKeyHint="next"
+                    placeholder="Ej. Hotel Tierra Maya"
+                    aria-invalid={Boolean(companyForm.formState.errors.company_name)}
+                    aria-describedby={
+                      companyForm.formState.errors.company_name?.message
+                        ? "company_name-error"
+                        : undefined
+                    }
+                    className="h-[52px] rounded-[10px] border-input bg-card pl-11 pr-3.5 text-[16px] leading-[24px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+                    {...companyForm.register("company_name")}
+                  />
+                </div>
+                {companyForm.formState.errors.company_name?.message && (
+                  <p
+                    id="company_name-error"
+                    role="alert"
+                    className="flex items-start gap-1.5 text-xs font-medium text-destructive"
+                  >
+                    <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{companyForm.formState.errors.company_name.message}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Modo de uso de la plataforma: Operativa vs Laboral */}
+              <CompanyUsageModeSelector
+                value={usageModeValue}
+                onChange={(nextMode) =>
+                  companyForm.setValue("usage_mode", nextMode, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }
+              />
+
+              {/* Regla inicial: flujo de aprobación de vacaciones (solo en modo Laboral) */}
+              {usageModeValue === "laboral" && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <Label className="text-[14px] font-semibold leading-[20px] text-foreground">
+                      Aprobación de vacaciones
+                    </Label>
+                    <span className="text-xs text-muted-foreground">
+                      Puedes cambiarlo después en Reglas
+                    </span>
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="Aprobación de vacaciones"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                  >
+                    {[
+                      {
+                        value: "single_step" as const,
+                        title: "1 paso (RH directo)",
+                        desc: "Recomendado: aprobación inmediata por RH.",
+                      },
+                      {
+                        value: "two_step" as const,
+                        title: "2 pasos (Líder → RH)",
+                        desc: "Requiere Vo.Bo. previo del líder de área.",
+                      },
+                    ].map((opt) => {
+                      const selected =
+                        (companyForm.watch("leave_approval_mode") || "single_step") ===
+                        opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() =>
+                            companyForm.setValue("leave_approval_mode", opt.value, {
+                              shouldDirty: true,
+                            })
+                          }
+                          className={
+                            selected
+                              ? "min-h-14 flex items-start gap-3 text-left rounded-[12px] border-2 border-primary bg-primary/5 p-3.5 cursor-pointer transition-colors"
+                              : "min-h-14 flex items-start gap-3 text-left rounded-[12px] border border-border bg-card p-3.5 hover:border-border/80 cursor-pointer transition-colors"
+                          }
+                        >
+                          {selected ? (
+                            <CheckCircle2
+                              className="size-5 text-primary shrink-0 mt-0.5"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Circle
+                              className="size-5 text-muted-foreground shrink-0 mt-0.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-[14px] font-semibold leading-[20px] text-foreground">
+                              {opt.title}
+                            </div>
+                            <div className="text-xs leading-[16px] text-muted-foreground mt-0.5">
+                              {opt.desc}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </div>
+          </div>
 
-            {/* Modo de uso de la plataforma: Operativa vs Laboral */}
-            <CompanyUsageModeSelector
-              value={usageModeValue}
-              onChange={(nextMode) =>
-                companyForm.setValue("usage_mode", nextMode, {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                })
+          <div className="pb-[env(safe-area-inset-bottom,0px)]">
+            <Button
+              type="button"
+              onClick={() => void handleContinueToLocation()}
+              disabled={!canProceedCompanyInfo}
+              className={
+                canProceedCompanyInfo
+                  ? "w-full h-12 rounded-[10px] bg-primary text-primary-foreground hover:bg-primary-hover text-[15px] font-semibold leading-[20px] cursor-pointer gap-2 transition-colors"
+                  : "w-full h-12 rounded-[10px] border border-border bg-muted text-foreground/60 text-[15px] font-semibold leading-[20px] opacity-100"
               }
-            />
-
-            {/* Regla inicial: flujo de aprobación de vacaciones (solo en modo Laboral) */}
-            {usageModeValue === "laboral" && (
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <Label className="text-[14px] font-semibold leading-[20px] text-foreground">
-                    Aprobación de vacaciones
-                  </Label>
-                  <span className="text-xs text-muted-foreground">
-                    Editable después en Reglas
-                  </span>
-                </div>
-                <div
-                  role="radiogroup"
-                  aria-label="Aprobación de vacaciones"
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-                >
-                  {[
-                    {
-                      value: "single_step" as const,
-                      title: "1 paso (RH directo)",
-                      desc: "Recomendado: aprobación inmediata por RH.",
-                    },
-                    {
-                      value: "two_step" as const,
-                      title: "2 pasos (Líder → RH)",
-                      desc: "Requiere Vo.Bo. previo del líder de área.",
-                    },
-                  ].map((opt) => {
-                    const selected =
-                      (companyForm.watch("leave_approval_mode") || "single_step") ===
-                      opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() =>
-                          companyForm.setValue("leave_approval_mode", opt.value, {
-                            shouldDirty: true,
-                          })
-                        }
-                        className={
-                          selected
-                            ? "min-h-14 flex items-start gap-3 text-left rounded-[12px] border-2 border-primary bg-primary/5 p-3.5 cursor-pointer transition-colors"
-                            : "min-h-14 flex items-start gap-3 text-left rounded-[12px] border border-border bg-card p-3.5 hover:border-border/80 cursor-pointer transition-colors"
-                        }
-                      >
-                        {selected ? (
-                          <CheckCircle2
-                            className="size-5 text-primary shrink-0 mt-0.5"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Circle
-                            className="size-5 text-muted-foreground shrink-0 mt-0.5"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-[14px] font-semibold leading-[20px] text-foreground">
-                            {opt.title}
-                          </div>
-                          <div className="text-xs leading-[16px] text-muted-foreground mt-0.5">
-                            {opt.desc}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-col gap-2 pt-1">
-              <Button
-                type="button"
-                onClick={() => void handleContinueToLocation()}
-                disabled={!canProceedCompanyInfo}
-                className={
-                  canProceedCompanyInfo
-                    ? "w-full h-12 rounded-[8px] bg-primary text-primary-foreground hover:bg-primary-hover text-[15px] font-semibold leading-[20px] cursor-pointer gap-2 transition-colors"
-                    : "w-full h-12 rounded-[8px] bg-muted text-muted-foreground text-[15px] font-semibold leading-[20px] opacity-100"
-                }
-              >
-                <span>Continuar a ubicación</span>
-              </Button>
-
-              <button
-                type="button"
-                onClick={() => setCurrentStep(1)}
-                className="min-h-12 w-full inline-flex items-center justify-center gap-1.5 text-[14px] font-semibold leading-[20px] text-link hover:underline underline-offset-4 transition-colors cursor-pointer rounded-[8px]"
-              >
-                <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
-                <span>Volver</span>
-              </button>
-            </div>
+            >
+              <span>Continuar</span>
+            </Button>
           </div>
         </div>
       </Onboarding.Step>
@@ -568,10 +662,10 @@ export function CompanyOnboardingFlow({
             {/* Progreso lineal M3 */}
             <div
               role="progressbar"
-              aria-valuenow={3}
-              aria-valuemin={1}
-              aria-valuemax={3}
-              aria-label="Paso 3 de 3: Ubicación de tu empresa"
+              aria-valuenow={100}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Paso 4 de 4: Ubicación de tu empresa"
               className="mx-auto w-full max-w-[200px] h-1 rounded-full bg-background/70 backdrop-blur-sm overflow-hidden shadow-xs"
             >
               <div className="h-full w-full rounded-full bg-primary" />
@@ -699,7 +793,7 @@ export function CompanyOnboardingFlow({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold text-link">
-                    Paso 3 de 3 · Ubicación de tu empresa
+                    Paso 4 de 4 · Ubicación de tu empresa
                   </p>
                   <p className="text-[15px] font-semibold leading-[20px] text-foreground truncate mt-0.5">
                     {locationValue || "Toca el mapa para colocar el pin"}

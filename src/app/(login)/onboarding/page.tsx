@@ -28,7 +28,7 @@ export default async function OnboardingPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, full_name")
+    .select("role, full_name, whatsapp_number")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -59,10 +59,11 @@ export default async function OnboardingPage() {
   const initialStep: 1 | 2 = hasValidName ? 2 : 1;
 
   return (
-    <AuthShell>
+    <AuthShell hideHeaderLogo hideFooter alignTop topAccent>
       <CompanyOnboardingFlow
         initialStep={initialStep}
         initialFullName={hasValidName ? rawName : ""}
+        initialWhatsapp={profile?.whatsapp_number || ""}
       />
     </AuthShell>
   );

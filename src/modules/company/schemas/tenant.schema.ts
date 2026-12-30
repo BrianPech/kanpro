@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidPhoneNumber } from "libphonenumber-js";
 import { COMPANY_USAGE_MODES } from "../config/usage-mode";
 
 export const companyUsageModeSchema = z.enum(COMPANY_USAGE_MODES, {
@@ -56,6 +57,18 @@ export const updateOwnerNameSchema = z.object({
     .trim()
     .min(2, "El nombre debe tener al menos 2 caracteres")
     .max(100, "El nombre no puede exceder 100 caracteres"),
+  whatsappNumber: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(""))
+    .refine(
+      (val) => {
+        if (!val) return true;
+        return isValidPhoneNumber(val, "MX");
+      },
+      { message: "Ingresa un número de WhatsApp válido" }
+    ),
 });
 
 export type UpdateOwnerNameInput = z.infer<typeof updateOwnerNameSchema>;

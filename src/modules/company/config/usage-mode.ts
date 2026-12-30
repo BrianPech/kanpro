@@ -9,14 +9,13 @@ export const COMPANY_USAGE_MODE_OPTIONS: readonly {
   {
     value: "operativa",
     title: "Operativa",
-    description:
-      "Para negocios que buscan organizar sus operaciones y administrar a sus empleados.",
+    description: "Vacantes, postulaciones, empleados y asistencia.",
   },
   {
     value: "laboral",
     title: "Laboral",
     description:
-      "Para empresas que necesitan herramientas adicionales de administración y seguimiento laboral.",
+      "Todo lo de Operativa + contratos, vacaciones, nómina e incidencias.",
   },
 ] as const;
 

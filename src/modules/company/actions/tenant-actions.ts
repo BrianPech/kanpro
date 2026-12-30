@@ -159,7 +159,8 @@ export async function updateOwnerPersonalNameAction(
     const result = await companyTenantService.updateOwnerPersonalName(
       user.id,
       parsed.data.fullName,
-      supabase
+      supabase,
+      parsed.data.whatsappNumber || undefined
     );
 
     revalidatePath("/dashboard/company", "layout");

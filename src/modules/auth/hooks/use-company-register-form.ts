@@ -18,6 +18,7 @@ export function useCompanyRegisterForm() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const credentialsForm = useForm<CompanyCredentialsValues>({
     resolver: zodResolver(companyCredentialsSchema),
@@ -31,6 +32,7 @@ export function useCompanyRegisterForm() {
   const onRegisterSubmit: SubmitHandler<CompanyCredentialsValues> = async (
     data
   ) => {
+    setSubmitError(null);
     try {
       setIsSubmitting(true);
       const response = await authService.signUpCompany({
@@ -61,9 +63,7 @@ export function useCompanyRegisterForm() {
           : typeof error === "string"
             ? error
             : "No se pudo crear la cuenta de empresa.";
-      toast.error("Error al registrar", {
-        description: errorMessage,
-      });
+      setSubmitError(errorMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -71,8 +71,10 @@ export function useCompanyRegisterForm() {
 
   return {
     credentialsRegister: credentialsForm.register,
+    credentialsControl: credentialsForm.control,
     credentialsErrors: credentialsForm.formState.errors,
     isSubmitting,
+    submitError,
     showPassword,
     setShowPassword,
     handleRegisterSubmit: credentialsForm.handleSubmit(onRegisterSubmit),
