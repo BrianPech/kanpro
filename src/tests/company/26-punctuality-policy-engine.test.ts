@@ -152,7 +152,12 @@ describe("Tarea 1: Puntualidad, acumulación de retardos, reinicio y salidas ant
       incidents: makeDelays(["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"]),
       attendance: [{ work_date: "2026-11-17", status: "retardo" }],
       monthlySalary: 15000,
-      config: { delaysPerAbsence: 3, resetPeriod: "quincenal", seventhDayMode: "ninguno" },
+      config: {
+        delaysPerAbsence: 3,
+        delayDeductionDays: 1,
+        resetPeriod: "quincenal",
+        seventhDayMode: "ninguno",
+      },
       targetDateISO: "2026-11-22",
     });
 

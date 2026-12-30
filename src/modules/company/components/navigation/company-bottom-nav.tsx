@@ -21,11 +21,17 @@ import { CompanySettingsModal } from "../company-settings-dialog";
 export interface CompanyBottomNavProps {
   enabledModules?: string[];
   usageMode?: CompanyUsageMode;
+  companyName?: string;
+  companyLogoUrl?: string | null;
+  companyVerified?: boolean;
 }
 
 export function CompanyBottomNav({
   enabledModules,
   usageMode,
+  companyName,
+  companyLogoUrl,
+  companyVerified,
 }: CompanyBottomNavProps) {
   const pathname = usePathname();
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
@@ -248,6 +254,9 @@ export function CompanyBottomNav({
         onOpenSettings={() => setIsSettingsOpen(true)}
         enabledModules={enabledModules}
         usageMode={usageMode}
+        companyName={companyName}
+        companyLogoUrl={companyLogoUrl}
+        companyVerified={companyVerified}
       />
 
       {/* Modal de Configuración desacoplado */}

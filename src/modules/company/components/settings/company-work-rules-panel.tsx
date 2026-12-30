@@ -44,10 +44,12 @@ import type {
 } from "../../types/company-policies";
 import type { LeaveApprovalMode } from "../../strategies/leave-approval.strategy";
 import { updatePayrollImpactConfigAction } from "../../actions/settings";
+import { MobileWorkRulesView } from "./mobile-work-rules-view";
 
 const DELAY_DEDUCTION_LABELS: Record<string, string> = {
-  "1": "1 día completo",
+  "0": "Sin descuento (solo registro)",
   "0.5": "0.5 (medio día)",
+  "1": "1 día completo",
 };
 
 const PERIODICITY_LABELS: Record<string, string> = {
@@ -114,12 +116,12 @@ export interface WorkRulesPreset {
 export const WORK_RULES_PRESETS: readonly WorkRulesPreset[] = [
   {
     id: "estandar",
-    label: "Estándar (LFT)",
-    summary: "10 min tolerancia · 3 retardos = 1 día · quincenal · 7° día proporcional",
+    label: "Estándar",
+    summary: "15 min tolerancia · solo registro de retardos (Art. 107 LFT) · quincenal · 7° día proporcional",
     patch: {
-      toleranceMinutes: 10,
+      toleranceMinutes: 15,
       delaysPerAbsence: 3,
-      delayDeductionDays: 1,
+      delayDeductionDays: 0,
       resetPeriod: "quincenal",
       seventhDayMode: "proporcional",
     },
@@ -127,11 +129,11 @@ export const WORK_RULES_PRESETS: readonly WorkRulesPreset[] = [
   {
     id: "flexible",
     label: "Flexible",
-    summary: "15 min tolerancia · 3 retardos = ½ día · mensual · 7° día proporcional",
+    summary: "15 min tolerancia · solo registro de retardos · mensual · 7° día proporcional",
     patch: {
       toleranceMinutes: 15,
       delaysPerAbsence: 3,
-      delayDeductionDays: 0.5,
+      delayDeductionDays: 0,
       resetPeriod: "mensual",
       seventhDayMode: "proporcional",
     },
@@ -139,7 +141,7 @@ export const WORK_RULES_PRESETS: readonly WorkRulesPreset[] = [
   {
     id: "estricta",
     label: "Estricta",
-    summary: "5 min tolerancia · 2 retardos = 1 día · semanal · 7° día completo",
+    summary: "5 min tolerancia · 2 retardos = 1 día (requiere revisión legal) · semanal · 7° día completo",
     patch: {
       toleranceMinutes: 5,
       delaysPerAbsence: 2,
@@ -283,7 +285,21 @@ export function CompanyWorkRulesPanel({
     config.payrollPeriodicity;
 
   return (
-    <div className="flex flex-col gap-6 w-full">
+    <>
+      <MobileWorkRulesView
+        config={config}
+        setConfig={setConfig}
+        approvalMode={approvalMode}
+        setApprovalMode={setApprovalMode}
+        presets={WORK_RULES_PRESETS}
+        activePresetId={activePresetId}
+        onApplyPreset={applyPreset}
+        hasUnsavedChanges={hasUnsavedChanges}
+        isSaving={isSaving}
+        onSave={handleSave}
+      />
+
+      <div className="hidden md:flex flex-col gap-6 w-full">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -422,12 +438,23 @@ export function CompanyWorkRulesPanel({
                   </p>
                 </div>
                 <p className="rounded-lg bg-muted/50 border border-border/60 px-3 py-2 text-xs text-foreground">
-                  Regla activa: después de{" "}
-                  <strong className="tabular-nums">{config.toleranceMinutes} min</strong>{" "}
-                  de tolerancia, cada{" "}
-                  <strong className="tabular-nums">{config.delaysPerAbsence} retardos</strong>{" "}
-                  (reinicio <strong>{resetLabel}</strong>) descuentan{" "}
-                  <strong>{deductionLabel}</strong>.
+                  {config.delayDeductionDays === 0 ? (
+                    <>
+                      Regla activa: después de{" "}
+                      <strong className="tabular-nums">{config.toleranceMinutes} min</strong>{" "}
+                      de tolerancia, los retardos son{" "}
+                      <strong>solo registro sin descuento salarial</strong> (Art. 107 LFT).
+                    </>
+                  ) : (
+                    <>
+                      Regla activa: después de{" "}
+                      <strong className="tabular-nums">{config.toleranceMinutes} min</strong>{" "}
+                      de tolerancia, cada{" "}
+                      <strong className="tabular-nums">{config.delaysPerAbsence} retardos</strong>{" "}
+                      (reinicio <strong>{resetLabel}</strong>) descuentan{" "}
+                      <strong>{deductionLabel}</strong>. Valídalo con un abogado laboral (Art. 107 LFT).
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -496,15 +523,17 @@ export function CompanyWorkRulesPanel({
                   </SettingRow>
 
                   <SettingRow
-                    label="Días descontados"
-                    description="Equivalente de descuento aplicado al alcanzar el límite de retardos."
+                    label="Efecto de retardos"
+                    description="Por Art. 107 LFT no se recomiendan descuentos automáticos por retardos sin validación legal."
                   >
                     <Select
                       value={String(config.delayDeductionDays)}
                       onValueChange={(val) =>
                         setConfig((prev) => ({
                           ...prev,
-                          delayDeductionDays: (val === "0.5" ? 0.5 : 1) as DelayDeductionDays,
+                          delayDeductionDays: (
+                            val === "0" ? 0 : val === "0.5" ? 0.5 : 1
+                          ) as DelayDeductionDays,
                         }))
                       }
                     >
@@ -515,8 +544,9 @@ export function CompanyWorkRulesPanel({
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="1">1 día completo</SelectItem>
+                        <SelectItem value="0">Sin descuento (solo registro)</SelectItem>
                         <SelectItem value="0.5">0.5 (medio día)</SelectItem>
+                        <SelectItem value="1">1 día completo</SelectItem>
                       </SelectContent>
                     </Select>
                   </SettingRow>
@@ -1308,7 +1338,9 @@ export function CompanyWorkRulesPanel({
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Conversión retardos</dt>
                   <dd className="font-medium text-foreground tabular-nums">
-                    {config.delaysPerAbsence} ret. = {config.delayDeductionDays}d
+                    {config.delayDeductionDays === 0
+                      ? "Solo registro"
+                      : `${config.delaysPerAbsence} ret. = ${config.delayDeductionDays}d`}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -1353,5 +1385,6 @@ export function CompanyWorkRulesPanel({
         </div>
       </div>
     </div>
+    </>
   );
 }

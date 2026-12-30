@@ -110,6 +110,9 @@ export default async function CompanyDashboardLayout({
       <CompanyBottomNav
         enabledModules={enabledCompanyModules}
         usageMode={activeCompanyUsageMode}
+        companyName={activeCompany?.companyName}
+        companyLogoUrl={activeCompany?.logoUrl}
+        companyVerified={activeCompanyVerified}
       />
     </SidebarProvider>
   );

@@ -6,7 +6,7 @@ import type { IncidentCategory } from "../types/incidents";
 import { getMexicoDateISO, parseMexicoCalendarDate } from "@/lib/formatters";
 
 export type { SeventhDayMode };
-export type DelayDeductionDays = 0.5 | 1;
+export type DelayDeductionDays = 0 | 0.5 | 1;
 export type DelayResetPeriod = "semanal" | "catorcenal" | "quincenal" | "mensual";
 
 export interface PayrollImpactScope {
@@ -50,7 +50,8 @@ export const DEFAULT_PAYROLL_IMPACT_SCOPE: PayrollImpactScope = {
 
 export const DEFAULT_PAYROLL_IMPACT_CONFIG: PayrollImpactConfig = {
   delaysPerAbsence: 3,
-  delayDeductionDays: 1,
+  // Art. 107 LFT prohíbe multas salariales: por defecto los retardos son solo registro sin descuento económico.
+  delayDeductionDays: 0,
   toleranceMinutes: 15,
   resetPeriod: "quincenal",
   seventhDayMode: "proporcional",
@@ -120,19 +121,23 @@ export class UnjustifiedAbsenceImpact implements IncidentPayrollImpactStrategy {
 export class DelayAccumulationImpact implements IncidentPayrollImpactStrategy {
   constructor(
     private readonly delaysPerAbsence: number,
-    private readonly delayDeductionDays: DelayDeductionDays = 1,
+    private readonly delayDeductionDays: DelayDeductionDays = 0,
     private readonly seventhDayMode: SeventhDayMode = "proporcional"
   ) {
     if (!Number.isInteger(delaysPerAbsence) || delaysPerAbsence < 1) {
       throw new Error("Los retardos por falta deben ser un entero mayor o igual a 1.");
     }
-    if (delayDeductionDays !== 0.5 && delayDeductionDays !== 1) {
-      throw new Error("Los días de descuento por acumulación deben ser 0.5 o 1.");
+    if (
+      delayDeductionDays !== 0 &&
+      delayDeductionDays !== 0.5 &&
+      delayDeductionDays !== 1
+    ) {
+      throw new Error("Los días de descuento por acumulación deben ser 0, 0.5 o 1.");
     }
   }
 
   calculate({ monthlySalary, count }: PayrollImpactInput): PayrollImpact {
-    if (count <= 0) return { ...NO_IMPACT };
+    if (count <= 0 || this.delayDeductionDays === 0) return { ...NO_IMPACT };
     const groups = Math.floor(count / this.delaysPerAbsence);
     const absenceEquivalents = groups * this.delayDeductionDays;
     return deductionFor(monthlySalary, absenceEquivalents, this.seventhDayMode);
@@ -286,7 +291,7 @@ export function parsePayrollImpactConfig(raw: unknown): PayrollImpactConfig {
         ? delays
         : DEFAULT_PAYROLL_IMPACT_CONFIG.delaysPerAbsence,
     delayDeductionDays:
-      deductionDays === 0.5 || deductionDays === 1
+      deductionDays === 0 || deductionDays === 0.5 || deductionDays === 1
         ? deductionDays
         : DEFAULT_PAYROLL_IMPACT_CONFIG.delayDeductionDays,
     toleranceMinutes:

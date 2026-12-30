@@ -296,7 +296,13 @@ describe("B3 (1-3): Reglas de retardos, séptimo día, sin multa ilegal de $100 
       ]),
     };
 
-    const service = new CompanyPayrollService(buildPayrollClient({}), repo, createMockFiscalParametersRepo());
+    const service = new CompanyPayrollService(
+      buildPayrollClient({
+        payrollImpactConfig: { delaysPerAbsence: 3, delayDeductionDays: 1 },
+      }),
+      repo,
+      createMockFiscalParametersRepo()
+    );
     const { summary } = await service.getCompanyPayrollData("comp-A", refDate);
     const emp = summary.employees[0];
 

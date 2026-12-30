@@ -393,7 +393,11 @@ describe("Parte 3A: cableado de incidencias en nómina", () => {
       ]),
     });
     const fiscalRepo = createMockFiscalParametersRepo();
-    const service = new CompanyPayrollService(buildPayrollClient(null), repo, fiscalRepo);
+    const service = new CompanyPayrollService(
+      buildPayrollClient({ delaysPerAbsence: 3, delayDeductionDays: 1 }),
+      repo,
+      fiscalRepo
+    );
 
     const { summary } = await service.getCompanyPayrollData("comp-A", refDate);
     const emp = summary.employees[0];
@@ -406,7 +410,7 @@ describe("Parte 3A: cableado de incidencias en nómina", () => {
     expect(emp.attendanceBonus).toBe(0);
   });
 
-  test("regla por empresa 2 retardos = 1 falta cambia la deducción", async () => {
+  test("regla por empresa 2 retardos = 1 falta cambia la deducción (default Art. 107 LFT = 0)", async () => {
     const fiscalRepo = createMockFiscalParametersRepo();
     const repo = buildFakeRepo({
       listByPeriod: vi.fn(async () => [
@@ -419,12 +423,12 @@ describe("Parte 3A: cableado de incidencias en nómina", () => {
 
     const byDefault = await new CompanyPayrollService(buildPayrollClient(null), repo, fiscalRepo).getCompanyPayrollData("comp-A", refDate);
     const byCompany = await new CompanyPayrollService(
-      buildPayrollClient({ delaysPerAbsence: 2 }),
+      buildPayrollClient({ delaysPerAbsence: 2, delayDeductionDays: 1 }),
       repo,
       fiscalRepo
     ).getCompanyPayrollData("comp-A", refDate);
 
-    expect(byDefault.summary.employees[0].absenceDeductions).toBe(calculateAbsenceDeduction(salary, 1));
+    expect(byDefault.summary.employees[0].absenceDeductions).toBe(0);
     expect(byCompany.summary.employees[0].absenceDeductions).toBe(calculateAbsenceDeduction(salary, 2));
   });
 

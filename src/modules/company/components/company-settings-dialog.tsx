@@ -80,6 +80,8 @@ import {
   type CompanyUsageMode,
 } from "@/modules/company/config/usage-mode";
 import { CompanyUsageModeSelector } from "./shared/company-usage-mode-selector";
+import { MobileCompanySettings } from "./settings/mobile-company-settings";
+import { parseCompanyWorkRulesConfig } from "@/modules/company/strategies/company-policies.parser";
 import { updateCompanyLeaveApprovalModeAction } from "@/modules/company/actions/leaves";
 import type { LeaveApprovalMode } from "@/modules/company/strategies/leave-approval.strategy";
 import {
@@ -571,47 +573,42 @@ export function CompanySettingsModal({
             {/* Main Area: Centered Section Content with ScrollArea */}
             <main className="flex-1 w-full max-w-full min-w-0 h-full min-h-0 relative flex flex-col overflow-hidden bg-background">
 
-              {/* Mobile M3 Full-Screen Dialog Top App Bar + Scrollable Section Tabs */}
-              <div className="md:hidden w-full max-w-full min-w-0 shrink-0 border-b border-border/60 bg-card pt-[env(safe-area-inset-top,0px)]">
-                <div className="flex items-center justify-between gap-2 px-3 h-14 w-full min-w-0">
-                  <h2 className="text-base font-bold text-foreground tracking-tight pl-1 truncate">
-                    Configuraciones
-                  </h2>
-                  <AlertDialogCancel
-                    className="size-12 rounded-full p-0 flex items-center justify-center hover:bg-muted text-foreground cursor-pointer transition-colors shrink-0"
-                    render={<Button variant="ghost" size="icon" />}
-                  >
-                    <X className="size-5" />
-                    <span className="sr-only">Cerrar</span>
-                  </AlertDialogCancel>
-                </div>
-                <nav
-                  aria-label="Secciones de configuración"
-                  className="flex w-full max-w-full items-center gap-1.5 overflow-x-auto px-3 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                >
-                  {SETTINGS_SECTIONS.map((section) => {
-                    const Icon = section.icon;
-                    const isActive = activeSection === section.id;
-                    return (
-                      <button
-                        key={section.id}
-                        type="button"
-                        onClick={() => setActiveSection(section.id)}
-                        className={cn(
-                          "min-h-12 shrink-0 inline-flex items-center gap-2 rounded-full px-4 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
-                          isActive
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted/60 text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        <Icon className="size-4 shrink-0" />
-                        <span>{section.label}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
-              </div>
-              
+              {/* Mobile: Lista agrupada con sub-pantallas */}
+              <MobileCompanySettings
+                open={open}
+                onClose={() => onOpenChange?.(false)}
+                usageMode={usageMode}
+                isSavingUsageMode={isSavingUsageMode}
+                onUsageModeChange={handleUsageModeChange}
+                toleranceMinutes={
+                  parseCompanyWorkRulesConfig(payrollImpactConfig)
+                    .toleranceMinutes
+                }
+                theme={theme}
+                mounted={mounted}
+                onThemeChange={handleThemeChange}
+                notifications={{
+                  email: notifyEmail,
+                  whatsapp: notifyWhatsApp,
+                  digest: notifyDigest,
+                  contracts: notifyContracts,
+                  leaves: notifyLeaves,
+                }}
+                onToggleNotification={(key, currentVal, label) => {
+                  const setterMap: Record<string, (val: boolean) => void> = {
+                    kanpro_notify_email: setNotifyEmail,
+                    kanpro_notify_wa: setNotifyWhatsApp,
+                    kanpro_notify_digest: setNotifyDigest,
+                    kanpro_notify_contracts: setNotifyContracts,
+                    kanpro_notify_leaves: setNotifyLeaves,
+                  };
+                  const setter = setterMap[key];
+                  if (setter) {
+                    handleToggleNotification(key, currentVal, setter, label);
+                  }
+                }}
+              />
+
               {/* Top-Right 'X' Close Button (Desktop) */}
               <AlertDialogCancel
                 className="hidden md:flex absolute top-4 right-4 sm:top-5 sm:right-5 rounded-full size-9 p-0 items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground border border-border/30 cursor-pointer transition-colors z-20"
@@ -621,8 +618,8 @@ export function CompanySettingsModal({
                 <span className="sr-only">Cerrar</span>
               </AlertDialogCancel>
 
-              {/* ScrollArea for Smooth and Custom Modal Scrolling */}
-              <ScrollArea className="flex-1 min-h-0 w-full min-w-0 [&_[data-slot=scroll-area-content]]:min-w-0 [&>div>div]:!block">
+              {/* ScrollArea for Smooth and Custom Modal Scrolling (Desktop) */}
+              <ScrollArea className="hidden md:block flex-1 min-h-0 w-full min-w-0 [&_[data-slot=scroll-area-content]]:min-w-0 [&>div>div]:!block">
                 <div className="p-4 sm:p-6 md:p-9 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] min-w-0 overflow-x-hidden">
                   
                   {/* 1. SECCIÓN: APARIENCIA E IDIOMA */}

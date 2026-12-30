@@ -35,7 +35,7 @@ describe("Tarea 5: UI Reglas de mi empresa, Panel Impacto en Nómina y Desglose 
       })
     );
 
-    expect(html).toContain("Estándar (LFT)");
+    expect(html).toContain("Estándar");
     expect(html).toContain("Flexible");
     expect(html).toContain("Estricta");
     expect(html).toContain("Valores propuestos, a confirmar con RH");
@@ -50,7 +50,13 @@ describe("Tarea 5: UI Reglas de mi empresa, Panel Impacto en Nómina y Desglose 
 
     const html = renderToStaticMarkup(
       React.createElement(IncidentsView, {
-        payrollImpactConfig: WORK_RULES_PRESETS[0].patch,
+        payrollImpactConfig: {
+          toleranceMinutes: 10,
+          delaysPerAbsence: 3,
+          delayDeductionDays: 1,
+          resetPeriod: "quincenal",
+          seventhDayMode: "proporcional",
+        },
         initialIncidents: [
           {
             id: "inc-1",

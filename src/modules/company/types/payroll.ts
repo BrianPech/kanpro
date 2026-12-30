@@ -77,7 +77,7 @@ export interface PayrollEmployeeItem {
   delayAbsenceEquivalents?: number;
   delayConversionDeduction?: number;
   delaysPerAbsenceRule?: number;
-  delayDeductionDaysRule?: 0.5 | 1;
+  delayDeductionDaysRule?: 0 | 0.5 | 1;
   absorbedIncidentsCount?: number;
   suspensionDays?: number;
 

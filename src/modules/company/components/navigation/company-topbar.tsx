@@ -78,6 +78,7 @@ export function DashboardTopbar({
   const isAttendancePage = pathname === "/dashboard/company/attendance";
   const isProfilePage = pathname === "/dashboard/company/profile";
   const isVacanciesPage = pathname === "/dashboard/company/vacancies";
+  const isRulesPage = pathname === "/dashboard/company/rules";
   const activeCompanyName =
     companies?.find((c) => c.companyId === activeCompanyId)?.companyName ||
     companies?.[0]?.companyName ||
@@ -97,7 +98,9 @@ export function DashboardTopbar({
     ? "Perfil de empresa"
     : isVacanciesPage
       ? "Vacantes"
-      : null;
+      : isRulesPage
+        ? "Reglas de la empresa"
+        : null;
   const currentTitle =
     companyRouteNames[pathname] ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
@@ -145,8 +148,17 @@ export function DashboardTopbar({
         </span>
       </nav>
 
-      {/* Controles globales: QR en Asistencia, Notificaciones y perfil en móvil */}
+      {/* Controles globales: Vacantes en Postulaciones, QR en Asistencia, Notificaciones y perfil en móvil */}
       <div className="ml-auto flex items-center justify-end gap-1 shrink-0">
+        {isApplicationsPage && (
+          <Link
+            href="/dashboard/company/vacancies"
+            className="md:hidden inline-flex min-h-12 items-center px-2.5 text-sm font-semibold text-primary active:opacity-70 transition-opacity"
+          >
+            Vacantes
+          </Link>
+        )}
+
         {isAttendancePage && (
           <Button
             type="button"
