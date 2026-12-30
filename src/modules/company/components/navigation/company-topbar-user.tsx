@@ -19,7 +19,6 @@ import {
   SettingsIcon,
   BellIcon,
   LogOutIcon,
-  Building2Icon,
 } from "@/components/ui/icons";
 import { MoreHorizontal, User } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -117,7 +116,7 @@ export function CompanyTopbarUser({
                 ? "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[popup-open]:bg-sidebar-accent data-[popup-open]:text-sidebar-accent-foreground transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
                 : showName
                   ? "flex items-center gap-2 rounded-[12px] pr-2 hover:bg-accent transition-colors cursor-pointer shrink-0 select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                  : "relative size-8 rounded-full ring-1.5 ring-border/80 hover:ring-primary/60 focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none transition-all cursor-pointer shrink-0 select-none overflow-hidden",
+                  : "relative inline-flex size-12 md:size-9 items-center justify-center rounded-full hover:bg-accent focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none transition-colors cursor-pointer shrink-0 select-none",
               className
             )}
             aria-label={`Menú de usuario: ${userData.name}`}
@@ -130,7 +129,7 @@ export function CompanyTopbarUser({
               ? "size-8 rounded-lg shrink-0 after:hidden"
               : showName
                 ? "size-[44px] rounded-[12px] shrink-0 after:hidden"
-                : "size-full rounded-full after:hidden"
+                : "size-8 rounded-full ring-1.5 ring-border/80 after:hidden"
           }
         >
           {userData.avatar && (
@@ -186,7 +185,11 @@ export function CompanyTopbarUser({
         align={isSidebar ? (isMobile ? "start" : "end") : "end"}
         side={isSidebar ? (isMobile ? "top" : "right") : "bottom"}
         sideOffset={4}
-        className="w-(--anchor-width) min-w-56 rounded-lg p-1"
+        className={
+          isSidebar
+            ? "w-(--anchor-width) min-w-56 rounded-lg p-1"
+            : "w-64 max-w-[calc(100vw-2rem)] rounded-xl p-1.5"
+        }
       >
         {/* Header: User Summary */}
         <div className="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
@@ -218,41 +221,38 @@ export function CompanyTopbarUser({
         <DropdownMenuGroup>
           <DropdownMenuItem
             onClick={() => router.push("/dashboard/company/account")}
-            className="gap-2 p-2 rounded-md cursor-pointer text-sm"
+            className="gap-2 min-h-12 md:min-h-0 p-2 rounded-md cursor-pointer text-sm"
           >
             <User className="size-4 text-muted-foreground shrink-0" />
             <span className="truncate">Mi perfil</span>
           </DropdownMenuItem>
 
-          <DropdownMenuItem
-            onClick={() => router.push("/dashboard/company/profile")}
-            className="gap-2 p-2 rounded-md cursor-pointer text-sm"
-          >
-            <Building2Icon className="size-4 text-muted-foreground shrink-0" />
-            <span className="truncate">Perfil de empresa</span>
-          </DropdownMenuItem>
+          {/* En móvil, Configuración y Notificaciones ya viven en el drawer "Más" y la campana */}
+          {isSidebar && (
+            <>
+              <DropdownMenuItem
+                onClick={() => {
+                  setSettingsSection("appearance");
+                  setIsSettingsOpen(true);
+                }}
+                className="gap-2 min-h-12 md:min-h-0 p-2 rounded-md cursor-pointer text-sm"
+              >
+                <SettingsIcon className="size-4 text-muted-foreground shrink-0" />
+                <span className="truncate">Configuración</span>
+              </DropdownMenuItem>
 
-          <DropdownMenuItem
-            onClick={() => {
-              setSettingsSection("appearance");
-              setIsSettingsOpen(true);
-            }}
-            className="gap-2 p-2 rounded-md cursor-pointer text-sm"
-          >
-            <SettingsIcon className="size-4 text-muted-foreground shrink-0" />
-            <span className="truncate">Configuración</span>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem
-            onClick={() => {
-              setSettingsSection("notifications");
-              setIsSettingsOpen(true);
-            }}
-            className="gap-2 p-2 rounded-md cursor-pointer text-sm"
-          >
-            <BellIcon className="size-4 text-muted-foreground shrink-0" />
-            <span className="truncate">Notificaciones</span>
-          </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  setSettingsSection("notifications");
+                  setIsSettingsOpen(true);
+                }}
+                className="gap-2 min-h-12 md:min-h-0 p-2 rounded-md cursor-pointer text-sm"
+              >
+                <BellIcon className="size-4 text-muted-foreground shrink-0" />
+                <span className="truncate">Notificaciones</span>
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
@@ -260,7 +260,7 @@ export function CompanyTopbarUser({
         {/* Logout */}
         <DropdownMenuItem
           onClick={handleLogout}
-          className="gap-2 p-2 rounded-md cursor-pointer text-sm text-destructive focus:bg-destructive/10 focus:text-destructive"
+          className="gap-2 min-h-12 md:min-h-0 p-2 rounded-md cursor-pointer text-sm text-destructive focus:bg-destructive/10 focus:text-destructive"
         >
           <LogOutIcon className="size-4 shrink-0" />
           <span className="truncate">Cerrar sesión</span>
@@ -268,11 +268,13 @@ export function CompanyTopbarUser({
       </DropdownMenuContent>
     </DropdownMenu>
 
-    <CompanySettingsModal
-      open={isSettingsOpen}
-      onOpenChange={setIsSettingsOpen}
-      defaultSection={settingsSection}
-    />
+    {isSidebar && (
+      <CompanySettingsModal
+        open={isSettingsOpen}
+        onOpenChange={setIsSettingsOpen}
+        defaultSection={settingsSection}
+      />
+    )}
   </>
   );
 }

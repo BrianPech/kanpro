@@ -73,6 +73,9 @@ export default async function CompanyDashboardLayout({
         <CompanyTopbar
           userName={userName}
           userInitials={userInitials}
+          userEmail={userEmail}
+          userAvatarUrl={userAvatarUrl}
+          activeCompanyVerified={activeCompanyVerified}
           plan={plan}
           role={role}
           companies={userCompanies}

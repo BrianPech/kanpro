@@ -7,6 +7,7 @@ import { Bell, ChevronRight } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/modules/notifications/components/notification-bell";
+import { CompanyTopbarUser } from "./company-topbar-user";
 import type { UserCompanyItem } from "@/modules/company/services/company-tenant.service";
 
 const companyRouteNames: Record<string, string> = {
@@ -32,9 +33,18 @@ const companyRouteNames: Record<string, string> = {
   "/dashboard/company/new": "Registrar empresa",
 };
 
-export function DashboardTopbar({}: {
+export function DashboardTopbar({
+  userName,
+  userInitials,
+  userEmail,
+  userAvatarUrl,
+  activeCompanyVerified,
+}: {
   userName?: string;
   userInitials?: string;
+  userEmail?: string;
+  userAvatarUrl?: string;
+  activeCompanyVerified?: boolean;
   plan?: string;
   role?: "company" | "candidate" | "admin";
   companies?: UserCompanyItem[];
@@ -79,8 +89,8 @@ export function DashboardTopbar({}: {
         </span>
       </nav>
 
-      {/* Controles globales: Notificaciones */}
-      <div className="ml-auto flex items-center justify-end shrink-0">
+      {/* Controles globales: Notificaciones y perfil en móvil */}
+      <div className="ml-auto flex items-center justify-end gap-1 shrink-0">
         {userId ? (
           <NotificationBell
             userId={userId}
@@ -96,6 +106,17 @@ export function DashboardTopbar({}: {
             <Bell className="size-[18px]" />
           </Button>
         )}
+
+        <div className="md:hidden">
+          <CompanyTopbarUser
+            variant="topbar"
+            initialName={userName}
+            initialInitials={userInitials}
+            initialEmail={userEmail}
+            initialAvatarUrl={userAvatarUrl}
+            initialVerified={activeCompanyVerified}
+          />
+        </div>
       </div>
     </header>
   );
