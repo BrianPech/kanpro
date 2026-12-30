@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { getMexicoDateISO } from "@/lib/formatters";
 import { VacationRequest } from "../../types/employee-dossier";
 import { VacationRequestModal } from "./vacation-request-modal";
+import { MobileLeavesView } from "./mobile-leaves-view";
 import {
   respondToCompanyLeaveAction,
   updateCompanyLeaveApprovalModeAction,
@@ -216,7 +217,8 @@ export function CompanyLeavesView({
   const handleDecision = async (
     id: string,
     decision: "aprobada" | "rechazada",
-    actor: LeaveApprovalActor = "hr"
+    actor: LeaveApprovalActor = "hr",
+    rejectionReason?: string
   ) => {
     try {
       setProcessingId(id);
@@ -224,6 +226,7 @@ export function CompanyLeavesView({
         requestId: id,
         decision,
         actor,
+        rejectionReason,
       });
 
       if (!res.success || !res.data) {
@@ -360,7 +363,26 @@ export function CompanyLeavesView({
   ];
 
   return (
-    <div className="flex flex-col gap-6 w-full pb-12 font-sans animate-in fade-in duration-300">
+    <div className="w-full font-sans">
+      <MobileLeavesView
+        requests={requests}
+        employees={employees}
+        departments={departments}
+        approvalMode={approvalMode}
+        isAreaLeader={isAreaLeader}
+        employeesOnLeaveToday={initialStats.employeesOnLeaveToday}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        departmentFilter={departmentFilter}
+        setDepartmentFilter={setDepartmentFilter}
+        processingId={processingId}
+        onDecision={handleDecision}
+        onDownloadCertificate={handleDownloadCertificate}
+        onOpenNew={() => setIsModalOpen(true)}
+        onExport={handleExport}
+      />
+
+      <div className="hidden md:flex flex-col gap-6 w-full pb-12">
       {/* 1. Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -914,6 +936,7 @@ export function CompanyLeavesView({
             </Table>
           </div>
         )}
+      </div>
       </div>
 
       {/* Modal: Registrar ausencia manual */}

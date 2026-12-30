@@ -39,6 +39,7 @@ import { downloadSafeCsv } from "../utils/csv-sanitizer";
 import { LaborIncident } from "../types/incidents";
 import { NewIncidentModal, EmployeeRosterOption } from "./incidents/new-incident-modal";
 import { IncidentEvidenceModal } from "./incidents/incident-evidence-modal";
+import { MobileIncidentsView } from "./incidents/mobile-incidents-view";
 import { updateIncidentStatusAction, deleteIncidentAction } from "../actions/incidents";
 import { CompanyStatusBadge } from "./shared/company-status-badge";
 import { parseCompanyWorkRulesConfig } from "../strategies/company-policies.parser";
@@ -403,7 +404,30 @@ export function IncidentsView({
   ];
 
   return (
-    <div className="flex flex-col gap-6 w-full pb-12 font-sans animate-in fade-in duration-300">
+    <div className="w-full font-sans">
+      <MobileIncidentsView
+        incidents={incidents}
+        filteredIncidents={filteredIncidents}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        statusFilter={statusFilter}
+        setStatusFilter={setStatusFilter}
+        categoryFilter={categoryFilter}
+        setCategoryFilter={setCategoryFilter}
+        pendingCount={pendingCount}
+        approvedCount={approvedCount}
+        resolvedCount={resolvedCount}
+        rejectedCount={rejectedCount}
+        criticalCount={criticalCount}
+        recognitionCount={recognitionCount}
+        isAreaLeader={isAreaLeader}
+        onOpenNew={() => setIsNewModalOpen(true)}
+        onOpenEvidenceModal={setSelectedIncident}
+        onResolve={handleResolve}
+        onExport={handleExport}
+      />
+
+      <div className="hidden md:flex flex-col gap-6 w-full pb-12">
       {/* 1. Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -841,6 +865,7 @@ export function IncidentsView({
             </Table>
           </div>
         ))}
+      </div>
       </div>
 
       {/* Modal 1: New Incident */}

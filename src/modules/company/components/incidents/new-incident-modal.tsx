@@ -5,6 +5,7 @@ import {
   ShieldAlert,
   Sparkles,
   AlertTriangle,
+  Camera,
   FileText,
   Paperclip,
   CheckCircle2,
@@ -484,7 +485,7 @@ export function NewIncidentModal({
               />
             </div>
 
-            {/* Evidence Attachment */}
+            {/* Evidence Attachment (archivo + cámara para justificantes en móvil) */}
             <input
               ref={evidenceInputRef}
               type="file"
@@ -502,14 +503,48 @@ export function NewIncidentModal({
                 }
               }}
             />
-            <div
-              onClick={() => evidenceInputRef.current?.click()}
-              className="p-3.5 rounded-2xl border border-dashed border-border/70 bg-muted/20 text-center cursor-pointer hover:bg-muted/40 transition-colors flex items-center justify-center gap-2"
-            >
-              <Paperclip className="size-4 text-primary" />
-              <span className="text-xs font-bold text-foreground">
-                {hasEvidence ? `Evidencia adjunta: ${evidenceFileName}` : "Adjuntar evidencia digital (Acta firmada, receta médica o fotos)"}
-              </span>
+            <input
+              id="incident-camera-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  setEvidenceFile(file);
+                  setEvidenceFileName(file.name || "justificante.jpg");
+                  setHasEvidence(true);
+                  toast.success("Foto adjuntada", {
+                    description: file.name || "justificante.jpg",
+                  });
+                }
+              }}
+            />
+            <div className="space-y-2">
+              {hasEvidence && (
+                <p className="text-xs font-medium text-primary truncate px-1">
+                  Adjunto: {evidenceFileName}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => evidenceInputRef.current?.click()}
+                  className="min-h-11 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
+                >
+                  <Paperclip className="size-4 text-muted-foreground" />
+                  <span>Adjuntar archivo</span>
+                </Button>
+                <label
+                  htmlFor="incident-camera-input"
+                  className="min-h-11 rounded-xl border border-input bg-background px-3 text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5 cursor-pointer active:bg-muted transition-colors"
+                >
+                  <Camera className="size-4 text-muted-foreground" />
+                  <span>Tomar foto</span>
+                </label>
+              </div>
             </div>
           </div>
 

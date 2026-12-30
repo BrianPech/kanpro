@@ -104,6 +104,7 @@ import {
   CompanyLegalInfo,
 } from "./contracts/contract-builder-modal";
 import { ContractPreviewModal } from "./contracts/contract-preview-modal";
+import { MobileContractsView } from "./contracts/mobile-contracts-view";
 import { EmployeeDossierSheet } from "./dossier/employee-dossier-sheet";
 import { CompanyPageHeader } from "./shared/company-page-header";
 import { CompanyStatusBadge } from "./shared/company-status-badge";
@@ -1257,7 +1258,32 @@ export function ContractsView({
   ];
 
   return (
-    <div className="flex flex-col gap-6 w-full pb-12 font-sans">
+    <div className="w-full font-sans">
+      <MobileContractsView
+        contracts={contracts}
+        terminations={terminations}
+        activeEmployees={activeEmployees}
+        companyInfo={companyInfo}
+        contractSearch={contractSearch}
+        setContractSearch={setContractSearch}
+        contractStatusFilter={contractStatusFilter}
+        setContractStatusFilter={setContractStatusFilter}
+        contractTypeFilter={contractTypeFilter}
+        setContractTypeFilter={setContractTypeFilter}
+        metrics={metrics}
+        onOpenPreview={handleOpenPreviewFromRecord}
+        onOpenRenew={(record) => {
+          setSelectedContractForRenew(record);
+          setIsRenewModalOpen(true);
+        }}
+        onOpenTerminate={(record) => {
+          setSelectedContractForTerminate(record);
+          setIsTerminateModalOpen(true);
+        }}
+        onContractCreated={handleContractCreated}
+      />
+
+      <div className="hidden md:flex flex-col gap-6 w-full pb-12">
       {/* 1. Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -1265,7 +1291,7 @@ export function ContractsView({
             Contratos
           </h1>
           <p className="text-[14px] font-normal leading-[20px] text-muted-foreground">
-            Plantillas oficiales LFT, firma electrónica digital, alertas de vigencia y registro de finiquitos.
+            Plantillas basadas en la LFT (sujetas a validación legal), firma electrónica, alertas de vigencia y registro de finiquitos.
           </p>
         </div>
 
@@ -1733,6 +1759,7 @@ export function ContractsView({
             </div>
           </>
         )}
+      </div>
       </div>
 
       {/* Modal: Renovar Contrato o Pasar a Planta */}

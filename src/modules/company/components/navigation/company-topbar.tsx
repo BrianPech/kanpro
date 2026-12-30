@@ -80,6 +80,9 @@ export function DashboardTopbar({
   const isVacanciesPage = pathname === "/dashboard/company/vacancies";
   const isRulesPage = pathname === "/dashboard/company/rules";
   const isPayrollPage = pathname === "/dashboard/company/payroll";
+  const isIncidentsPage = pathname === "/dashboard/company/incidents";
+  const isContractsPage = pathname === "/dashboard/company/contracts";
+  const isLeavesPage = pathname === "/dashboard/company/leaves";
   const activeCompanyName =
     companies?.find((c) => c.companyId === activeCompanyId)?.companyName ||
     companies?.[0]?.companyName ||
@@ -103,7 +106,13 @@ export function DashboardTopbar({
         ? "Reglas de la empresa"
         : isPayrollPage
           ? "Nómina"
-          : null;
+          : isIncidentsPage
+            ? "Incidencias"
+            : isContractsPage
+              ? "Contratos"
+              : isLeavesPage
+                ? "Ausencias"
+                : null;
   const currentTitle =
     companyRouteNames[pathname] ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
@@ -198,15 +207,33 @@ export function DashboardTopbar({
           </Button>
         )}
 
-        {isPayrollPage && (
+        {(isPayrollPage || isIncidentsPage || isContractsPage || isLeavesPage) && (
           <Button
             type="button"
             variant="ghost"
             size="icon"
             onClick={() =>
-              window.dispatchEvent(new CustomEvent("open-payroll-actions-menu"))
+              window.dispatchEvent(
+                new CustomEvent(
+                  isPayrollPage
+                    ? "open-payroll-actions-menu"
+                    : isIncidentsPage
+                      ? "open-incidents-actions-menu"
+                      : isContractsPage
+                        ? "open-contracts-actions-menu"
+                        : "open-leaves-actions-menu"
+                )
+              )
             }
-            aria-label="Más acciones de nómina"
+            aria-label={
+              isPayrollPage
+                ? "Más acciones de nómina"
+                : isIncidentsPage
+                  ? "Más acciones de incidencias"
+                  : isContractsPage
+                    ? "Más acciones de contratos"
+                    : "Más acciones de ausencias"
+            }
             className="md:hidden -mr-2 size-12 rounded-full text-foreground active:bg-muted cursor-pointer"
           >
             <MoreHorizontal aria-hidden="true" className="size-5" />
