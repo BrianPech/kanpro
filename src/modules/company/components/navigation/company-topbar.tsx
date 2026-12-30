@@ -66,13 +66,20 @@ export function DashboardTopbar({
     void loadUser();
   }, []);
 
+  const isAccountPage = pathname === "/dashboard/company/account";
   const currentTitle =
     companyRouteNames[pathname] ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
 
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 md:min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border/50 bg-background/95 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)] md:px-5">
-      {/* Ruta actual (solo escritorio; en móvil queda únicamente Notificaciones) */}
+    <header className="sticky top-0 z-30 flex min-h-14 md:min-h-12 shrink-0 items-center justify-between gap-2 md:border-b md:border-border/50 bg-background/95 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)] md:px-5">
+      {isAccountPage && (
+        <span className="md:hidden text-lg font-semibold leading-6 text-foreground truncate">
+          Perfil
+        </span>
+      )}
+
+      {/* Ruta actual (solo escritorio; en móvil queda Notificaciones y perfil salvo en /account) */}
       <nav
         aria-label="Ruta actual"
         className="hidden md:flex items-center gap-2 text-[13.5px] leading-[19px] min-w-0"
@@ -107,16 +114,18 @@ export function DashboardTopbar({
           </Button>
         )}
 
-        <div className="md:hidden">
-          <CompanyTopbarUser
-            variant="topbar"
-            initialName={userName}
-            initialInitials={userInitials}
-            initialEmail={userEmail}
-            initialAvatarUrl={userAvatarUrl}
-            initialVerified={activeCompanyVerified}
-          />
-        </div>
+        {!isAccountPage && (
+          <div className="md:hidden">
+            <CompanyTopbarUser
+              variant="topbar"
+              initialName={userName}
+              initialInitials={userInitials}
+              initialEmail={userEmail}
+              initialAvatarUrl={userAvatarUrl}
+              initialVerified={activeCompanyVerified}
+            />
+          </div>
+        )}
       </div>
     </header>
   );

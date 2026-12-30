@@ -18,6 +18,8 @@ export const companyAccountSchema = z.object({
     .max(120, "La ubicación no puede superar 120 caracteres.")
     .optional()
     .or(z.literal("")),
+  location_lat: z.number().min(-90).max(90).nullable().optional(),
+  location_lng: z.number().min(-180).max(180).nullable().optional(),
   avatar_url: z
     .string()
     .trim()

@@ -8,13 +8,26 @@ export interface CompanyUserAccount {
   email: string;
   whatsapp_number: string;
   location: string;
+  location_lat: number | null;
+  location_lng: number | null;
   avatar_url: string;
+}
+
+function parseFiniteCoord(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return null;
 }
 
 export async function getCompanyUserAccount(
   supabase: SupabaseClient<Database>,
   userId: string,
-  fallback: { email?: string | null; fullName?: string | null; avatarUrl?: string | null } = {}
+  fallback: {
+    email?: string | null;
+    fullName?: string | null;
+    avatarUrl?: string | null;
+    locationLat?: unknown;
+    locationLng?: unknown;
+  } = {}
 ): Promise<CompanyUserAccount> {
   const { data: profile } = await supabase
     .from("profiles")
@@ -32,6 +45,8 @@ export async function getCompanyUserAccount(
     email: fallback.email || profile?.email || "",
     whatsapp_number: profile?.whatsapp_number || "",
     location: profile?.location || "",
+    location_lat: parseFiniteCoord(fallback.locationLat),
+    location_lng: parseFiniteCoord(fallback.locationLng),
     avatar_url: profile?.avatar_url || fallback.avatarUrl || "",
   };
 }
@@ -45,6 +60,8 @@ export async function updateCompanyUserAccount(
   const cleanPhone = values.whatsapp_number?.trim() || null;
   const cleanLocation = values.location?.trim() || null;
   const cleanAvatar = values.avatar_url?.trim() || null;
+  const hasCoordsUpdate =
+    values.location_lat !== undefined && values.location_lng !== undefined;
 
   const { data: updated, error } = await supabase
     .from("profiles")
@@ -63,13 +80,21 @@ export async function updateCompanyUserAccount(
     throw new Error(error.message || "No se pudo actualizar tu perfil.");
   }
 
-  // Sincroniza metadatos de auth para que el sidebar y layouts reflejen el cambio
-  await supabase.auth.updateUser({
-    data: {
-      full_name: cleanName,
-      avatar_url: cleanAvatar,
-    },
+  // Sincroniza metadatos de auth (incluyendo coordenadas exactas del pin cuando se guardan)
+  const metadataUpdate: Record<string, string | number | null> = {
+    full_name: cleanName,
+    avatar_url: cleanAvatar,
+  };
+  if (hasCoordsUpdate) {
+    metadataUpdate.location_lat = values.location_lat ?? null;
+    metadataUpdate.location_lng = values.location_lng ?? null;
+  }
+
+  const { data: authUpdated } = await supabase.auth.updateUser({
+    data: metadataUpdate,
   });
+
+  const meta = authUpdated?.user?.user_metadata;
 
   return {
     id: userId,
@@ -77,6 +102,12 @@ export async function updateCompanyUserAccount(
     email: updated?.email || "",
     whatsapp_number: updated?.whatsapp_number || "",
     location: updated?.location || "",
+    location_lat: parseFiniteCoord(
+      hasCoordsUpdate ? values.location_lat : meta?.location_lat
+    ),
+    location_lng: parseFiniteCoord(
+      hasCoordsUpdate ? values.location_lng : meta?.location_lng
+    ),
     avatar_url: updated?.avatar_url || "",
   };
 }

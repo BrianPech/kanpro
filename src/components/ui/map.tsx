@@ -959,7 +959,7 @@ function MapControls({
         };
         map?.flyTo({
           center: [coords.longitude, coords.latitude],
-          zoom: 14,
+          zoom: 16,
           duration: 1500,
         });
         onLocate?.(coords);
@@ -969,9 +969,8 @@ function MapControls({
         console.error("Error getting location:", error);
         setWaitingForLocation(false);
       },
-      // Without a timeout the spec default is Infinity: a dismissed permission
-      // prompt would leave the button disabled forever.
-      { timeout: 10000 },
+      // High-accuracy GPS with bounded timeout so a dismissed prompt never hangs the button.
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
     );
   }, [map, onLocate]);
 
