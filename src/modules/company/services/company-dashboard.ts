@@ -881,16 +881,27 @@ export async function getCompanyProfileData(
         .maybeSingle(),
       supabase
         .from("vacancies")
-        .select("id, is_active, status")
-        .eq("company_id", companyScopeId),
+        .select("id, title, salary_min, salary_max, location, zone, is_active, status")
+        .eq("company_id", companyScopeId)
+        .order("created_at", { ascending: false }),
     ]);
 
-  const activeVacanciesCount = (vacancies || []).filter(
-    (v) =>
-      v.is_active !== false &&
-      v.status !== "Pausada" &&
-      v.status !== "Cerrada"
-  ).length;
+  const activeVacancies = (vacancies || [])
+    .filter(
+      (v) =>
+        v.is_active !== false &&
+        v.status !== "Pausada" &&
+        v.status !== "Cerrada"
+    )
+    .map((v) => ({
+      id: v.id,
+      title: v.title,
+      salary_min: v.salary_min,
+      salary_max: v.salary_max,
+      location: v.location,
+      zone: v.zone,
+    }));
+  const activeVacanciesCount = activeVacancies.length;
 
   let lat: number | null = null;
   let lng: number | null = null;
@@ -959,5 +970,6 @@ export async function getCompanyProfileData(
     userId: resolvedUserId,
     companyId: companyProfile?.id || companyScopeId,
     activeVacanciesCount,
+    activeVacancies,
   };
 }

@@ -99,14 +99,14 @@ export function translateSupabaseAuthError(
   }
 
   if (code === "user_not_found" || normalized.includes("user not found")) {
-    return "No encontramos una cuenta asociada a esos datos.";
+    return "Correo electrónico o contraseña incorrectos.";
   }
 
   if (normalized.includes("failed to fetch")) {
     return "Error de conexión. Verifica tu internet e inténtalo de nuevo.";
   }
 
-  return message.trim() || fallback;
+  return fallback;
 }
 
 function toLocalizedAuthError(error: unknown): Error {

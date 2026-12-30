@@ -1,21 +1,32 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import { AuthShell } from "@/modules/auth/components/auth-shell";
 import { LoginForm } from "@/modules/auth/components/login-form";
-import { ChevronLeft, Loader2 } from "@/components/ui/icons";
+import { Loader2 } from "@/components/ui/icons";
 
 export const dynamic = "force-dynamic";
 
 export default function LoginPage() {
   return (
     <AuthShell
-      headerRight={
+      hideHeaderLogo
+      topAccent
+      headerLeft={
         <Link
           href="/"
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] w-auto sm:w-[166px] px-3 rounded-[8px] border border-control-border bg-background text-[14px] font-semibold leading-[20px] text-foreground hover:bg-muted/50 transition-colors shrink-0"
+          aria-label="Volver al inicio"
+          className="-ml-2 inline-flex items-center justify-center sm:justify-start gap-1.5 min-h-12 min-w-12 sm:px-2 rounded-lg text-sm font-medium text-foreground/80 hover:text-foreground transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ChevronLeft className="size-4 shrink-0" />
-          <span>Volver al inicio</span>
+          <HugeiconsIcon
+            icon={ArrowLeft02Icon}
+            size={22}
+            strokeWidth={1.8}
+            aria-hidden="true"
+            className="shrink-0"
+          />
+          <span className="hidden sm:inline">Volver al inicio</span>
         </Link>
       }
     >

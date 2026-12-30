@@ -93,11 +93,14 @@ export async function GET(request: NextRequest) {
       // 3. If redirectTo is present and valid, redirect directly to redirectTo
       if (redirectToParam) {
         const isValidRelative =
-          redirectToParam.startsWith("/") && !redirectToParam.startsWith("//");
+          redirectToParam.startsWith("/") &&
+          !redirectToParam.startsWith("//") &&
+          !redirectToParam.startsWith("/\\");
         if (isValidRelative) {
-          return NextResponse.redirect(
-            new URL(redirectToParam, requestUrl.origin)
-          );
+          const resolved = new URL(redirectToParam, requestUrl.origin);
+          if (resolved.origin === requestUrl.origin) {
+            return NextResponse.redirect(resolved);
+          }
         }
 
         try {

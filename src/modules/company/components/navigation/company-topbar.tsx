@@ -69,6 +69,12 @@ export function DashboardTopbar({
 
   const isAccountPage = pathname === "/dashboard/company/account";
   const isProfilePage = pathname === "/dashboard/company/profile";
+  const isVacanciesPage = pathname === "/dashboard/company/vacancies";
+  const mobileBackTitle = isProfilePage
+    ? "Perfil de empresa"
+    : isVacanciesPage
+      ? "Vacantes"
+      : null;
   const currentTitle =
     companyRouteNames[pathname] ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
@@ -81,7 +87,7 @@ export function DashboardTopbar({
         </span>
       )}
 
-      {isProfilePage && (
+      {mobileBackTitle && (
         <div className="md:hidden flex items-center gap-1 min-w-0">
           <Button
             type="button"
@@ -94,7 +100,7 @@ export function DashboardTopbar({
             <ArrowLeft aria-hidden="true" className="size-5" />
           </Button>
           <span className="text-lg font-semibold leading-6 text-foreground truncate">
-            Perfil de empresa
+            {mobileBackTitle}
           </span>
         </div>
       )}
@@ -134,7 +140,7 @@ export function DashboardTopbar({
           </Button>
         )}
 
-        {!isAccountPage && !isProfilePage && (
+        {!isAccountPage && !mobileBackTitle && (
           <div className="md:hidden">
             <CompanyTopbarUser
               variant="topbar"

@@ -828,9 +828,9 @@ export function VacanciesManager({
             : metrics.total;
 
   return (
-    <div className="flex flex-col gap-6 w-full pb-12 font-sans">
-      {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="flex flex-col gap-4 md:gap-6 w-full pb-24 md:pb-12 font-sans">
+      {/* 1. Header (solo escritorio; en móvil el título vive en la topbar y Publicar es FAB flotante; sin Exportar CSV en móvil) */}
+      <div className="hidden md:flex items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
             Vacantes
@@ -923,7 +923,7 @@ export function VacanciesManager({
         >
           <TabsList
             variant="line"
-            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-wrap"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {(
               [
@@ -937,7 +937,7 @@ export function VacanciesManager({
               <TabsTrigger
                 key={tab.key}
                 value={tab.key}
-                className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+                className="flex-none whitespace-nowrap rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
               >
                 <span>{tab.label}</span>
                 <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
@@ -948,9 +948,9 @@ export function VacanciesManager({
           </TabsList>
         </Tabs>
 
-        {/* Fila de búsqueda, filtros y contador */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-64">
+        {/* Fila de búsqueda y filtros: en móvil búsqueda a lo ancho + Categoría y Zona lado a lado */}
+        <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2">
+          <div className="relative w-full md:w-64">
             <Search
               aria-hidden="true"
               className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none"
@@ -962,7 +962,7 @@ export function VacanciesManager({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar vacante..."
-              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-11 md:h-9 w-full rounded-xl md:rounded-lg border border-input bg-background pl-9 pr-9 text-base md:text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {searchQuery && (
               <button
@@ -971,60 +971,62 @@ export function VacanciesManager({
                 aria-label="Borrar búsqueda"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                <X className="size-3.5" />
+                <X className="size-4 md:size-3.5" />
               </button>
             )}
           </div>
 
-          <Select
-            value={categoryFilter}
-            onValueChange={(val) => setCategoryFilter(val || "all")}
-          >
-            <SelectTrigger
-              aria-label="Filtrar por categoría"
-              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+          <div className="grid grid-cols-2 gap-2 w-full md:contents">
+            <Select
+              value={categoryFilter}
+              onValueChange={(val) => setCategoryFilter(val || "all")}
             >
-              <SelectValue placeholder="Categoría">
-                {categoryFilter === "all"
-                  ? "Categoría: Todas"
-                  : categoryFilter}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" className="text-sm cursor-pointer">
-                Todas las categorías
-              </SelectItem>
-              {categoriesList.map((cat) => (
-                <SelectItem key={cat} value={cat} className="text-sm cursor-pointer">
-                  {cat}
+              <SelectTrigger
+                aria-label="Filtrar por categoría"
+                className="h-11 md:h-9 data-[size=default]:h-11 md:data-[size=default]:h-9 w-full md:w-44 rounded-xl md:rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+              >
+                <SelectValue placeholder="Categoría">
+                  {categoryFilter === "all"
+                    ? "Categoría"
+                    : categoryFilter}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-sm cursor-pointer">
+                  Todas las categorías
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                {categoriesList.map((cat) => (
+                  <SelectItem key={cat} value={cat} className="text-sm cursor-pointer">
+                    {cat}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-          <Select
-            value={locationFilter}
-            onValueChange={(val) => setLocationFilter(val || "all")}
-          >
-            <SelectTrigger
-              aria-label="Filtrar por zona"
-              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            <Select
+              value={locationFilter}
+              onValueChange={(val) => setLocationFilter(val || "all")}
             >
-              <SelectValue placeholder="Zona">
-                {locationFilter === "all" ? "Zona: Todas" : locationFilter}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" className="text-sm cursor-pointer">
-                Todas las zonas
-              </SelectItem>
-              {locationsList.map((loc) => (
-                <SelectItem key={loc} value={loc} className="text-sm cursor-pointer">
-                  {loc}
+              <SelectTrigger
+                aria-label="Filtrar por zona"
+                className="h-11 md:h-9 data-[size=default]:h-11 md:data-[size=default]:h-9 w-full md:w-44 rounded-xl md:rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+              >
+                <SelectValue placeholder="Zona">
+                  {locationFilter === "all" ? "Zona" : locationFilter}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-sm cursor-pointer">
+                  Todas las zonas
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                {locationsList.map((loc) => (
+                  <SelectItem key={loc} value={loc} className="text-sm cursor-pointer">
+                    {loc}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
           {isFiltered && (
             <Button
@@ -1032,14 +1034,14 @@ export function VacanciesManager({
               variant="ghost"
               size="sm"
               onClick={handleClearFilters}
-              className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+              className="h-10 md:h-9 self-start rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
             >
               <RotateCcw aria-hidden="true" className="size-3.5" />
               <span>Limpiar</span>
             </Button>
           )}
 
-          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+          <span className="hidden md:inline ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
             Mostrando {filteredVacancies.length} de {tabTotal}
           </span>
         </div>
@@ -1136,7 +1138,68 @@ export function VacanciesManager({
               </EmptyContent>
             </Empty>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Lista de tarjetas en móvil: toda la tarjeta abre el detalle */}
+              <div className="md:hidden space-y-2.5">
+                {tableRows.map((row) => {
+                  const vacancy = row.original;
+                  const statusKey = getVacancyStatusKey(vacancy);
+                  const pill = STATUS_PILL_CONFIG[statusKey];
+                  const applicantsCount = vacancy.applicants_count ?? 0;
+                  const metaLine = [
+                    vacancy.category || "General",
+                    vacancy.zone || vacancy.location || null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                  return (
+                    <Link
+                      key={row.id}
+                      href={`/dashboard/company/vacancies/${vacancy.id}`}
+                      className="block rounded-2xl border border-border bg-card p-4 active:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <h2 className="text-sm font-semibold leading-5 text-foreground truncate">
+                            {vacancy.title}
+                          </h2>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {metaLine}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center justify-center rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap",
+                            pill.className
+                          )}
+                        >
+                          {pill.label}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5 font-medium tabular-nums">
+                          <Users aria-hidden="true" className="size-3.5 shrink-0" />
+                          <span>
+                            {applicantsCount}{" "}
+                            {applicantsCount === 1
+                              ? "postulación"
+                              : "postulaciones"}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 text-muted-foreground shrink-0"
+                        />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {/* Tabla en escritorio (md+) */}
+              <div className="hidden md:block overflow-x-auto">
               <Table className="w-full">
                 <TableHeader className="bg-transparent border-b border-border">
                   {table.getHeaderGroups().map((headerGroup) => (
@@ -1234,10 +1297,21 @@ export function VacanciesManager({
                   </div>
                 )}
               </div>
-            </div>
+              </div>
+            </>
           )}
         </div>
       </div>
+
+      {/* Botón flotante Publicar sobre la barra inferior (solo móvil) */}
+      <Link
+        href="/dashboard/company/vacancies/new"
+        aria-label="Publicar vacante"
+        className="md:hidden fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-12 items-center gap-2 rounded-2xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg active:scale-[0.98] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      >
+        <Plus aria-hidden="true" className="size-5 shrink-0" />
+        <span>Publicar</span>
+      </Link>
 
       {/* Alert Dialog for Confirming Deletion */}
       <AlertDialog

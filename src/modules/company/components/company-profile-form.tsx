@@ -22,7 +22,6 @@ import {
   MapPin,
   Loader2,
   Image as ImageIcon,
-  Phone,
   RotateCcw,
   ExternalLink,
 } from "lucide-react";
@@ -39,6 +38,10 @@ import {
 } from "@/components/ui/select";
 import { useCompanyProfileForm } from "../hooks/use-company-profile-form";
 import { uploadCompanyProfileAssetAction } from "../actions/profile";
+import {
+  CompanyPublicProfile,
+  type CompanyPublicVacancy,
+} from "./company-public-profile";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { optimizeImageForStorage } from "@/lib/storage/optimize-upload";
@@ -185,11 +188,13 @@ export function CompanyProfileForm({
   userId,
   companyId,
   activeVacanciesCount = 0,
+  activeVacancies = [],
 }: {
   initialProfile: InitialProfile;
   userId: string;
   companyId?: string;
   activeVacanciesCount?: number;
+  activeVacancies?: CompanyPublicVacancy[];
 }) {
   const activeCompanyId = companyId || userId;
   const { form, isSaving, onSubmit, handleReset } = useCompanyProfileForm(
@@ -1364,119 +1369,34 @@ export function CompanyProfileForm({
               )}
 
               {activeSection === "preview" && (
-                <div className="space-y-5">
-                  <div className="flex flex-col items-center text-center">
-                    <div className="w-full h-36 sm:h-44 rounded-2xl border border-border bg-muted/50 overflow-hidden">
-                      {bannerUrl ? (
-                        <img
-                          src={bannerUrl}
-                          alt="Portada de la empresa"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-muted-foreground/40">
-                          <ImageIcon aria-hidden="true" className="size-8 stroke-[1.5]" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="-mt-12 relative z-10 size-24 rounded-2xl bg-card border-4 border-background ring-1 ring-border shadow-md overflow-hidden flex items-center justify-center">
-                      {logoUrl ? (
-                        <img
-                          src={logoUrl}
-                          alt={companyName || "Logo"}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <Building2 aria-hidden="true" className="size-8 text-muted-foreground/70" />
-                      )}
-                    </div>
-
-                    <h3 className="mt-3 text-xl font-semibold text-foreground">
-                      {companyName?.trim() || "Nombre de tu empresa"}
-                    </h3>
-                    {resolvedCity && (
-                      <p className="mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground">
-                        <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-                        <span>{resolvedCity}</span>
-                      </p>
-                    )}
-
-                    <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
-                      {isVerified ? (
-                        <Badge
-                          variant="outline"
-                          className="gap-1 rounded-full border-success-foreground/20 bg-success text-success-foreground px-3 py-1 text-xs font-medium"
-                        >
-                          <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
-                          <span>Verificado</span>
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="rounded-full bg-warning text-warning-foreground px-3 py-1 text-xs font-medium"
-                        >
-                          Sin verificar
-                        </Badge>
-                      )}
-                      {industry && (
-                        <Badge variant="secondary" className="rounded-full text-xs">
-                          {INDUSTRY_LABELS[industry] || industry}
-                        </Badge>
-                      )}
-                      {companySize && (
-                        <Badge variant="secondary" className="rounded-full text-xs">
-                          {COMPANY_SIZE_LABELS[companySize] || companySize}
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Acerca de la empresa
-                    </h4>
-                    <p className="text-sm leading-relaxed text-foreground">
-                      {description.trim() || "Aún no has agregado una descripción de tu empresa."}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Ubicación y contacto
-                    </h4>
-                    <div className="space-y-2 text-sm text-foreground">
-                      <p className="flex items-start gap-2">
-                        <MapPin aria-hidden="true" className="size-4 text-muted-foreground shrink-0 mt-0.5" />
-                        <span>{addressDetails?.trim() || resolvedCity || "Ubicación no registrada"}</span>
-                      </p>
-                      {phone?.trim() && (
-                        <p className="flex items-center gap-2">
-                          <Phone aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
-                          <span>{phone.trim()}</span>
-                        </p>
-                      )}
-                      {website?.trim() && (
-                        <p className="flex items-center gap-2">
-                          <Globe aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
-                          <span className="truncate">{website.trim()}</span>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-border bg-card p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Briefcase aria-hidden="true" className="size-4 text-primary shrink-0" />
-                      <span className="text-sm font-medium text-foreground truncate">
-                        Vacantes publicadas
-                      </span>
-                    </div>
-                    <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums">
-                      {activeVacanciesCount}
-                    </Badge>
-                  </div>
-                </div>
+                <CompanyPublicProfile
+                  companyName={companyName?.trim() || "Nombre de tu empresa"}
+                  logoUrl={logoUrl}
+                  bannerUrl={bannerUrl}
+                  industryLabel={
+                    industry ? INDUSTRY_LABELS[industry] || industry : null
+                  }
+                  companySizeLabel={
+                    companySize
+                      ? COMPANY_SIZE_LABELS[companySize] || companySize
+                      : null
+                  }
+                  isVerified={isVerified}
+                  description={description}
+                  city={resolvedCity}
+                  addressDetails={addressDetails}
+                  latitude={mapCoordinates?.[0] ?? null}
+                  longitude={mapCoordinates?.[1] ?? null}
+                  phone={phone}
+                  website={website}
+                  instagramUrl={instagramUrl}
+                  facebookUrl={facebookUrl}
+                  vacancies={activeVacancies}
+                  vacancyHrefPrefix="/dashboard/company/vacancies"
+                  isPreview
+                  missingCount={missingLabels.length}
+                  onCompleteProfile={() => setActiveSection(null)}
+                />
               )}
             </div>
           </div>

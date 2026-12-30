@@ -33,8 +33,7 @@ export function CompanyBottomNav({
 
   const isHomeActive = pathname === "/dashboard/company";
   const isApplicationsActive =
-    pathname.startsWith("/dashboard/company/applications") ||
-    pathname.startsWith("/dashboard/company/vacancies");
+    pathname.startsWith("/dashboard/company/applications");
   const isEmployeesActive = pathname.startsWith("/dashboard/company/employees");
   const isAttendanceActive = pathname.startsWith("/dashboard/company/attendance");
   const attendanceLockBadge = getLockedModuleBadge(
