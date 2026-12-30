@@ -24,7 +24,7 @@ export default async function CompanyAccountPage() {
     redirect("/login");
   }
 
-  const [{ activeCompanyRole }, account] = await Promise.all([
+  const [{ activeCompanyRole, activeCompany }, account] = await Promise.all([
     getDashboardSession(),
     getCompanyUserAccount(supabase, user.id, {
       email: user.email,
@@ -47,7 +47,11 @@ export default async function CompanyAccountPage() {
 
   return (
     <div className="w-full pb-12 font-sans animate-in fade-in duration-300">
-      <CompanyAccountForm initialAccount={account} roleLabel={roleLabel} />
+      <CompanyAccountForm
+        initialAccount={account}
+        roleLabel={roleLabel}
+        companyName={activeCompany?.companyName}
+      />
     </div>
   );
 }

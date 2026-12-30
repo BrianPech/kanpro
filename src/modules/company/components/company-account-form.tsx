@@ -4,14 +4,18 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Bell,
+  Building2,
   Camera,
   ChevronRight,
   Loader2,
+  Lock,
   LogOut,
   MapPin,
   Pencil,
   Phone,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { CompanySettingsModal } from "./company-settings-dialog";
 import {
   updateCompanyAccountAction,
   uploadCompanyAccountAvatarAction,
@@ -31,6 +36,7 @@ import type { CompanyUserAccount } from "../services/company-account.service";
 interface CompanyAccountFormProps {
   initialAccount: CompanyUserAccount;
   roleLabel?: string;
+  companyName?: string;
 }
 
 const CONTROL_CLASS =
@@ -49,6 +55,7 @@ function getInitials(name: string): string {
 export function CompanyAccountForm({
   initialAccount,
   roleLabel = "Cuenta de empresa",
+  companyName,
 }: CompanyAccountFormProps) {
   const router = useRouter();
   const [saved, setSaved] = React.useState<CompanyUserAccount>(initialAccount);
@@ -61,6 +68,8 @@ export function CompanyAccountForm({
   const [isEditing, setIsEditing] = React.useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
+  const [settingsSection, setSettingsSection] = React.useState<"account" | "notifications">("account");
   const nameInputRef = React.useRef<HTMLInputElement>(null);
   const phoneInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -202,10 +211,16 @@ export function CompanyAccountForm({
     window.location.href = "/auth/logout";
   };
 
+  const openSettings = (section: "account" | "notifications") => {
+    setSettingsSection(section);
+    setIsSettingsOpen(true);
+  };
+
   return (
+    <>
     <form
       onSubmit={handleSubmit}
-      className="w-full max-w-lg mx-auto flex flex-col gap-6 pt-2"
+      className="w-full max-w-lg mx-auto flex flex-col gap-5 pt-2"
     >
       {/* Cabecera en una sola columna: Avatar centrado -> Nombre (o input) -> Email -> Rol -> Acción principal */}
       <section
@@ -344,105 +359,199 @@ export function CompanyAccountForm({
         </div>
       </section>
 
-      {/* Contenido en una sola columna */}
-      <section
-        aria-label="Datos de contacto"
-        className="rounded-2xl border border-border bg-card p-4 sm:p-6 space-y-4"
-      >
-        {isEditing ? (
-          <>
-            <div className="space-y-2">
-              <Label htmlFor="account_phone" className={LABEL_CLASS}>
-                Teléfono / WhatsApp
-              </Label>
-              <Input
-                ref={phoneInputRef}
-                id="account_phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                maxLength={30}
-                value={whatsappNumber}
-                onChange={(e) => setWhatsappNumber(e.target.value)}
-                placeholder="+52 999 000 0123"
-                className={CONTROL_CLASS}
-              />
-            </div>
+      {/* Sección 1: Mi empresa */}
+      {!isEditing && (
+        <section aria-labelledby="account-company-heading" className="space-y-2">
+          <h2
+            id="account-company-heading"
+            className="text-xs font-semibold text-muted-foreground px-1"
+          >
+            Mi empresa
+          </h2>
+          <div className="rounded-2xl border border-border bg-card divide-y divide-border/60 overflow-hidden">
+            <Link
+              href="/dashboard/company/profile"
+              className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <Building2 aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-foreground truncate">
+                  {companyName?.trim() || "Perfil de empresa"}
+                </span>
+                <span className="block text-xs text-muted-foreground truncate">
+                  Perfil, logo y datos de la empresa
+                </span>
+              </div>
+              <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+            </Link>
 
-            <div className="space-y-2">
-              <Label htmlFor="account_location" className={LABEL_CLASS}>
-                Ciudad / Ubicación
-              </Label>
-              <Input
-                id="account_location"
-                type="text"
-                autoComplete="address-level2"
-                maxLength={120}
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="Ej. Mérida, Yucatán"
-                className={CONTROL_CLASS}
-              />
+            <Link
+              href="/dashboard/company/employees"
+              className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <Users aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-foreground truncate">
+                  Empleados
+                </span>
+                <span className="block text-xs text-muted-foreground truncate">
+                  Directorio y estatus del equipo
+                </span>
+              </div>
+              <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* Sección 2: Contacto */}
+      <section aria-labelledby="account-contact-heading" className="space-y-2">
+        <h2
+          id="account-contact-heading"
+          className="text-xs font-semibold text-muted-foreground px-1"
+        >
+          Contacto
+        </h2>
+        <div className="rounded-2xl border border-border bg-card overflow-hidden">
+          {isEditing ? (
+            <div className="p-4 sm:p-5 space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="account_phone" className={LABEL_CLASS}>
+                  Teléfono / WhatsApp
+                </Label>
+                <Input
+                  ref={phoneInputRef}
+                  id="account_phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={30}
+                  value={whatsappNumber}
+                  onChange={(e) => setWhatsappNumber(e.target.value)}
+                  placeholder="+52 999 000 0123"
+                  className={CONTROL_CLASS}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="account_location" className={LABEL_CLASS}>
+                  Ciudad / Ubicación
+                </Label>
+                <Input
+                  id="account_location"
+                  type="text"
+                  autoComplete="address-level2"
+                  maxLength={120}
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="Ej. Mérida, Yucatán"
+                  className={CONTROL_CLASS}
+                />
+              </div>
             </div>
-          </>
-        ) : (
-          <dl className="divide-y divide-border/60">
-            <div className="pb-4">
-              {whatsappNumber.trim() ? (
-                <div className="flex items-center gap-3">
-                  <Phone aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <dt className="text-xs font-medium text-muted-foreground">
-                      Teléfono / WhatsApp
-                    </dt>
-                    <dd className="text-sm font-medium text-foreground truncate mt-0.5">
+          ) : (
+            <div className="divide-y divide-border/60">
+              <button
+                type="button"
+                onClick={handleEditPhone}
+                className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <Phone
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4 shrink-0",
+                    whatsappNumber.trim() ? "text-muted-foreground" : "text-primary"
+                  )}
+                />
+                <div className="min-w-0 flex-1">
+                  <span className="block text-xs text-muted-foreground">
+                    Teléfono / WhatsApp
+                  </span>
+                  {whatsappNumber.trim() ? (
+                    <span className="block text-sm font-medium text-foreground truncate">
                       {whatsappNumber.trim()}
-                    </dd>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleEditPhone}
-                  className="w-full min-h-12 -my-1 flex items-center gap-3 text-left rounded-xl hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Phone aria-hidden="true" className="size-4 text-primary shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <dt className="text-xs font-medium text-muted-foreground">
-                      Teléfono / WhatsApp
-                    </dt>
-                    <dd className="text-sm font-semibold text-primary mt-0.5">
+                    </span>
+                  ) : (
+                    <span className="block text-sm font-semibold text-primary truncate">
                       + Agregar número
-                    </dd>
-                  </div>
-                </button>
-              )}
-            </div>
+                    </span>
+                  )}
+                </div>
+                {whatsappNumber.trim() && (
+                  <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+                )}
+              </button>
 
-            <div className="pt-4">
               <Link
                 href="/dashboard/company/account/location"
                 aria-label={`Editar ubicación: ${location.trim() || "Sin registrar"}`}
-                className="w-full min-h-12 -my-1 flex items-center gap-3 text-left rounded-xl hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 <MapPin aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <dt className="text-xs font-medium text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground">
                     Ciudad / Ubicación
-                  </dt>
-                  <dd className="text-sm font-medium text-foreground truncate mt-0.5">
-                    {location.trim() || "Sin registrar"}
-                  </dd>
+                  </span>
+                  <span className="block text-sm font-medium text-foreground truncate">
+                    {location.trim() || "Agregar ubicación en el mapa"}
+                  </span>
                 </div>
                 <ChevronRight
                   aria-hidden="true"
-                  className="size-5 text-muted-foreground shrink-0"
+                  className="size-4 text-muted-foreground shrink-0"
                 />
               </Link>
             </div>
-          </dl>
-        )}
+          )}
+        </div>
       </section>
+
+      {/* Sección 3: Cuenta */}
+      {!isEditing && (
+        <section aria-labelledby="account-security-heading" className="space-y-2">
+          <h2
+            id="account-security-heading"
+            className="text-xs font-semibold text-muted-foreground px-1"
+          >
+            Cuenta
+          </h2>
+          <div className="rounded-2xl border border-border bg-card divide-y divide-border/60 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => openSettings("account")}
+              className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <Lock aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-foreground truncate">
+                  Cambiar contraseña
+                </span>
+                <span className="block text-xs text-muted-foreground truncate">
+                  Actualiza tu clave y seguridad de acceso
+                </span>
+              </div>
+              <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openSettings("notifications")}
+              className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <Bell aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-foreground truncate">
+                  Notificaciones
+                </span>
+                <span className="block text-xs text-muted-foreground truncate">
+                  Preferencias de avisos y alertas
+                </span>
+              </div>
+              <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Abajo de todo: botón de cerrar sesión */}
       <Button
@@ -455,5 +564,12 @@ export function CompanyAccountForm({
         <span>Cerrar sesión</span>
       </Button>
     </form>
+
+    <CompanySettingsModal
+      open={isSettingsOpen}
+      onOpenChange={setIsSettingsOpen}
+      defaultSection={settingsSection}
+    />
+    </>
   );
 }
