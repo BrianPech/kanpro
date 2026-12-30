@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
     "localhost",
     "192.168.1.91",
     "192.168.1.91:3000",
+    "192.168.1.137",
+    "192.168.1.137:3000",
     "*.local",
     "*.trycloudflare.com",
   ],
@@ -41,6 +43,10 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
+        hostname: "*.trycloudflare.com",
+      },
+      {
+        protocol: "https",
         hostname: "lh3.googleusercontent.com",
       },
       {
@@ -62,6 +68,10 @@ const nextConfig: NextConfig = {
       {
         protocol: "http",
         hostname: "192.168.1.91",
+      },
+      {
+        protocol: "http",
+        hostname: "192.168.1.137",
       },
     ],
   },
