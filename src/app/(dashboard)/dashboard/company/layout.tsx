@@ -88,7 +88,7 @@ export default async function CompanyDashboardLayout({
         >
           <div
             key={activeCompanyId ?? "default"}
-            className="flex-1 flex flex-col px-4 md:px-5 pt-2 md:pt-3 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 w-full"
+            className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-hidden px-4 md:px-5 pt-2 md:pt-3 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 w-full"
           >
             {isLegacyOwnerName && activeCompany && (
               <LegacyCompanyOwnerPrompt

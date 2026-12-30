@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -15,9 +15,9 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronRight,
-  HelpCircle,
   Lock,
   Plus,
+  UserPlus,
 } from "@/components/ui/icons";
 import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 import {
@@ -162,9 +162,22 @@ export function DashboardView(props: DashboardViewProps) {
 
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [isTourManual, setIsTourManual] = useState(false);
-  const [mobileSectionTab, setMobileSectionTab] = useState<
-    "operacion" | "talento"
-  >("operacion");
+
+  useEffect(() => {
+    const handleOpenTour = () => {
+      setIsTourManual(true);
+      setIsTourOpen(true);
+    };
+    window.addEventListener("open-dashboard-tour", handleOpenTour);
+    return () => {
+      window.removeEventListener("open-dashboard-tour", handleOpenTour);
+    };
+  }, []);
+
+  const payrollStatusLabel =
+    payrollSummary.employeesCount === 0 && payrollSummary.status === "preparacion"
+      ? "Sin empleados"
+      : PAYROLL_STATUS_LABELS[payrollSummary.status];
 
   const todayAttendanceCount = todayAttendance.filter(
     (item) =>
@@ -248,35 +261,74 @@ export function DashboardView(props: DashboardViewProps) {
     }>
   ).filter((item) => isRouteAllowedForUsageMode(item.href, usageMode));
 
+  const mobileSectionRows: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    href: string;
+    highlight?: boolean;
+  }> = [
+    {
+      id: "attendance",
+      title: isOperativa ? "Asistencia de hoy" : "Asistencia e incidencias",
+      summary: isOperativa
+        ? `${todayAttendanceCount} ${todayAttendanceCount === 1 ? "marcaje" : "marcajes"} hoy`
+        : `${todayAttendanceCount} ${todayAttendanceCount === 1 ? "marcaje" : "marcajes"} · ${kpis.pendingIncidentsCount} ${kpis.pendingIncidentsCount === 1 ? "incidencia" : "incidencias"}`,
+      href: "/dashboard/company/attendance",
+      highlight: !isOperativa && kpis.pendingIncidentsCount > 0,
+    },
+    ...(isOperativa
+      ? [
+          {
+            id: "areas",
+            title: "Áreas y departamentos",
+            summary: `${kpis.activeEmployees} en plantilla`,
+            href: "/dashboard/company/areas",
+          },
+        ]
+      : [
+          {
+            id: "payroll",
+            title: "Nómina",
+            summary: `${payrollSummary.periodName || "Periodo actual"} · ${payrollStatusLabel}`,
+            href: "/dashboard/company/payroll",
+          },
+          {
+            id: "contracts",
+            title: "Contratos",
+            summary:
+              expiringContracts.length > 0
+                ? `${expiringContracts.length} por vencer`
+                : "Sin por vencer",
+            href: "/dashboard/company/contracts",
+            highlight: expiringContracts.length > 0,
+          },
+        ]),
+    {
+      id: "vacancies",
+      title: "Vacantes",
+      summary:
+        kpis.openVacanciesCount > 0
+          ? `${kpis.openVacanciesCount} ${kpis.openVacanciesCount === 1 ? "abierta" : "abiertas"}`
+          : "Sin vacantes abiertas",
+      href: "/dashboard/company/vacancies",
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-5 sm:gap-6 w-full">
-      {/* 1. Cabecera concisa + 1 sola acción principal */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3.5 md:gap-6 w-full min-w-0 max-w-full">
+      {/* 1. Cabecera (solo escritorio; en móvil el nombre de la empresa vive en la topbar y ? en Más) */}
+      <div className="hidden md:flex items-center justify-between gap-4">
         <div className="flex flex-col gap-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <h1 className="text-[24px] sm:text-[34px] font-bold leading-[32px] sm:leading-[44px] tracking-tight text-foreground">
-              Panel de {companyName}
-            </h1>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Abrir guía del panel"
-              onClick={() => {
-                setIsTourManual(true);
-                setIsTourOpen(true);
-              }}
-              className="sm:hidden size-12 shrink-0 rounded-full text-muted-foreground hover:text-foreground cursor-pointer scroll-mt-20 scroll-mb-28"
-            >
-              <HelpCircle className="size-5" aria-hidden="true" />
-            </Button>
-          </div>
-          <p className="text-[13px] sm:text-[14px] font-normal leading-[19px] text-muted-foreground">
+          <h1 className="text-[34px] font-bold leading-[44px] tracking-tight text-foreground truncate">
+            Panel de {companyName}
+          </h1>
+          <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
             Resumen operativo · {formatLongDate(new Date())}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             type="button"
             variant="ghost"
@@ -284,14 +336,14 @@ export function DashboardView(props: DashboardViewProps) {
               setIsTourManual(true);
               setIsTourOpen(true);
             }}
-            className="hidden sm:inline-flex min-h-10 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+            className="min-h-10 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
           >
             Guía del panel
           </Button>
           <Button
             nativeButton={false}
             render={<Link href="/dashboard/company/vacancies/new" />}
-            className="w-full sm:w-auto min-h-12 sm:min-h-10 px-4 rounded-xl sm:rounded-lg text-[15px] sm:text-sm font-semibold gap-2 cursor-pointer scroll-mt-20 scroll-mb-28"
+            className="min-h-10 px-4 rounded-lg text-sm font-semibold gap-2 cursor-pointer"
           >
             <Plus className="size-4" aria-hidden="true" />
             <span>Nueva vacante</span>
@@ -299,11 +351,71 @@ export function DashboardView(props: DashboardViewProps) {
         </div>
       </div>
 
-      {/* 2. Indicadores clave en cuadrícula 2×2 en móvil (visibles arriba del pliegue) */}
-      <section aria-label="Indicadores principales">
+      {/* 2. Bloque prioritario: Atención hoy (arriba en móvil; 1 línea sin pendientes, tarjeta con lista si hay) */}
+      <section aria-labelledby="heading-attention-today" className="min-w-0">
+        {attentionItems.length > 0 ? (
+          <div className="bg-card border border-border rounded-2xl p-3.5 md:p-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="heading-attention-today"
+                className="text-sm md:text-base font-semibold text-foreground"
+              >
+                Requiere atención hoy
+              </h2>
+              <span className="inline-flex items-center gap-1 rounded-full bg-warning px-2.5 py-0.5 text-xs font-semibold text-warning-foreground tabular-nums">
+                <AlertCircle className="size-3.5" aria-hidden="true" />
+                <span>{attentionItems.length}</span>
+              </span>
+            </div>
+
+            <div className="flex flex-col divide-y divide-border">
+              {attentionItems.map((item) => (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  className="min-h-12 flex items-center justify-between gap-3 py-2 text-sm font-medium text-foreground active:bg-muted md:hover:text-link transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <AlertCircle
+                      className="size-4 text-warning-foreground shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold text-foreground tabular-nums">
+                    <span>{item.count}</span>
+                    <ChevronRight
+                      className="size-4 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div
+            id="heading-attention-today"
+            className="flex items-center gap-2 rounded-xl bg-muted/50 px-3.5 py-2.5 text-xs md:text-[13px] font-medium text-muted-foreground"
+          >
+            <CheckCircle2
+              className="size-4 text-success-foreground shrink-0"
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              Todo al día hoy · Sin pendientes urgentes
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* 3. Indicadores clave en cuadrícula 2×2 compacta */}
+      <section aria-label="Indicadores principales" className="min-w-0">
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3">
           {kpiCards.map((card) => {
-            const { trend, label } = card.comparison;
+            const { trend, label, delta, percentChange } = card.comparison;
+            const showComparison =
+              card.value > 0 || delta !== 0 || percentChange !== 0;
             const TrendIcon =
               trend === "up"
                 ? TrendingUp
@@ -321,147 +433,135 @@ export function DashboardView(props: DashboardViewProps) {
               <Link
                 key={card.label}
                 href={card.href}
-                className="bg-card border border-border rounded-2xl p-3.5 sm:px-4 sm:py-3.5 flex flex-col justify-between gap-2 min-h-[104px] hover:border-foreground/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 scroll-mt-20 scroll-mb-28"
+                className="min-w-0 bg-card border border-border rounded-2xl p-3 md:px-4 md:py-3.5 flex flex-col justify-between gap-1 md:gap-1.5 active:bg-muted md:hover:border-foreground/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-xs font-medium leading-[16px] text-muted-foreground">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="text-xs font-medium leading-[16px] text-muted-foreground truncate">
                     {card.label}
                   </span>
                   <HugeiconsIcon
                     icon={card.icon}
-                    size={18}
+                    size={16}
                     strokeWidth={1.75}
                     aria-hidden="true"
                     className="text-muted-foreground shrink-0"
                   />
                 </div>
-                <span className="text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-foreground tabular-nums">
+                <span className="text-2xl md:text-[26px] font-bold leading-tight tracking-tight text-foreground tabular-nums">
                   {card.value}
                 </span>
-                <span
-                  className={`inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium leading-tight ${trendClassName}`}
-                >
-                  <TrendIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                  <span className="line-clamp-1">{label}</span>
-                </span>
+                {showComparison && (
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] md:text-xs font-medium leading-tight ${trendClassName}`}
+                  >
+                    <TrendIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </span>
+                )}
               </Link>
             );
           })}
         </div>
       </section>
 
-      {/* 3. Bloque prioritario: Requiere atención hoy */}
-      <section
-        aria-labelledby="heading-attention-today"
-        className="bg-card border border-border rounded-2xl p-4 flex flex-col gap-2"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2
-            id="heading-attention-today"
-            className="text-[15px] sm:text-base font-semibold text-foreground"
-          >
-            Requiere atención hoy
-          </h2>
-          {attentionItems.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-warning px-2.5 py-0.5 text-xs font-semibold text-warning-foreground tabular-nums">
-              <AlertCircle className="size-3.5" aria-hidden="true" />
-              <span>{attentionItems.length}</span>
-            </span>
-          )}
-        </div>
-
-        {attentionItems.length > 0 ? (
-          <div className="flex flex-col divide-y divide-border">
-            {attentionItems.map((item) => (
-              <Link
-                key={item.id}
-                href={item.href}
-                className="min-h-12 flex items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-link transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg scroll-mt-20 scroll-mb-28"
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <AlertCircle
-                    className="size-4 text-warning-foreground shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold text-foreground tabular-nums">
-                  <span>{item.count}</span>
-                  <ChevronRight
-                    className="size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </span>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="flex items-center gap-2.5 py-1 text-[13px] text-muted-foreground">
-            <CheckCircle2
-              className="size-4 text-success-foreground shrink-0"
-              aria-hidden="true"
-            />
-            <span>
-              {isOperativa
-                ? "Todo al día hoy. No tienes postulaciones urgentes pendientes."
-                : "Todo al día hoy. No tienes incidencias, contratos ni postulaciones urgentes pendientes."}
-            </span>
-          </div>
-        )}
-      </section>
-
-      {/* 4. Selector móvil M3 (Operación | Talento) — reduce el scroll a la mitad en < lg */}
-      <div
-        role="tablist"
-        aria-label="Secciones del panel"
-        className="lg:hidden grid grid-cols-2 gap-1.5 rounded-2xl bg-muted p-1 border border-border/60"
-      >
-        <button
-          type="button"
-          role="tab"
-          id="tab-operacion"
-          aria-selected={mobileSectionTab === "operacion"}
-          aria-controls="panel-operacion"
-          onClick={() => setMobileSectionTab("operacion")}
-          className={cn(
-            "min-h-12 rounded-xl text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring scroll-mt-20 scroll-mb-28",
-            mobileSectionTab === "operacion"
-              ? "bg-card text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          )}
+      {/* 4. Acciones frecuentes en 2 columnas (solo móvil; una sola acción principal) */}
+      <div className="md:hidden grid grid-cols-2 gap-2.5">
+        <Button
+          nativeButton={false}
+          render={<Link href="/dashboard/company/vacancies/new" />}
+          className="min-h-12 px-3 rounded-xl text-sm font-semibold gap-1.5 cursor-pointer"
         >
-          Operación
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="tab-talento"
-          aria-selected={mobileSectionTab === "talento"}
-          aria-controls="panel-talento"
-          onClick={() => setMobileSectionTab("talento")}
-          className={cn(
-            "min-h-12 rounded-xl text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring scroll-mt-20 scroll-mb-28",
-            mobileSectionTab === "talento"
-              ? "bg-card text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          )}
+          <Plus className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">Nueva vacante</span>
+        </Button>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/dashboard/company/employees?action=new" />}
+          className="min-h-12 px-3 rounded-xl text-sm font-semibold gap-1.5 bg-card cursor-pointer"
         >
-          Talento
-        </button>
+          <UserPlus className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">Empleado</span>
+        </Button>
       </div>
 
-      {/* Operación y talento (2 columnas en desktop; pestaña activa en móvil) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      {/* 5. Secciones como filas tocables compactas (solo móvil) */}
+      <section
+        aria-label="Accesos rápidos de operación"
+        className="md:hidden rounded-2xl border border-border bg-card divide-y divide-border overflow-hidden"
+      >
+        {mobileSectionRows.map((row) => {
+          const allowed = isCompanyRouteAllowed(row.href, enabledModules);
+          const lockedBadge = !allowed
+            ? getLockedModuleBadge(row.href, enabledModules)
+            : null;
+
+          if (!allowed) {
+            return (
+              <button
+                key={row.id}
+                type="button"
+                onClick={() =>
+                  toast.info(
+                    lockedBadge ? `${row.title} (${lockedBadge})` : row.title,
+                    {
+                      description:
+                        "Este módulo se habilitará progresivamente en una próxima fase del despliegue.",
+                    }
+                  )
+                }
+                className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left opacity-70 active:bg-muted transition-colors cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <span className="text-sm font-semibold text-foreground block truncate">
+                    {row.title}
+                  </span>
+                  <span className="text-xs text-muted-foreground block truncate">
+                    {lockedBadge || "Próximamente"}
+                  </span>
+                </div>
+                <Lock
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground shrink-0"
+                />
+              </button>
+            );
+          }
+
+          return (
+            <Link
+              key={row.id}
+              href={row.href}
+              className="min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 active:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="min-w-0 flex-1">
+                <span className="text-sm font-semibold text-foreground block truncate">
+                  {row.title}
+                </span>
+                <span
+                  className={cn(
+                    "text-xs block truncate",
+                    row.highlight
+                      ? "font-medium text-warning-foreground"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {row.summary}
+                </span>
+              </div>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 text-muted-foreground shrink-0"
+              />
+            </Link>
+          );
+        })}
+      </section>
+
+      {/* Operación y talento (solo escritorio: 2 columnas completas) */}
+      <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Columna izquierda: Operación */}
-        <div
-          id="panel-operacion"
-          role="tabpanel"
-          aria-labelledby="tab-operacion"
-          className={cn(
-            "lg:col-span-7 flex flex-col gap-4",
-            mobileSectionTab !== "operacion" && "hidden lg:flex"
-          )}
-        >
+        <div className="lg:col-span-7 flex flex-col gap-4">
           {/* Asistencia (e incidencias en modo Laboral) */}
           <section
             aria-labelledby="heading-attendance"
@@ -587,7 +687,7 @@ export function DashboardView(props: DashboardViewProps) {
                     </span>
                   </div>
                   <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-link shrink-0">
-                    {PAYROLL_STATUS_LABELS[payrollSummary.status]}
+                    {payrollStatusLabel}
                   </span>
                 </div>
               </section>
@@ -644,15 +744,7 @@ export function DashboardView(props: DashboardViewProps) {
         </div>
 
         {/* Columna derecha: Talento */}
-        <div
-          id="panel-talento"
-          role="tabpanel"
-          aria-labelledby="tab-talento"
-          className={cn(
-            "lg:col-span-5 flex flex-col gap-4",
-            mobileSectionTab !== "talento" && "hidden lg:flex"
-          )}
-        >
+        <div className="lg:col-span-5 flex flex-col gap-4">
           {/* Postulaciones por etapa */}
           <section
             aria-labelledby="heading-applications-stage"

@@ -949,9 +949,9 @@ export function ApplicationsInbox({
   ];
 
   return (
-    <div className="flex flex-col gap-6 w-full pb-12 font-sans animate-in fade-in duration-300">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="flex flex-col gap-4 md:gap-6 w-full pb-24 md:pb-12 font-sans animate-in fade-in duration-300">
+      {/* Header (solo escritorio; en móvil el título vive en la topbar y sin Exportar CSV) */}
+      <div className="hidden md:flex items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
             Postulaciones
@@ -995,8 +995,8 @@ export function ApplicationsInbox({
         </div>
       </div>
 
-      {/* 5 Compact KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
+      {/* 5 Compact KPI Cards (solo escritorio; en móvil los contadores viven en las pestañas) */}
+      <div className="hidden md:grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {kpiCards.map((card) => {
           const { trend, label } = card.comparison;
           const TrendIcon =
@@ -1054,7 +1054,7 @@ export function ApplicationsInbox({
         >
           <TabsList
             variant="line"
-            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-wrap"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {[
               { key: "all", label: "Todas", count: currentScopeApplicants.length },
@@ -1070,7 +1070,7 @@ export function ApplicationsInbox({
               <TabsTrigger
                 key={tab.key}
                 value={tab.key}
-                className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+                className="flex-none whitespace-nowrap rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
               >
                 <span>{tab.label}</span>
                 <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
@@ -1081,9 +1081,9 @@ export function ApplicationsInbox({
           </TabsList>
         </Tabs>
 
-        {/* Fila de búsqueda, filtros y contador */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-64">
+        {/* Fila de búsqueda y filtros: en móvil búsqueda a lo ancho + Vacante y Calificación lado a lado */}
+        <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2">
+          <div className="relative w-full md:w-64">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
@@ -1095,7 +1095,7 @@ export function ApplicationsInbox({
               placeholder="Buscar candidato..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-11 md:h-9 w-full rounded-xl md:rounded-lg border border-input bg-background pl-9 pr-9 text-base md:text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {searchQuery && (
               <button
@@ -1104,75 +1104,77 @@ export function ApplicationsInbox({
                 aria-label="Limpiar búsqueda"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                <X className="size-3.5" />
+                <X className="size-4 md:size-3.5" />
               </button>
             )}
           </div>
 
-          <Select
-            value={selectedVacancyId}
-            onValueChange={(val) => setSelectedVacancyId(val || "all")}
-          >
-            <SelectTrigger
-              aria-label="Filtrar candidatos por vacante"
-              className="h-9 w-full sm:w-48 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+          <div className="grid grid-cols-2 gap-2 w-full md:contents">
+            <Select
+              value={selectedVacancyId}
+              onValueChange={(val) => setSelectedVacancyId(val || "all")}
             >
-              <SelectValue placeholder="Vacante">
-                {selectedVacancyId === "all"
-                  ? "Vacante: Todas"
-                  : vacanciesWithCounts.find((v) => v.id === selectedVacancyId)
-                      ?.title || selectedVacancyId}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent className="max-h-64">
-              <SelectItem value="all" className="text-sm cursor-pointer">
-                Todas las vacantes ({applicants.length})
-              </SelectItem>
-              {vacanciesWithCounts.map((vac) => (
-                <SelectItem
-                  key={vac.id}
-                  value={vac.id}
-                  className="text-sm cursor-pointer"
-                >
-                  {vac.title} ({vac.applicantCount})
+              <SelectTrigger
+                aria-label="Filtrar candidatos por vacante"
+                className="h-11 md:h-9 data-[size=default]:h-11 md:data-[size=default]:h-9 w-full md:w-48 rounded-xl md:rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+              >
+                <SelectValue placeholder="Vacante">
+                  {selectedVacancyId === "all"
+                    ? "Vacante"
+                    : vacanciesWithCounts.find((v) => v.id === selectedVacancyId)
+                        ?.title || selectedVacancyId}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="max-h-64">
+                <SelectItem value="all" className="text-sm cursor-pointer">
+                  Todas las vacantes ({applicants.length})
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                {vacanciesWithCounts.map((vac) => (
+                  <SelectItem
+                    key={vac.id}
+                    value={vac.id}
+                    className="text-sm cursor-pointer"
+                  >
+                    {vac.title} ({vac.applicantCount})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-          <Select
-            value={ratingFilter}
-            onValueChange={(val) => setRatingFilter(val || "all")}
-          >
-            <SelectTrigger
-              aria-label="Filtrar por calificación"
-              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            <Select
+              value={ratingFilter}
+              onValueChange={(val) => setRatingFilter(val || "all")}
             >
-              <SelectValue placeholder="Calificación">
-                {ratingFilter === "all"
-                  ? "Calificación: Todas"
-                  : ratingFilter === "top"
-                    ? "5 estrellas"
-                    : ratingFilter === "high"
-                      ? "4 estrellas o más"
-                      : "Sin calificar"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" className="text-sm cursor-pointer">
-                Todas las calificaciones
-              </SelectItem>
-              <SelectItem value="top" className="text-sm cursor-pointer">
-                5 estrellas
-              </SelectItem>
-              <SelectItem value="high" className="text-sm cursor-pointer">
-                4 estrellas o más
-              </SelectItem>
-              <SelectItem value="unrated" className="text-sm cursor-pointer">
-                Sin calificar
-              </SelectItem>
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="Filtrar por calificación"
+                className="h-11 md:h-9 data-[size=default]:h-11 md:data-[size=default]:h-9 w-full md:w-44 rounded-xl md:rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+              >
+                <SelectValue placeholder="Calificación">
+                  {ratingFilter === "all"
+                    ? "Calificación"
+                    : ratingFilter === "top"
+                      ? "5 estrellas"
+                      : ratingFilter === "high"
+                        ? "4 estrellas o más"
+                        : "Sin calificar"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-sm cursor-pointer">
+                  Todas las calificaciones
+                </SelectItem>
+                <SelectItem value="top" className="text-sm cursor-pointer">
+                  5 estrellas
+                </SelectItem>
+                <SelectItem value="high" className="text-sm cursor-pointer">
+                  4 estrellas o más
+                </SelectItem>
+                <SelectItem value="unrated" className="text-sm cursor-pointer">
+                  Sin calificar
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           {isFiltered && (
             <Button
@@ -1180,14 +1182,14 @@ export function ApplicationsInbox({
               variant="ghost"
               size="sm"
               onClick={handleClearFilters}
-              className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+              className="h-10 md:h-9 self-start rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
             >
               <RotateCcw aria-hidden="true" className="size-3.5" />
               <span>Limpiar</span>
             </Button>
           )}
 
-          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+          <span className="hidden md:inline ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
             Mostrando {totalFilteredRows} de {tabTotal}
           </span>
         </div>
@@ -1265,7 +1267,99 @@ export function ApplicationsInbox({
             </Empty>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              {/* Lista de tarjetas en móvil: toda la tarjeta abre el detalle del candidato */}
+              <div className="md:hidden space-y-2.5">
+                {tableRows.map((row) => {
+                  const applicant = row.original;
+                  const initials = applicant.name
+                    .split(" ")
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((n) => n[0]?.toUpperCase() ?? "")
+                    .join("");
+                  const displayRating =
+                    applicant.internalRating ?? applicant.rating ?? 0;
+                  const metaLine = [applicant.vacancyTitle, applicant.location]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => handleOpenDetail(applicant)}
+                      className="w-full text-left rounded-2xl border border-border bg-card p-4 active:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <Avatar className="size-10 shrink-0 border border-border/60">
+                            <AvatarImage
+                              src={applicant.avatar}
+                              alt={applicant.name}
+                            />
+                            <AvatarFallback className="text-xs font-semibold bg-muted text-foreground">
+                              {initials || "?"}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <h2 className="text-sm font-semibold leading-5 text-foreground truncate">
+                              {applicant.name}
+                            </h2>
+                            <p className="text-xs text-muted-foreground truncate">
+                              {metaLine}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center justify-center rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap",
+                            APP_STATUS_PILL[applicant.status]
+                          )}
+                        >
+                          {applicant.status}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {displayRating > 0 ? (
+                            <span className="inline-flex items-center gap-1 font-medium text-foreground tabular-nums shrink-0">
+                              <Star
+                                aria-hidden="true"
+                                className="size-3.5 fill-amber-400 text-amber-400"
+                              />
+                              <span>{displayRating.toFixed(1)}</span>
+                            </span>
+                          ) : (
+                            <span className="shrink-0">Sin calificar</span>
+                          )}
+                          {applicant.elapsedTime && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 truncate">
+                                <Clock
+                                  aria-hidden="true"
+                                  className="size-3 shrink-0"
+                                />
+                                <span className="truncate">
+                                  {applicant.elapsedTime}
+                                </span>
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 text-muted-foreground shrink-0"
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Tabla en escritorio (md+) */}
+              <div className="hidden md:block overflow-x-auto">
                 <Table className="w-full">
                   <TableHeader className="bg-transparent border-b border-border">
                     {table.getHeaderGroups().map((headerGroup) => (

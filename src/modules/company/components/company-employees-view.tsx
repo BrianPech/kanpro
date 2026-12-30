@@ -1167,7 +1167,7 @@ export function CompanyEmployeesView({
   const rangeEnd = Math.min(totalFilteredRows, (pageIndex + 1) * pageSize);
 
   return (
-    <div className="flex flex-col gap-6 w-full pb-16">
+    <div className="flex flex-col gap-4 md:gap-6 w-full pb-24 md:pb-16">
       {cameFromAreas && (
         <Link
           href="/dashboard/company/areas"
@@ -1178,8 +1178,8 @@ export function CompanyEmployeesView({
         </Link>
       )}
 
-      {/* 1. Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      {/* 1. Header (solo escritorio; en móvil el título vive en la topbar, Registrar es FAB flotante y sin Exportar CSV) */}
+      <div className="hidden md:flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
             Empleados
@@ -1241,11 +1241,11 @@ export function CompanyEmployeesView({
         >
           <TabsList
             variant="line"
-            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <TabsTrigger
               value="todos"
-              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+              className="flex-none whitespace-nowrap rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
             >
               <span>Todos</span>
               <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
@@ -1254,7 +1254,7 @@ export function CompanyEmployeesView({
             </TabsTrigger>
             <TabsTrigger
               value="Baja"
-              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+              className="flex-none whitespace-nowrap rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
             >
               <span>Bajas</span>
               <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
@@ -1263,7 +1263,7 @@ export function CompanyEmployeesView({
             </TabsTrigger>
             <TabsTrigger
               value="invitaciones"
-              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+              className="flex-none whitespace-nowrap rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
             >
               <span>Invitaciones</span>
               <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
@@ -1273,10 +1273,10 @@ export function CompanyEmployeesView({
           </TabsList>
         </Tabs>
 
-        {/* Fila de búsqueda, 3 filtros y contador */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Fila de búsqueda y filtros: en móvil búsqueda a lo ancho + filtros compactos debajo */}
+        <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2">
           {/* Input Search */}
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full md:w-64">
             <Search
               aria-hidden="true"
               className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none"
@@ -1288,7 +1288,7 @@ export function CompanyEmployeesView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar empleado..."
-              className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-11 md:h-9 w-full rounded-xl md:rounded-lg border border-input bg-background pl-9 pr-9 text-base md:text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {searchQuery && (
               <button
@@ -1297,100 +1297,102 @@ export function CompanyEmployeesView({
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
                 aria-label="Limpiar búsqueda"
               >
-                <X className="size-3.5" />
+                <X className="size-4 md:size-3.5" />
               </button>
             )}
           </div>
 
-          {/* Filtro 1: Área */}
-          <Select
-            value={categoryFilter}
-            onValueChange={(val) => setCategoryFilter(val || "all")}
-          >
-            <SelectTrigger
-              aria-label="Filtrar por área"
-              className="h-9 w-full sm:w-40 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+          <div className="grid grid-cols-3 gap-2 w-full md:contents">
+            {/* Filtro 1: Área */}
+            <Select
+              value={categoryFilter}
+              onValueChange={(val) => setCategoryFilter(val || "all")}
             >
-              <SelectValue placeholder="Área">
-                {categoryFilter === "all" ? "Área: Todas" : categoryFilter}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" className="text-sm cursor-pointer">
-                Todas las áreas
-              </SelectItem>
-              {categories.map((cat) => (
-                <SelectItem key={cat} value={cat} className="text-sm cursor-pointer">
-                  {cat}
+              <SelectTrigger
+                aria-label="Filtrar por área"
+                className="h-11 md:h-9 data-[size=default]:h-11 md:data-[size=default]:h-9 w-full md:w-40 rounded-xl md:rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+              >
+                <SelectValue placeholder="Área">
+                  {categoryFilter === "all" ? "Área" : categoryFilter}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-sm cursor-pointer">
+                  Todas las áreas
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                {categories.map((cat) => (
+                  <SelectItem key={cat} value={cat} className="text-sm cursor-pointer">
+                    {cat}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-          {/* Filtro 2: Frecuencia de pago */}
-          <Select
-            value={frequencyFilter}
-            onValueChange={(val) => setFrequencyFilter(val || "all")}
-          >
-            <SelectTrigger
-              aria-label="Filtrar por frecuencia de pago"
-              className="h-9 w-full sm:w-40 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            {/* Filtro 2: Frecuencia de pago */}
+            <Select
+              value={frequencyFilter}
+              onValueChange={(val) => setFrequencyFilter(val || "all")}
             >
-              <SelectValue placeholder="Pago">
-                {frequencyFilter === "all"
-                  ? "Pago: Todos"
-                  : frequencyFilter === "semanal"
-                    ? "Semanal"
-                    : frequencyFilter === "quincenal"
-                      ? "Quincenal"
-                      : "Mensual"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" className="text-sm cursor-pointer">
-                Todas las frecuencias
-              </SelectItem>
-              <SelectItem value="semanal" className="text-sm cursor-pointer">
-                Semanal
-              </SelectItem>
-              <SelectItem value="quincenal" className="text-sm cursor-pointer">
-                Quincenal
-              </SelectItem>
-              <SelectItem value="mensual" className="text-sm cursor-pointer">
-                Mensual
-              </SelectItem>
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="Filtrar por frecuencia de pago"
+                className="h-11 md:h-9 data-[size=default]:h-11 md:data-[size=default]:h-9 w-full md:w-40 rounded-xl md:rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+              >
+                <SelectValue placeholder="Pago">
+                  {frequencyFilter === "all"
+                    ? "Pago"
+                    : frequencyFilter === "semanal"
+                      ? "Semanal"
+                      : frequencyFilter === "quincenal"
+                        ? "Quincenal"
+                        : "Mensual"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-sm cursor-pointer">
+                  Todas las frecuencias
+                </SelectItem>
+                <SelectItem value="semanal" className="text-sm cursor-pointer">
+                  Semanal
+                </SelectItem>
+                <SelectItem value="quincenal" className="text-sm cursor-pointer">
+                  Quincenal
+                </SelectItem>
+                <SelectItem value="mensual" className="text-sm cursor-pointer">
+                  Mensual
+                </SelectItem>
+              </SelectContent>
+            </Select>
 
-          {/* Filtro 3: Expediente fiscal */}
-          <Select
-            value={fiscalFilter}
-            onValueChange={(val) => setFiscalFilter(val || "all")}
-          >
-            <SelectTrigger
-              aria-label="Filtrar por expediente fiscal"
-              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+            {/* Filtro 3: Expediente fiscal */}
+            <Select
+              value={fiscalFilter}
+              onValueChange={(val) => setFiscalFilter(val || "all")}
             >
-              <SelectValue placeholder="Fiscal">
-                {fiscalFilter === "all"
-                  ? "Fiscal: Todos"
-                  : fiscalFilter === "completo"
-                    ? "Fiscal completo"
-                    : "Fiscal pendiente"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" className="text-sm cursor-pointer">
-                Todos los expedientes
-              </SelectItem>
-              <SelectItem value="completo" className="text-sm cursor-pointer">
-                Expediente completo
-              </SelectItem>
-              <SelectItem value="incompleto" className="text-sm cursor-pointer">
-                Pendiente de datos
-              </SelectItem>
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="Filtrar por expediente fiscal"
+                className="h-11 md:h-9 data-[size=default]:h-11 md:data-[size=default]:h-9 w-full md:w-44 rounded-xl md:rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+              >
+                <SelectValue placeholder="Fiscal">
+                  {fiscalFilter === "all"
+                    ? "Fiscal"
+                    : fiscalFilter === "completo"
+                      ? "Completo"
+                      : "Pendiente"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-sm cursor-pointer">
+                  Todos los expedientes
+                </SelectItem>
+                <SelectItem value="completo" className="text-sm cursor-pointer">
+                  Expediente completo
+                </SelectItem>
+                <SelectItem value="incompleto" className="text-sm cursor-pointer">
+                  Pendiente de datos
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           {isFiltered && (
             <Button
@@ -1398,14 +1400,14 @@ export function CompanyEmployeesView({
               variant="ghost"
               size="sm"
               onClick={handleClearFilters}
-              className="h-9 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
+              className="h-10 md:h-9 self-start rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer shrink-0"
             >
               <RotateCcw aria-hidden="true" className="size-3.5" />
               <span>Limpiar</span>
             </Button>
           )}
 
-          <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+          <span className="hidden md:inline ml-auto text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap">
             {statusFilter === "invitaciones"
               ? `Mostrando ${filteredInvitations.length} de ${invitations.length}`
               : `Mostrando ${totalFilteredRows} de ${
@@ -1445,7 +1447,104 @@ export function CompanyEmployeesView({
                 </EmptyContent>
               </Empty>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                {/* Lista de tarjetas de invitaciones en móvil */}
+                <div className="md:hidden space-y-2.5">
+                  {filteredInvitations.map((inv) => {
+                    const isExpired =
+                      inv.status === "expired" ||
+                      (new Date(inv.expires_at) < new Date() &&
+                        inv.status !== "accepted" &&
+                        inv.status !== "cancelled");
+                    const pill =
+                      inv.status === "accepted"
+                        ? { label: "Aceptada", className: "bg-success text-success-foreground" }
+                        : inv.status === "cancelled"
+                          ? {
+                              label: "Cancelada",
+                              className:
+                                "bg-[#fcebe9] text-[#a6302a] dark:bg-[#3e2220] dark:text-[#f29b94]",
+                            }
+                          : isExpired
+                            ? { label: "Expirada", className: "bg-muted text-muted-foreground" }
+                            : {
+                                label: inv.status === "sent" ? "Enviada" : "Pendiente",
+                                className: "bg-warning text-warning-foreground",
+                              };
+                    const canManage =
+                      inv.status !== "accepted" && inv.status !== "cancelled";
+
+                    return (
+                      <div
+                        key={inv.id}
+                        className="rounded-2xl border border-border bg-card p-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="size-10 rounded-full bg-muted text-foreground flex items-center justify-center font-semibold text-xs shrink-0 border border-border/60">
+                              {inv.full_name ? inv.full_name.charAt(0).toUpperCase() : "?"}
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <h2 className="text-sm font-semibold leading-5 text-foreground truncate">
+                                {inv.full_name}
+                              </h2>
+                              <p className="text-xs text-muted-foreground truncate">
+                                {[inv.position, inv.email].filter(Boolean).join(" · ")}
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            className={cn(
+                              "inline-flex shrink-0 items-center justify-center rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap",
+                              pill.className
+                            )}
+                          >
+                            {pill.label}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="tabular-nums truncate">
+                            Expira: {new Date(inv.expires_at).toLocaleDateString("es-MX")}
+                          </span>
+                          {canManage && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={actionLoadingId === inv.id}
+                                onClick={() => handleResendInvitation(inv)}
+                                className="h-9 px-3 rounded-xl text-xs font-medium gap-1.5 cursor-pointer"
+                              >
+                                {actionLoadingId === inv.id ? (
+                                  <Loader2 className="size-3.5 animate-spin" />
+                                ) : (
+                                  <Send className="size-3.5" />
+                                )}
+                                <span>Reenviar</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                disabled={actionLoadingId === inv.id}
+                                onClick={() => handleCancelInvitation(inv)}
+                                aria-label="Cancelar invitación"
+                                className="size-9 rounded-xl text-muted-foreground hover:text-destructive cursor-pointer"
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Tabla de invitaciones en escritorio */}
+                <div className="hidden md:block overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-transparent hover:bg-transparent border-b border-border">
@@ -1610,6 +1709,7 @@ export function CompanyEmployeesView({
                   </span>
                 </div>
               </div>
+              </>
             )
           ) : tableRows.length === 0 ? (
             <Empty className="py-16">
@@ -1658,241 +1758,82 @@ export function CompanyEmployeesView({
             </Empty>
           ) : (
             <>
-              {/* Mobile Thumb-Friendly Cards View (< md) */}
-              <div className="md:hidden divide-y divide-border/30">
+              {/* Lista de tarjetas en móvil: toda la tarjeta abre el expediente */}
+              <div className="md:hidden space-y-2.5">
                 {tableRows.map((row) => {
                   const emp = row.original;
                   const isTerminated = emp.status === "Baja";
+                  const metaLine = [
+                    emp.vacancy_title || "Sin puesto",
+                    emp.vacancy_category && emp.vacancy_category !== "Sin área"
+                      ? emp.vacancy_category
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  const periodicSalary =
+                    Number(emp.base_salary_monthly) > 0
+                      ? `$${fromMonthlyEquivalentSalary(
+                          emp.base_salary_monthly,
+                          emp.payment_frequency
+                        ).toLocaleString("es-MX")} · ${formatPaymentFrequencyLabel(
+                          emp.payment_frequency
+                        )}`
+                      : null;
 
                   return (
-                    <div
+                    <button
                       key={emp.id}
+                      type="button"
+                      onClick={() => handleOpenDossier(emp)}
                       className={cn(
-                        "p-4 flex flex-col gap-3 transition-colors",
-                        isTerminated ? "bg-muted/10 opacity-75" : "hover:bg-muted/20"
+                        "w-full text-left rounded-2xl border border-border bg-card p-4 active:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                        isTerminated && "opacity-75"
                       )}
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div
-                          onClick={() => handleOpenDossier(emp)}
-                          className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
-                        >
-                          <Avatar className="size-11 rounded-xl border border-border/40 shrink-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <Avatar className="size-10 shrink-0 border border-border/60">
                             <AvatarImage
                               src={emp.avatar_url || undefined}
                               alt={emp.full_name}
                               className="object-cover"
                             />
-                            <AvatarFallback className="rounded-xl font-extrabold text-xs bg-primary/10 text-primary">
+                            <AvatarFallback className="text-xs font-semibold bg-muted text-foreground">
                               {getInitials(emp.full_name)}
                             </AvatarFallback>
                           </Avatar>
-                          <div className="min-w-0">
-                            <h4 className="text-sm font-bold text-foreground truncate hover:text-primary transition-colors">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <h2 className="text-sm font-semibold leading-5 text-foreground truncate">
                               {emp.full_name}
-                            </h4>
-                            <p className="text-xs text-muted-foreground truncate font-medium">
-                              {emp.vacancy_title}
+                            </h2>
+                            <p className="text-xs text-muted-foreground truncate">
+                              {metaLine}
                             </p>
-                            <div className="flex items-center gap-1.5 mt-0.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenAreaDialog(emp);
-                                }}
-                                className="cursor-pointer group/mobile-area"
-                                title="Cambiar o asignar área"
-                              >
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border/40 truncate max-w-[130px] group-hover/mobile-area:border-primary/60 group-hover/mobile-area:text-foreground inline-flex items-center gap-1 transition-colors">
-                                  <Layers className="size-2.5 text-primary" />
-                                  <span>{emp.vacancy_category || "Sin área"}</span>
-                                </span>
-                              </button>
-                              {emp.location && (
-                                <span className="text-[10px] text-muted-foreground/70 truncate">
-                                  • {emp.location}
-                                </span>
-                              )}
-                              {Number(emp.base_salary_monthly) > 0 && (
-                                <span className="text-[10px] font-semibold text-foreground/90 tabular-nums truncate">
-                                  • ${fromMonthlyEquivalentSalary(emp.base_salary_monthly, emp.payment_frequency).toLocaleString("es-MX")} MXN ({formatPaymentFrequencyLabel(emp.payment_frequency)})
-                                </span>
-                              )}
-                            </div>
                           </div>
                         </div>
-
-                        {/* Status badge & dropdown trigger */}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {isTerminated ? (
-                            <Badge
-                              variant="destructive"
-                              className="text-[10px] font-bold px-2 py-0.5 select-none"
-                            >
-                              Baja
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="bg-primary/10 text-primary border-primary/20 text-[10px] font-bold px-2 py-0.5 select-none"
-                            >
-                              Activo
-                            </Badge>
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center justify-center rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap",
+                            isTerminated
+                              ? "bg-[#fcebe9] text-[#a6302a] dark:bg-[#3e2220] dark:text-[#f29b94]"
+                              : "bg-success text-success-foreground"
                           )}
-
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              render={
-                                <button
-                                  className="size-9 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted p-1 cursor-pointer transition-colors flex items-center justify-center active:scale-90"
-                                  aria-label="Opciones del empleado"
-                                />
-                              }
-                            >
-                              <MoreHorizontal className="size-4" />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                              align="end"
-                              className="rounded-2xl border border-border/50 bg-popover min-w-[200px] shadow-xl p-1.5"
-                            >
-                              <DropdownMenuItem
-                                onClick={() => handleOpenDossier(emp)}
-                                className="cursor-pointer text-xs font-semibold py-2.5 px-3 gap-2.5 text-foreground hover:bg-muted rounded-xl"
-                              >
-                                <Eye className="size-4 text-muted-foreground" />
-                                <span>Ver Expediente 360</span>
-                              </DropdownMenuItem>
-
-                              {emp.phone && (
-                                <DropdownMenuItem
-                                  render={
-                                    <a
-                                      href={getWhatsAppLink(emp)}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="cursor-pointer text-xs font-semibold py-2.5 px-3 gap-2.5 text-foreground rounded-xl"
-                                    />
-                                  }
-                                >
-                                  <MessageSquare className="size-4 text-muted-foreground" />
-                                  <span>Mensaje WhatsApp</span>
-                                </DropdownMenuItem>
-                              )}
-
-                              <DropdownMenuItem
-                                onClick={() => handleOpenEditLaborDialog(emp)}
-                                className="cursor-pointer text-xs font-semibold rounded-xl hover:bg-muted py-2.5 px-3 gap-2.5"
-                              >
-                                <Briefcase className="size-4 text-muted-foreground" />
-                                <span>Editar puesto y sueldo</span>
-                              </DropdownMenuItem>
-
-                              <DropdownMenuItem
-                                onClick={() => setFiscalModalEmployee(emp)}
-                                className="cursor-pointer text-xs font-semibold rounded-xl hover:bg-muted py-2.5 px-3 gap-2.5"
-                              >
-                                <ShieldCheck className="size-4 text-muted-foreground" />
-                                <span>Datos fiscales SAT</span>
-                              </DropdownMenuItem>
-
-                              <DropdownMenuItem
-                                onClick={() => handleOpenAreaDialog(emp)}
-                                className="cursor-pointer text-xs font-semibold rounded-xl hover:bg-muted py-2.5 px-3 gap-2.5"
-                              >
-                                <Layers className="size-4 text-muted-foreground" />
-                                <span>Asignar / Cambiar Área</span>
-                              </DropdownMenuItem>
-
-                              <DropdownMenuItem
-                                onClick={() => handleOpenStartDateDialog(emp)}
-                                className="cursor-pointer text-xs font-semibold rounded-xl hover:bg-muted py-2.5 px-3 gap-2.5"
-                              >
-                                <Calendar className="size-4 text-muted-foreground" />
-                                <span>Editar fecha de ingreso</span>
-                              </DropdownMenuItem>
-
-                              <DropdownMenuItem
-                                onClick={() => handleOpenNotesDialog(emp)}
-                                className="cursor-pointer text-xs font-semibold rounded-xl hover:bg-muted py-2.5 px-3 gap-2.5"
-                              >
-                                <FileText className="size-4 text-muted-foreground" />
-                                <span>Notas del empleado</span>
-                              </DropdownMenuItem>
-
-                              <DropdownMenuSeparator className="my-1 border-border/40" />
-
-                              {isTerminated ? (
-                                <DropdownMenuItem
-                                  onClick={() => handleReactivate(emp)}
-                                  className="cursor-pointer text-xs font-semibold text-primary rounded-xl hover:bg-primary/10 focus:bg-primary/10 py-2.5 px-3 gap-2.5"
-                                >
-                                  <RotateCcw className="size-4" />
-                                  <span>Reactivar Empleado</span>
-                                </DropdownMenuItem>
-                              ) : (
-                                <DropdownMenuItem
-                                  onClick={() => handleOpenTerminateDialog(emp)}
-                                  className="cursor-pointer text-xs font-semibold text-destructive rounded-xl hover:bg-destructive/10 focus:bg-destructive/10 py-2.5 px-3 gap-2.5"
-                                >
-                                  <UserX className="size-4" />
-                                  <span>Registrar Baja</span>
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
+                        >
+                          {isTerminated ? "Baja" : "Activo"}
+                        </span>
                       </div>
 
-                      {/* Quick action footer for the mobile card */}
-                      <div className="flex items-center justify-between pt-1.5 border-t border-border/20 text-xs">
-                        <div className="flex items-center gap-3 text-muted-foreground">
-                          {emp.phone ? (
-                            <a
-                              href={`tel:${emp.phone}`}
-                              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground active:scale-95"
-                            >
-                              <Phone className="size-3 text-primary" />
-                              <span className="font-mono">{emp.phone}</span>
-                            </a>
-                          ) : (
-                            <span className="text-[11px] text-muted-foreground/60 italic">
-                              Sin teléfono
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {emp.phone && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              nativeButton={false}
-                              render={
-                                <a
-                                  href={getWhatsAppLink(emp)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                />
-                              }
-                              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 cursor-pointer"
-                            >
-                              <MessageSquare className="size-3.5 text-primary" />
-                              <span>WhatsApp</span>
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleOpenDossier(emp)}
-                            className="h-8 px-3 rounded-lg text-xs font-bold text-primary hover:bg-primary/10 gap-1.5 cursor-pointer"
-                          >
-                            <Eye className="size-3.5" />
-                            <span>Expediente</span>
-                          </Button>
-                        </div>
+                      <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="truncate tabular-nums font-medium">
+                          {periodicSalary || `Ingreso: ${formatDate(emp.hired_date)}`}
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 text-muted-foreground shrink-0"
+                        />
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -2620,6 +2561,26 @@ export function CompanyEmployeesView({
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Botón flotante Registrar / Invitar sobre la barra inferior (solo móvil) */}
+      <button
+        type="button"
+        onClick={() => {
+          setNewEmployeeModalTab(
+            statusFilter === "invitaciones" ? "invite" : "register"
+          );
+          setIsNewEmployeeModalOpen(true);
+        }}
+        aria-label={
+          statusFilter === "invitaciones"
+            ? "Invitar empleado"
+            : "Registrar empleado"
+        }
+        className="md:hidden fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-12 items-center gap-2 rounded-2xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      >
+        <Plus aria-hidden="true" className="size-5 shrink-0" />
+        <span>{statusFilter === "invitaciones" ? "Invitar" : "Registrar"}</span>
+      </button>
 
       {/* Modal de Registro Directo de Empleado */}
       <RegisterEmployeeModal

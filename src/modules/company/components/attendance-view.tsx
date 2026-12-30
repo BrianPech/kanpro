@@ -25,6 +25,7 @@ import {
   MoreHorizontal,
   X,
 } from "@/components/ui/icons";
+import { SlidersHorizontal } from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Alert02Icon,
@@ -68,6 +69,14 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetFooter,
+} from "@/components/ui/sheet";
+import { getMexicoDateISO, parseMexicoCalendarDate } from "@/lib/formatters";
 import { toast } from "sonner";
 import { downloadSafeCsv } from "../utils/csv-sanitizer";
 import { cn } from "@/lib/utils";
@@ -140,7 +149,16 @@ export function AttendanceView({
 
   // Modals state
   const [isMobileSheetOpen, setIsMobileSheetOpen] = React.useState(false);
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = React.useState(false);
   const [isQrKioskOpen, setIsQrKioskOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    const handleOpenQr = () => setIsQrKioskOpen(true);
+    window.addEventListener("open-branch-qr-modal", handleOpenQr);
+    return () => {
+      window.removeEventListener("open-branch-qr-modal", handleOpenQr);
+    };
+  }, []);
   const [isManualModalOpen, setIsManualModalOpen] = React.useState(false);
   const [manualInitialSelection, setManualInitialSelection] =
     React.useState<ManualAttendanceInitialSelection | null>(null);
@@ -728,10 +746,49 @@ export function AttendanceView({
             ? overtimeCount
             : records.length;
 
+  const shiftWorkDate = (deltaDays: number) => {
+    const base = parseMexicoCalendarDate(workDate);
+    if (!base) return;
+    base.setUTCDate(base.getUTCDate() + deltaDays);
+    const y = base.getUTCFullYear();
+    const m = String(base.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(base.getUTCDate()).padStart(2, "0");
+    router.push(`/dashboard/company/attendance?date=${y}-${m}-${d}`);
+  };
+
+  const mobileDateLabel = React.useMemo(() => {
+    const parsed = parseMexicoCalendarDate(workDate);
+    if (!parsed) return workDate;
+    const todayIso = getMexicoDateISO();
+    const todayDate = parseMexicoCalendarDate(todayIso);
+    const dayMonth = new Intl.DateTimeFormat("es-MX", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    })
+      .format(parsed)
+      .replace(/\.$/, "");
+
+    if (workDate === todayIso) return `Hoy, ${dayMonth}`;
+    if (todayDate) {
+      const yesterday = new Date(todayDate.getTime());
+      yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+      const yIso = `${yesterday.getUTCFullYear()}-${String(
+        yesterday.getUTCMonth() + 1
+      ).padStart(2, "0")}-${String(yesterday.getUTCDate()).padStart(2, "0")}`;
+      if (workDate === yIso) return `Ayer, ${dayMonth}`;
+    }
+    return dayMonth;
+  }, [workDate]);
+
+  const hasSheetFilters = deptFilter !== "all" || methodFilter !== "all";
+  const punctualityDisplay =
+    records.length === 0 ? "—" : `${stats.punctualityRate}%`;
+
   const kpiCards = [
     {
       label: "Puntualidad",
-      value: `${stats.punctualityRate}%`,
+      value: punctualityDisplay,
       subtitle: `Tolerancia de ${toleranceMinutes} ${toleranceMinutes === 1 ? "minuto" : "minutos"}`,
       icon: Clock01Icon,
     },
@@ -756,9 +813,9 @@ export function AttendanceView({
   ];
 
   return (
-    <div className="flex flex-col gap-6 w-full pb-12 font-sans animate-in fade-in duration-300">
-      {/* 1. Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="flex flex-col gap-3 md:gap-6 w-full pb-24 md:pb-12 font-sans">
+      {/* 1. Header (solo escritorio; en móvil el título y QR viven en la topbar, Entrada es FAB flotante) */}
+      <div className="hidden md:flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-[32px] font-semibold leading-[40px] tracking-tight text-foreground">
             Asistencia
@@ -812,8 +869,59 @@ export function AttendanceView({
         </div>
       </div>
 
-      {/* 2. Top Summary KPI Cards (compact) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+      {/* Navegación por fecha (solo móvil) */}
+      <div className="md:hidden flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => shiftWorkDate(-1)}
+          aria-label="Día anterior"
+          className="size-12 -ml-2 rounded-full text-foreground active:bg-muted cursor-pointer"
+        >
+          <ChevronLeft aria-hidden="true" className="size-5" />
+        </Button>
+
+        <span className="text-sm font-semibold text-foreground">
+          {mobileDateLabel}
+        </span>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => shiftWorkDate(1)}
+          aria-label="Día siguiente"
+          className="size-12 -mr-2 rounded-full text-foreground active:bg-muted cursor-pointer"
+        >
+          <ChevronRight aria-hidden="true" className="size-5" />
+        </Button>
+      </div>
+
+      {/* 4 métricas en una sola fila compacta (solo móvil) */}
+      <div className="md:hidden grid grid-cols-4 divide-x divide-border rounded-2xl border border-border bg-card py-2.5">
+        {[
+          { label: "Pres.", value: stats.presentCount },
+          { label: "Retar.", value: stats.lateCount },
+          { label: "Aus.", value: totalAbsences },
+          { label: "Punt.", value: punctualityDisplay },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="flex flex-col items-center justify-center px-1"
+          >
+            <span className="text-lg font-bold leading-6 text-foreground tabular-nums">
+              {item.value}
+            </span>
+            <span className="text-[11px] font-medium text-muted-foreground">
+              {item.label}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* 2. Top Summary KPI Cards (solo escritorio) */}
+      <div className="hidden md:grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         {kpiCards.map((card) => (
           <div
             key={card.label}
@@ -841,8 +949,54 @@ export function AttendanceView({
         ))}
       </div>
 
-      {/* 3. Tabs + búsqueda/filtros + tabla limpia sin card */}
+      {/* 3. Tabs + búsqueda/filtros + lista/tabla */}
       <div className="flex flex-col gap-3">
+        {/* Búsqueda + botón de filtros (solo móvil, encima de tabs para compactar) */}
+        <div className="md:hidden flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search
+              aria-hidden="true"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 pointer-events-none"
+            />
+            <input
+              id="attendance-search-mobile"
+              type="text"
+              aria-label="Buscar empleado"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar empleado"
+              className="h-11 w-full rounded-xl border border-input bg-background pl-9 pr-9 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => setIsMobileFiltersOpen(true)}
+            aria-label="Filtrar por área y método"
+            className="relative size-11 shrink-0 rounded-xl border-input bg-background text-foreground active:bg-muted cursor-pointer"
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-4" />
+            {hasSheetFilters && (
+              <span
+                aria-hidden="true"
+                className="absolute top-2 right-2 size-2 rounded-full bg-primary"
+              />
+            )}
+          </Button>
+        </div>
+
         {/* Fila de Tabs */}
         <Tabs
           value={statusFilter}
@@ -852,7 +1006,7 @@ export function AttendanceView({
         >
           <TabsList
             variant="line"
-            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-wrap"
+            className="w-full justify-start border-b border-border rounded-none p-0 h-auto gap-5 flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {[
               { key: "all", label: "Todos", count: records.length },
@@ -864,7 +1018,7 @@ export function AttendanceView({
               <TabsTrigger
                 key={tab.key}
                 value={tab.key}
-                className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
+                className="flex-none whitespace-nowrap rounded-none px-1 pb-2.5 pt-1 text-sm gap-2 cursor-pointer"
               >
                 <span>{tab.label}</span>
                 <span className="inline-flex items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
@@ -875,8 +1029,8 @@ export function AttendanceView({
           </TabsList>
         </Tabs>
 
-        {/* Fila de búsqueda, filtros y contador */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Fila de búsqueda, filtros y contador (solo escritorio) */}
+        <div className="hidden md:flex flex-wrap items-center gap-2">
           {/* Buscar registros */}
           <div className="relative w-full sm:w-56">
             <Search
@@ -998,52 +1152,154 @@ export function AttendanceView({
         </div>
 
         {/* Table Body & Empty State */}
-        <div className="relative min-h-[260px]">
+        <div className="relative md:min-h-[260px]">
           {tableRows.length === 0 ? (
-            <Empty className="py-14">
-              <EmptyHeader>
-                <EmptyMedia
-                  variant="icon"
-                  className="bg-muted text-muted-foreground"
-                >
-                  <Clock className="size-5" />
-                </EmptyMedia>
-                <EmptyTitle>
+            <>
+              {/* Estado vacío compacto en móvil */}
+              <div className="md:hidden py-10 px-4 text-center flex flex-col items-center gap-2">
+                <p className="text-sm font-medium text-muted-foreground">
                   {isFiltered
-                    ? "No se encontraron registros"
-                    : "No hay checadas registradas"}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {isFiltered
-                    ? "No hay marcas de checador que coincidan con la búsqueda o filtros aplicados. Intenta restablecer los filtros."
-                    : "Los empleados comenzarán a registrar sus entradas por GPS o QR durante el turno activo."}
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                {isFiltered ? (
+                    ? "Sin registros con estos filtros"
+                    : "Sin registros este día"}
+                </p>
+                {isFiltered && (
                   <Button
-                    variant="outline"
+                    type="button"
+                    variant="ghost"
                     size="sm"
                     onClick={handleClearFilters}
-                    className="rounded-lg"
+                    className="h-10 rounded-xl text-xs font-medium text-primary cursor-pointer"
                   >
-                    <RotateCcw className="size-3.5" />
-                    <span>Restablecer filtros</span>
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    onClick={() => setIsManualModalOpen(true)}
-                    className="rounded-lg"
-                  >
-                    <Plus className="size-3.5" />
-                    <span>Registrar entrada manual</span>
+                    Limpiar filtros
                   </Button>
                 )}
-              </EmptyContent>
-            </Empty>
+              </div>
+
+              {/* Estado vacío en escritorio */}
+              <div className="hidden md:block">
+                <Empty className="py-14">
+                  <EmptyHeader>
+                    <EmptyMedia
+                      variant="icon"
+                      className="bg-muted text-muted-foreground"
+                    >
+                      <Clock className="size-5" />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {isFiltered
+                        ? "No se encontraron registros"
+                        : "No hay checadas registradas"}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {isFiltered
+                        ? "No hay marcas de checador que coincidan con la búsqueda o filtros aplicados. Intenta restablecer los filtros."
+                        : "Los empleados comenzarán a registrar sus entradas por GPS o QR durante el turno activo."}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    {isFiltered ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleClearFilters}
+                        className="rounded-lg"
+                      >
+                        <RotateCcw className="size-3.5" />
+                        <span>Restablecer filtros</span>
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={() => setIsManualModalOpen(true)}
+                        className="rounded-lg"
+                      >
+                        <Plus className="size-3.5" />
+                        <span>Registrar entrada manual</span>
+                      </Button>
+                    )}
+                  </EmptyContent>
+                </Empty>
+              </div>
+            </>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Lista de tarjetas compactas en móvil */}
+              <div className="md:hidden space-y-2.5">
+                {tableRows.map((row) => {
+                  const item = row.original;
+                  const method = getMethodLabel(
+                    item.checkInMethod,
+                    Boolean(item.checkInTime)
+                  );
+                  const timeRange =
+                    item.checkInTime || item.checkOutTime
+                      ? `${item.checkInTime || "--:--"} → ${item.checkOutTime || "--:--"}`
+                      : "Sin entrada";
+                  const statusBadge =
+                    item.status === "presente"
+                      ? { label: "Puntual", className: "bg-success text-success-foreground" }
+                      : item.status === "retardo"
+                        ? { label: "Retardo", className: "bg-warning text-warning-foreground" }
+                        : item.status === "falta_justificada"
+                          ? {
+                              label: "Justificada",
+                              className:
+                                "bg-[#e6f1fb] text-[#255276] dark:bg-[#213748] dark:text-[#abd6f5]",
+                            }
+                          : item.status === "vacaciones"
+                            ? {
+                                label: "Vacaciones",
+                                className:
+                                  "bg-[#e6f1fb] text-[#255276] dark:bg-[#213748] dark:text-[#abd6f5]",
+                              }
+                            : item.status === "falta_injustificada"
+                              ? {
+                                  label: "Ausencia",
+                                  className:
+                                    "bg-[#fcebe9] text-[#a6302a] dark:bg-[#3e2220] dark:text-[#f29b94]",
+                                }
+                              : {
+                                  label: "Descanso",
+                                  className: "bg-muted text-muted-foreground",
+                                };
+
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => setSelectedEmployeeForDossier(item)}
+                      className="w-full text-left rounded-2xl border border-border bg-card px-4 py-3 active:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm font-semibold text-foreground truncate">
+                          {item.employeeName}
+                        </span>
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center justify-center rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap",
+                            statusBadge.className
+                          )}
+                        >
+                          {statusBadge.label}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="tabular-nums truncate">
+                          {timeRange}
+                          {method !== "—" ? ` · ${method}` : ""}
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 text-muted-foreground shrink-0"
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Tabla en escritorio */}
+              <div className="hidden md:block overflow-x-auto">
               <Table className="w-full">
                 <TableHeader className="bg-transparent border-b border-border">
                   {table.getHeaderGroups().map((headerGroup) => (
@@ -1123,10 +1379,135 @@ export function AttendanceView({
                   </Button>
                 </div>
               </div>
-            </div>
+              </div>
+            </>
           )}
         </div>
       </div>
+
+      {/* Panel inferior de filtros Área y Método (solo móvil) */}
+      <Sheet open={isMobileFiltersOpen} onOpenChange={setIsMobileFiltersOpen}>
+        <SheetContent
+          side="bottom"
+          className="rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+        >
+          <SheetHeader className="px-5 pt-5 pb-3">
+            <SheetTitle>Filtros</SheetTitle>
+          </SheetHeader>
+
+          <div className="px-5 space-y-4">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="mobile-attendance-dept"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Área
+              </label>
+              <Select
+                value={deptFilter}
+                onValueChange={(val) => setDeptFilter(val || "all")}
+              >
+                <SelectTrigger
+                  id="mobile-attendance-dept"
+                  aria-label="Filtrar por área"
+                  className="h-11 data-[size=default]:h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal text-foreground"
+                >
+                  <SelectValue placeholder="Todas las áreas">
+                    {deptFilter === "all" ? "Todas las áreas" : deptFilter}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-sm cursor-pointer">
+                    Todas las áreas
+                  </SelectItem>
+                  {departmentsList.map((d) => (
+                    <SelectItem key={d} value={d} className="text-sm cursor-pointer">
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="mobile-attendance-method"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Método
+              </label>
+              <Select
+                value={methodFilter}
+                onValueChange={(val) => setMethodFilter(val || "all")}
+              >
+                <SelectTrigger
+                  id="mobile-attendance-method"
+                  aria-label="Filtrar por método"
+                  className="h-11 data-[size=default]:h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal text-foreground"
+                >
+                  <SelectValue placeholder="Todos los métodos">
+                    {methodFilter === "all"
+                      ? "Todos los métodos"
+                      : methodFilter === "gps"
+                        ? "GPS Geocerca"
+                        : methodFilter === "qr"
+                          ? "QR Sucursal"
+                          : "Manual RH"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-sm cursor-pointer">
+                    Todos los métodos
+                  </SelectItem>
+                  <SelectItem value="qr" className="text-sm cursor-pointer">
+                    QR Sucursal
+                  </SelectItem>
+                  <SelectItem value="gps" className="text-sm cursor-pointer">
+                    GPS Geocerca
+                  </SelectItem>
+                  <SelectItem value="manual" className="text-sm cursor-pointer">
+                    Manual RH
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <SheetFooter className="px-5 pt-5 pb-2 flex-row gap-2">
+            {hasSheetFilters && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setDeptFilter("all");
+                  setMethodFilter("all");
+                }}
+                className="h-12 flex-1 rounded-xl"
+              >
+                Limpiar
+              </Button>
+            )}
+            <Button
+              type="button"
+              onClick={() => setIsMobileFiltersOpen(false)}
+              className="h-12 flex-1 rounded-xl"
+            >
+              Aplicar
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {/* Botón flotante + Entrada sobre la barra inferior (solo móvil) */}
+      <button
+        type="button"
+        onClick={() => setIsManualModalOpen(true)}
+        aria-label="Registrar entrada"
+        className="md:hidden fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-12 items-center gap-2 rounded-2xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      >
+        <Plus aria-hidden="true" className="size-5 shrink-0" />
+        <span>Entrada</span>
+      </button>
 
       {/* Modal 1: Mobile Check-in Sheet */}
       <MobileCheckInSheet

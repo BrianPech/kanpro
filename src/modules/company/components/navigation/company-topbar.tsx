@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, Bell, ChevronRight } from "@/components/ui/icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { QrCodeIcon } from "@hugeicons/core-free-icons";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/modules/notifications/components/notification-bell";
@@ -39,6 +41,8 @@ export function DashboardTopbar({
   userEmail,
   userAvatarUrl,
   activeCompanyVerified,
+  companies,
+  activeCompanyId,
 }: {
   userName?: string;
   userInitials?: string;
@@ -67,9 +71,28 @@ export function DashboardTopbar({
     void loadUser();
   }, []);
 
+  const isHomePage = pathname === "/dashboard/company";
   const isAccountPage = pathname === "/dashboard/company/account";
+  const isApplicationsPage = pathname === "/dashboard/company/applications";
+  const isEmployeesPage = pathname === "/dashboard/company/employees";
+  const isAttendancePage = pathname === "/dashboard/company/attendance";
   const isProfilePage = pathname === "/dashboard/company/profile";
   const isVacanciesPage = pathname === "/dashboard/company/vacancies";
+  const activeCompanyName =
+    companies?.find((c) => c.companyId === activeCompanyId)?.companyName ||
+    companies?.[0]?.companyName ||
+    "Inicio";
+  const mobileTitle = isHomePage
+    ? activeCompanyName
+    : isAccountPage
+      ? "Perfil"
+      : isApplicationsPage
+        ? "Postulaciones"
+        : isEmployeesPage
+          ? "Empleados"
+          : isAttendancePage
+            ? "Asistencia"
+            : null;
   const mobileBackTitle = isProfilePage
     ? "Perfil de empresa"
     : isVacanciesPage
@@ -81,9 +104,9 @@ export function DashboardTopbar({
 
   return (
     <header className="sticky top-0 z-30 flex min-h-14 md:min-h-12 shrink-0 items-center justify-between gap-2 md:border-b md:border-border/50 bg-background/95 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)] md:px-5">
-      {isAccountPage && (
+      {mobileTitle && (
         <span className="md:hidden text-lg font-semibold leading-6 text-foreground truncate">
-          Perfil
+          {mobileTitle}
         </span>
       )}
 
@@ -122,8 +145,28 @@ export function DashboardTopbar({
         </span>
       </nav>
 
-      {/* Controles globales: Notificaciones y perfil en móvil */}
+      {/* Controles globales: QR en Asistencia, Notificaciones y perfil en móvil */}
       <div className="ml-auto flex items-center justify-end gap-1 shrink-0">
+        {isAttendancePage && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent("open-branch-qr-modal"))
+            }
+            aria-label="QR de sucursal"
+            className="md:hidden size-12 rounded-full text-foreground hover:bg-accent cursor-pointer"
+          >
+            <HugeiconsIcon
+              icon={QrCodeIcon}
+              size={20}
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
+          </Button>
+        )}
+
         {userId ? (
           <NotificationBell
             userId={userId}

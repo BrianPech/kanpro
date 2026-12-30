@@ -129,7 +129,7 @@ export async function getCompanyDashboardData(
     paymentDate: periodInfo.payoutDate,
     estimatedTotal: 0,
     employeesCount: 0,
-    status: daysToPay <= 3 ? "calculada" : "preparacion",
+    status: "preparacion",
     daysToPay,
     averageSalary: 0,
     departmentBreakdown: [],

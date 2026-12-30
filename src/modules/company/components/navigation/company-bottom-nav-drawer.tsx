@@ -170,9 +170,9 @@ const CATEGORIES: NavCategory[] = [
         isModal: true,
       },
       {
-        title: "Centro de Ayuda & Soporte",
-        description: "Atención técnica y preguntas frecuentes",
-        href: "#",
+        title: "Guía del panel y ayuda",
+        description: "Recorrido rápido y soporte del portal",
+        href: "#tour",
         icon: HelpCircle,
       },
     ],
@@ -317,8 +317,14 @@ export function CompanyBottomNavDrawer({
                   return (
                     <Link
                       key={item.title}
-                      href={isLocked ? "#" : item.href}
+                      href={isLocked || item.href === "#tour" ? "#" : item.href}
                       onClick={(e) => {
+                        if (item.href === "#tour") {
+                          e.preventDefault();
+                          onOpenChange(false);
+                          window.dispatchEvent(new CustomEvent("open-dashboard-tour"));
+                          return;
+                        }
                         if (isLocked) {
                           e.preventDefault();
                           toast.info(
