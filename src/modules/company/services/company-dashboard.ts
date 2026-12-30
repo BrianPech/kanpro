@@ -867,18 +867,30 @@ export async function getCompanyProfileData(
 
   const companyScopeId = effectiveCompanyId || resolvedUserId;
 
-  const [{ data: companyProfile }, { data: baseProfile }] = await Promise.all([
-    supabase
-      .from("company_profiles")
-      .select("*")
-      .eq("id", companyScopeId)
-      .maybeSingle(),
-    supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", resolvedUserId)
-      .maybeSingle(),
-  ]);
+  const [{ data: companyProfile }, { data: baseProfile }, { data: vacancies }] =
+    await Promise.all([
+      supabase
+        .from("company_profiles")
+        .select("*")
+        .eq("id", companyScopeId)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", resolvedUserId)
+        .maybeSingle(),
+      supabase
+        .from("vacancies")
+        .select("id, is_active, status")
+        .eq("company_id", companyScopeId),
+    ]);
+
+  const activeVacanciesCount = (vacancies || []).filter(
+    (v) =>
+      v.is_active !== false &&
+      v.status !== "Pausada" &&
+      v.status !== "Cerrada"
+  ).length;
 
   let lat: number | null = null;
   let lng: number | null = null;
@@ -946,5 +958,6 @@ export async function getCompanyProfileData(
     profile,
     userId: resolvedUserId,
     companyId: companyProfile?.id || companyScopeId,
+    activeVacanciesCount,
   };
 }

@@ -11,7 +11,6 @@ import {
   Loader2,
   Lock,
   LogOut,
-  MapPin,
   Pencil,
   Phone,
   Trash2,
@@ -63,7 +62,6 @@ export function CompanyAccountForm({
   const [whatsappNumber, setWhatsappNumber] = React.useState(
     initialAccount.whatsapp_number
   );
-  const [location, setLocation] = React.useState(initialAccount.location);
   const [avatarUrl, setAvatarUrl] = React.useState(initialAccount.avatar_url);
   const [isEditing, setIsEditing] = React.useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = React.useState(false);
@@ -76,7 +74,6 @@ export function CompanyAccountForm({
   const hasUnsavedChanges =
     fullName.trim() !== saved.full_name.trim() ||
     whatsappNumber.trim() !== saved.whatsapp_number.trim() ||
-    location.trim() !== saved.location.trim() ||
     avatarUrl.trim() !== saved.avatar_url.trim();
 
   const initials = getInitials(fullName || saved.email);
@@ -157,7 +154,6 @@ export function CompanyAccountForm({
   const handleCancelEdit = () => {
     setFullName(saved.full_name);
     setWhatsappNumber(saved.whatsapp_number);
-    setLocation(saved.location);
     setAvatarUrl(saved.avatar_url);
     setIsEditing(false);
   };
@@ -171,7 +167,6 @@ export function CompanyAccountForm({
       const res = await updateCompanyAccountAction({
         full_name: fullName,
         whatsapp_number: whatsappNumber,
-        location,
         avatar_url: avatarUrl,
       });
 
@@ -185,7 +180,6 @@ export function CompanyAccountForm({
       setSaved(res.data);
       setFullName(res.data.full_name);
       setWhatsappNumber(res.data.whatsapp_number);
-      setLocation(res.data.location);
       setAvatarUrl(res.data.avatar_url);
       setIsEditing(false);
 
@@ -404,7 +398,7 @@ export function CompanyAccountForm({
         </section>
       )}
 
-      {/* Sección 2: Contacto */}
+      {/* Sección 2: Contacto (solo teléfono en perfil del propietario) */}
       <section aria-labelledby="account-contact-heading" className="space-y-2">
         <h2
           id="account-contact-heading"
@@ -414,94 +408,54 @@ export function CompanyAccountForm({
         </h2>
         <div className="rounded-2xl border border-border bg-card overflow-hidden">
           {isEditing ? (
-            <div className="p-4 sm:p-5 space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="account_phone" className={LABEL_CLASS}>
-                  Teléfono / WhatsApp
-                </Label>
-                <Input
-                  ref={phoneInputRef}
-                  id="account_phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  maxLength={30}
-                  value={whatsappNumber}
-                  onChange={(e) => setWhatsappNumber(e.target.value)}
-                  placeholder="+52 999 000 0123"
-                  className={CONTROL_CLASS}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="account_location" className={LABEL_CLASS}>
-                  Ciudad / Ubicación
-                </Label>
-                <Input
-                  id="account_location"
-                  type="text"
-                  autoComplete="address-level2"
-                  maxLength={120}
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Ej. Mérida, Yucatán"
-                  className={CONTROL_CLASS}
-                />
-              </div>
+            <div className="p-4 sm:p-5 space-y-2">
+              <Label htmlFor="account_phone" className={LABEL_CLASS}>
+                Teléfono / WhatsApp
+              </Label>
+              <Input
+                ref={phoneInputRef}
+                id="account_phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                maxLength={30}
+                value={whatsappNumber}
+                onChange={(e) => setWhatsappNumber(e.target.value)}
+                placeholder="+52 999 000 0123"
+                className={CONTROL_CLASS}
+              />
             </div>
           ) : (
-            <div className="divide-y divide-border/60">
-              <button
-                type="button"
-                onClick={handleEditPhone}
-                className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                <Phone
-                  aria-hidden="true"
-                  className={cn(
-                    "size-4 shrink-0",
-                    whatsappNumber.trim() ? "text-muted-foreground" : "text-primary"
-                  )}
-                />
-                <div className="min-w-0 flex-1">
-                  <span className="block text-xs text-muted-foreground">
-                    Teléfono / WhatsApp
-                  </span>
-                  {whatsappNumber.trim() ? (
-                    <span className="block text-sm font-medium text-foreground truncate">
-                      {whatsappNumber.trim()}
-                    </span>
-                  ) : (
-                    <span className="block text-sm font-semibold text-primary truncate">
-                      + Agregar número
-                    </span>
-                  )}
-                </div>
-                {whatsappNumber.trim() && (
-                  <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+            <button
+              type="button"
+              onClick={handleEditPhone}
+              className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-muted/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <Phone
+                aria-hidden="true"
+                className={cn(
+                  "size-4 shrink-0",
+                  whatsappNumber.trim() ? "text-muted-foreground" : "text-primary"
                 )}
-              </button>
-
-              <Link
-                href="/dashboard/company/account/location"
-                aria-label={`Editar ubicación: ${location.trim() || "Sin registrar"}`}
-                className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-accent/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                <MapPin aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <span className="block text-xs text-muted-foreground">
-                    Ciudad / Ubicación
-                  </span>
+              />
+              <div className="min-w-0 flex-1">
+                <span className="block text-xs text-muted-foreground">
+                  Teléfono / WhatsApp
+                </span>
+                {whatsappNumber.trim() ? (
                   <span className="block text-sm font-medium text-foreground truncate">
-                    {location.trim() || "Agregar ubicación en el mapa"}
+                    {whatsappNumber.trim()}
                   </span>
-                </div>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4 text-muted-foreground shrink-0"
-                />
-              </Link>
-            </div>
+                ) : (
+                  <span className="block text-sm font-semibold text-primary truncate">
+                    + Agregar número
+                  </span>
+                )}
+              </div>
+              {whatsappNumber.trim() && (
+                <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground shrink-0" />
+              )}
+            </button>
           )}
         </div>
       </section>

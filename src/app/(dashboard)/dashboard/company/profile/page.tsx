@@ -15,7 +15,7 @@ export default async function CompanyProfilePage() {
 
   if (!data) return null;
 
-  const { profile, userId, companyId } = data;
+  const { profile, userId, companyId, activeVacanciesCount } = data;
 
   return (
     <div className="w-full pb-12 font-sans animate-in fade-in duration-300">
@@ -23,6 +23,7 @@ export default async function CompanyProfilePage() {
         initialProfile={profile || {}}
         userId={companyId || userId}
         companyId={companyId}
+        activeVacanciesCount={activeVacanciesCount}
       />
     </div>
   );

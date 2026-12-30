@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { companyProfileSchema, type CompanyProfileFormValues } from "../schemas/company.schema";
@@ -109,14 +110,30 @@ export function useCompanyProfileForm(
   const onSubmit = async (values: CompanyProfileFormValues) => {
     setIsSaving(true);
     try {
-      const res = await updateCompanyProfileAction(values, userId);
+      const cleanWebsite = values.website?.trim()
+        ? /^https?:\/\//i.test(values.website.trim())
+          ? values.website.trim()
+          : `https://${values.website.trim()}`
+        : "";
+      const parsedPhone = values.phone?.trim()
+        ? parsePhoneNumberFromString(values.phone.trim(), "MX")
+        : undefined;
+      const cleanPhone = parsedPhone?.isValid() ? parsedPhone.number : "";
+
+      const normalizedValues: CompanyProfileFormValues = {
+        ...values,
+        website: cleanWebsite,
+        phone: cleanPhone,
+      };
+
+      const res = await updateCompanyProfileAction(normalizedValues, userId);
       if (!res.success) {
         throw new Error(res.error);
       }
       toast.success("¡Perfil actualizado con éxito!", {
         description: "La información comercial de tu empresa ha sido guardada en la base de datos."
       });
-      form.reset(values);
+      form.reset(normalizedValues);
       router.refresh();
     } catch (error: unknown) {
       console.error("Error updating company profile:", error);

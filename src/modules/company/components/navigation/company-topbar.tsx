@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Bell, ChevronRight } from "@/components/ui/icons";
+import { usePathname, useRouter } from "next/navigation";
+import { ArrowLeft, Bell, ChevronRight } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/modules/notifications/components/notification-bell";
@@ -51,6 +51,7 @@ export function DashboardTopbar({
   activeCompanyId?: string;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [userId, setUserId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -67,6 +68,7 @@ export function DashboardTopbar({
   }, []);
 
   const isAccountPage = pathname === "/dashboard/company/account";
+  const isProfilePage = pathname === "/dashboard/company/profile";
   const currentTitle =
     companyRouteNames[pathname] ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
@@ -77,6 +79,24 @@ export function DashboardTopbar({
         <span className="md:hidden text-lg font-semibold leading-6 text-foreground truncate">
           Perfil
         </span>
+      )}
+
+      {isProfilePage && (
+        <div className="md:hidden flex items-center gap-1 min-w-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => router.back()}
+            aria-label="Regresar"
+            className="-ml-2 size-12 shrink-0 rounded-full text-foreground hover:bg-accent cursor-pointer"
+          >
+            <ArrowLeft aria-hidden="true" className="size-5" />
+          </Button>
+          <span className="text-lg font-semibold leading-6 text-foreground truncate">
+            Perfil de empresa
+          </span>
+        </div>
       )}
 
       {/* Ruta actual (solo escritorio; en móvil queda Notificaciones y perfil salvo en /account) */}
@@ -114,7 +134,7 @@ export function DashboardTopbar({
           </Button>
         )}
 
-        {!isAccountPage && (
+        {!isAccountPage && !isProfilePage && (
           <div className="md:hidden">
             <CompanyTopbarUser
               variant="topbar"

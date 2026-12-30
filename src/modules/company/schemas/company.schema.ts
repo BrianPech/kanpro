@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidPhoneNumber } from "libphonenumber-js";
 
 export const companyProfileSchema = z.object({
   company_name: z.string().min(2, "El nombre comercial debe tener al menos 2 caracteres"),
@@ -25,7 +26,18 @@ export const companyProfileSchema = z.object({
   location: z.string().min(2, "La ubicación es requerida"),
   logo_url: z.string().optional(),
   description: z.string().max(300, "La bio comercial no puede exceder los 300 caracteres").optional(),
-  phone: z.string().optional(),
+  phone: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(""))
+    .refine(
+      (val) => {
+        if (!val) return true;
+        return isValidPhoneNumber(val, "MX");
+      },
+      { message: "Ingresa un número de WhatsApp válido" }
+    ),
   company_size: z.string().optional(),
   fiscal_regime: z.enum(["persona_moral", "persona_fisica"]).optional(),
   rfc: z.string().optional().or(z.literal("")),

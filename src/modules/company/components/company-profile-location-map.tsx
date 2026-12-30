@@ -1,8 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { MapMouseEvent } from "maplibre-gl";
 import {
   ArrowLeft,
@@ -12,7 +10,6 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import {
   Map,
   MapControls,
@@ -24,23 +21,19 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { updateCompanyAccountAction } from "../actions/account";
-import type { CompanyUserAccount } from "../services/company-account.service";
-
-interface CompanyAccountLocationPickerProps {
-  initialAccount: CompanyUserAccount;
-}
 
 interface NominatimAddress {
   road?: string;
   house_number?: string;
   suburb?: string;
   neighbourhood?: string;
+  quarter?: string;
   city?: string;
   town?: string;
   village?: string;
   municipality?: string;
   state?: string;
+  postcode?: string;
 }
 
 interface NominatimResult {
@@ -51,31 +44,21 @@ interface NominatimResult {
   address?: NominatimAddress;
 }
 
+export interface CompanyProfileLocationMapProps {
+  coordinates: [number, number] | null;
+  addressDetails: string;
+  cityLabel: string;
+  isDirty: boolean;
+  isSaving: boolean;
+  onSelectCoordinates: (lat: number, lng: number) => void;
+  onAddressChange: (value: string) => void;
+  onClose: () => void;
+}
+
 // Coordenadas por defecto [lat, lng]: Mérida, Yucatán
 const DEFAULT_COORDS: [number, number] = [20.9676, -89.6241];
 
-function formatLocationLabel(
-  address: NominatimAddress | undefined,
-  fallbackDisplay: string
-): string {
-  const street = [address?.road, address?.house_number].filter(Boolean).join(" ");
-  const neighbourhood = address?.suburb || address?.neighbourhood;
-  const locality =
-    address?.city ||
-    address?.town ||
-    address?.village ||
-    address?.municipality;
-  const state = address?.state;
-
-  const parts = Array.from(
-    new Set([street, neighbourhood, locality, state].filter(Boolean))
-  );
-  const formatted = parts.join(", ");
-  const raw = formatted || fallbackDisplay.split(",").slice(0, 3).join(",").trim();
-  return raw.slice(0, 120);
-}
-
-function MapInteractionSync({
+function MapViewportSync({
   coordinates,
   onSelectCoordinates,
 }: {
@@ -84,6 +67,7 @@ function MapInteractionSync({
 }) {
   const { map, isLoaded } = useMap();
   const onSelectRef = React.useRef(onSelectCoordinates);
+  const hasCenteredInitiallyRef = React.useRef(false);
 
   React.useEffect(() => {
     onSelectRef.current = onSelectCoordinates;
@@ -101,8 +85,6 @@ function MapInteractionSync({
   }, [map]);
 
   const [lat, lng] = coordinates;
-  const hasCenteredInitiallyRef = React.useRef(false);
-
   React.useEffect(() => {
     if (!map || !isLoaded || !Number.isFinite(lat) || !Number.isFinite(lng)) {
       return;
@@ -127,93 +109,28 @@ function MapInteractionSync({
   return null;
 }
 
-export function CompanyAccountLocationPicker({
-  initialAccount,
-}: CompanyAccountLocationPickerProps) {
-  const router = useRouter();
-  const hasSavedCoords =
-    initialAccount.location_lat !== null &&
-    initialAccount.location_lng !== null &&
-    Number.isFinite(initialAccount.location_lat) &&
-    Number.isFinite(initialAccount.location_lng);
+export function CompanyProfileLocationMap({
+  coordinates,
+  addressDetails,
+  cityLabel,
+  isDirty,
+  isSaving,
+  onSelectCoordinates,
+  onAddressChange,
+  onClose,
+}: CompanyProfileLocationMapProps) {
+  const hasValidCoords =
+    coordinates !== null &&
+    Number.isFinite(coordinates[0]) &&
+    Number.isFinite(coordinates[1]);
 
-  const initialCoords: [number, number] = hasSavedCoords
-    ? [initialAccount.location_lat as number, initialAccount.location_lng as number]
+  const activeCoords: [number, number] = hasValidCoords
+    ? coordinates
     : DEFAULT_COORDS;
 
-  const [coordinates, setCoordinates] = React.useState<[number, number]>(initialCoords);
-  const [locationText, setLocationText] = React.useState(initialAccount.location);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [searchResults, setSearchResults] = React.useState<NominatimResult[]>([]);
   const [isSearching, setIsSearching] = React.useState(false);
-  const [isResolvingAddress, setIsResolvingAddress] = React.useState(false);
-  const [isSaving, setIsSaving] = React.useState(false);
-  const reverseAbortRef = React.useRef<AbortController | null>(null);
-
-  const reverseGeocode = React.useCallback(async (lat: number, lng: number) => {
-    reverseAbortRef.current?.abort();
-    const controller = new AbortController();
-    reverseAbortRef.current = controller;
-    setIsResolvingAddress(true);
-
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=es`,
-        { signal: controller.signal }
-      );
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        display_name?: string;
-        address?: NominatimAddress;
-      };
-      const label = formatLocationLabel(data.address, data.display_name || "");
-      if (label) {
-        setLocationText(label);
-      }
-    } catch {
-      // Mantiene el texto actual si se aborta o falla la red
-    } finally {
-      setIsResolvingAddress(false);
-    }
-  }, []);
-
-  // Si no hay coordenadas guardadas en BD: geocodifica la ubicación guardada o detecta GPS preciso
-  React.useEffect(() => {
-    if (hasSavedCoords) return;
-
-    const savedLocation = initialAccount.location.trim();
-    if (savedLocation) {
-      const controller = new AbortController();
-      fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=mx&accept-language=es&q=${encodeURIComponent(savedLocation)}`,
-        { signal: controller.signal }
-      )
-        .then((res) => (res.ok ? res.json() : []))
-        .then((data: NominatimResult[]) => {
-          const first = data[0];
-          if (!first) return;
-          const lat = Number(first.lat);
-          const lng = Number(first.lon);
-          if (Number.isFinite(lat) && Number.isFinite(lng)) {
-            setCoordinates([lat, lng]);
-          }
-        })
-        .catch(() => {});
-
-      return () => controller.abort();
-    }
-
-    if (typeof navigator !== "undefined" && "geolocation" in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCoordinates([pos.coords.latitude, pos.coords.longitude]);
-          void reverseGeocode(pos.coords.latitude, pos.coords.longitude);
-        },
-        () => {},
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
-      );
-    }
-  }, [hasSavedCoords, initialAccount.location, reverseGeocode]);
 
   // Búsqueda con debounce en Nominatim (OpenStreetMap)
   React.useEffect(() => {
@@ -248,102 +165,61 @@ export function CompanyAccountLocationPicker({
     };
   }, [searchQuery]);
 
-  const handleSelectCoordinates = React.useCallback(
-    (lat: number, lng: number) => {
-      setCoordinates([lat, lng]);
-      setSearchResults([]);
-      void reverseGeocode(lat, lng);
-    },
-    [reverseGeocode]
-  );
-
-  const handlePickSearchResult = (item: NominatimResult) => {
+  const handlePickResult = (item: NominatimResult) => {
     const lat = Number(item.lat);
     const lng = Number(item.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
-    setCoordinates([lat, lng]);
-    setLocationText(formatLocationLabel(item.address, item.display_name));
+    onSelectCoordinates(lat, lng);
     setSearchQuery("");
     setSearchResults([]);
   };
 
-  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (isSaving) return;
-
-    const cleanLocation = locationText.trim();
-    if (!cleanLocation) {
-      toast.error("Selecciona una ubicación", {
-        description: "Toca un punto en el mapa o escribe tu ciudad.",
-      });
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      const res = await updateCompanyAccountAction({
-        full_name: initialAccount.full_name,
-        whatsapp_number: initialAccount.whatsapp_number,
-        location: cleanLocation,
-        location_lat: coordinates[0],
-        location_lng: coordinates[1],
-        avatar_url: initialAccount.avatar_url,
-      });
-
-      if (!res.success) {
-        toast.error("No se pudo guardar la ubicación", {
-          description: res.error,
-        });
-        return;
-      }
-
-      toast.success("Ubicación actualizada");
-      router.push("/dashboard/company/account");
-      router.refresh();
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const markerLabel = addressDetails.trim() || cityLabel.trim();
 
   return (
-    <div className="fixed inset-0 z-[60] bg-background overflow-hidden">
-      {/* Mapa mapcn a pantalla completa (estilos vectoriales light/dark integrados) */}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Dirección de la empresa"
+      className="fixed inset-0 z-[60] bg-background overflow-hidden"
+    >
+      {/* Mapa vectorial mapcn a pantalla completa (móvil y PC), sin +/− y con atribución */}
       <Map
-        center={[initialCoords[1], initialCoords[0]]}
-        zoom={hasSavedCoords ? 15 : 13}
+        center={[activeCoords[1], activeCoords[0]]}
+        zoom={hasValidCoords ? 15 : 13}
         maxZoom={19}
         attributionControl={{ compact: true }}
-        className="size-full"
+        className="size-full [&_.maplibregl-ctrl-bottom-right]:bottom-[12.5rem] sm:[&_.maplibregl-ctrl-bottom-right]:bottom-2"
       >
-        <MapInteractionSync
-          coordinates={coordinates}
-          onSelectCoordinates={handleSelectCoordinates}
+        <MapViewportSync
+          coordinates={activeCoords}
+          onSelectCoordinates={onSelectCoordinates}
         />
 
         <MapControls
           position="top-right"
-          showZoom
+          showZoom={false}
           showCompass
           showLocate
           onLocate={({ latitude, longitude }) =>
-            handleSelectCoordinates(latitude, longitude)
+            onSelectCoordinates(latitude, longitude)
           }
           className="top-[calc(4.75rem+env(safe-area-inset-top,0px))] sm:top-4 right-3 sm:right-4"
         />
 
         <MapMarker
-          longitude={coordinates[1]}
-          latitude={coordinates[0]}
+          longitude={activeCoords[1]}
+          latitude={activeCoords[0]}
           draggable
-          onDragEnd={({ lng, lat }) => handleSelectCoordinates(lat, lng)}
+          onDragEnd={({ lng, lat }) => onSelectCoordinates(lat, lng)}
         >
           <MarkerContent className="cursor-grab active:cursor-grabbing">
             <div className="size-5 rounded-full bg-primary border-2 border-white shadow-lg ring-4 ring-primary/25" />
-            {locationText.trim() && (
+            {markerLabel && (
               <MarkerLabel position="top">
-                <span className="rounded-md border border-border bg-card/95 px-2 py-0.5 text-xs font-medium text-foreground shadow-sm">
-                  {locationText.trim()}
+                <span className="max-w-[220px] truncate rounded-md border border-border bg-card/95 px-2 py-0.5 text-xs font-medium text-foreground shadow-sm">
+                  {markerLabel}
                 </span>
               </MarkerLabel>
             )}
@@ -355,11 +231,11 @@ export function CompanyAccountLocationPicker({
       <div className="pointer-events-none fixed top-0 inset-x-0 z-20 p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:p-4 sm:right-auto sm:w-[420px]">
         <div className="pointer-events-auto flex items-center gap-2">
           <Button
+            type="button"
             variant="outline"
             size="icon"
-            nativeButton={false}
-            render={<Link href="/dashboard/company/account" />}
-            aria-label="Regresar a perfil"
+            onClick={onClose}
+            aria-label="Regresar a Perfil de empresa"
             className="size-12 shrink-0 rounded-xl border-border bg-card/95 backdrop-blur-md text-foreground shadow-md hover:bg-card cursor-pointer"
           >
             <ArrowLeft aria-hidden="true" className="size-5" />
@@ -374,8 +250,8 @@ export function CompanyAccountLocationPicker({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar ciudad, colonia o dirección..."
-              aria-label="Buscar ubicación en el mapa"
+              placeholder="Buscar calle, colonia o ciudad..."
+              aria-label="Buscar dirección de la empresa"
               className="h-12 w-full rounded-xl border-border bg-card/95 backdrop-blur-md pl-10 pr-10 text-base sm:text-sm shadow-md"
             />
             {isSearching ? (
@@ -401,19 +277,18 @@ export function CompanyAccountLocationPicker({
           </div>
         </div>
 
-        {/* Lista de sugerencias */}
         {searchResults.length > 0 && (
           <ul
             role="listbox"
-            aria-label="Resultados de ubicación"
+            aria-label="Resultados de dirección"
             className="pointer-events-auto mt-2 max-h-60 overflow-y-auto rounded-2xl border border-border bg-card/95 backdrop-blur-md p-1.5 shadow-lg divide-y divide-border/50"
           >
             {searchResults.map((item) => (
               <li key={item.place_id}>
                 <button
                   type="button"
-                  onClick={() => handlePickSearchResult(item)}
-                  className="w-full min-h-12 px-3 py-2 flex items-start gap-2.5 text-left rounded-xl hover:bg-accent transition-colors cursor-pointer"
+                  onClick={() => handlePickResult(item)}
+                  className="w-full min-h-12 px-3 py-2 flex items-start gap-2.5 text-left rounded-xl active:bg-muted sm:hover:bg-accent transition-colors cursor-pointer"
                 >
                   <MapPin
                     aria-hidden="true"
@@ -429,38 +304,36 @@ export function CompanyAccountLocationPicker({
         )}
       </div>
 
-      {/* Panel inferior flotante: campo editable + Guardar */}
+      {/* Panel inferior flotante: Dirección de la empresa + Guardar */}
       <div className="pointer-events-none fixed bottom-0 inset-x-0 z-20 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:p-4 sm:right-auto sm:w-[420px]">
-        <form
-          onSubmit={handleSave}
-          className="pointer-events-auto rounded-2xl border border-border bg-card/95 backdrop-blur-md p-4 shadow-xl space-y-3"
-        >
+        <div className="pointer-events-auto rounded-2xl border border-border bg-card/95 backdrop-blur-md p-4 shadow-xl space-y-3">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="map_location_input" className="text-sm font-medium text-foreground">
-                Ubicación seleccionada
+              <Label
+                htmlFor="company_map_address_input"
+                className="text-sm font-medium text-foreground"
+              >
+                Dirección de la empresa
               </Label>
-              {isResolvingAddress && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Loader2 aria-hidden="true" className="size-3 animate-spin" />
-                  <span>Actualizando...</span>
+              {cityLabel && (
+                <span className="text-xs text-muted-foreground truncate">
+                  {cityLabel}
                 </span>
               )}
             </div>
             <Input
-              id="map_location_input"
+              id="company_map_address_input"
               type="text"
-              maxLength={120}
-              value={locationText}
-              onChange={(e) => setLocationText(e.target.value)}
-              placeholder="Toca el mapa o escribe tu ciudad"
+              value={addressDetails}
+              onChange={(e) => onAddressChange(e.target.value)}
+              placeholder="Toca el mapa o escribe la dirección"
               className="min-h-12 rounded-xl bg-background text-base sm:text-sm"
             />
           </div>
 
           <Button
             type="submit"
-            disabled={isSaving || !locationText.trim()}
+            disabled={isSaving || !isDirty}
             className="min-h-12 w-full rounded-xl cursor-pointer disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           >
             {isSaving ? (
@@ -471,11 +344,11 @@ export function CompanyAccountLocationPicker({
             ) : (
               <>
                 <Check aria-hidden="true" className="size-4 shrink-0" />
-                <span>Guardar ubicación</span>
+                <span>Guardar</span>
               </>
             )}
           </Button>
-        </form>
+        </div>
       </div>
     </div>
   );
