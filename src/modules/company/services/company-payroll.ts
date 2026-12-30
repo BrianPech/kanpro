@@ -561,7 +561,9 @@ export class CompanyPayrollService {
       { gross: 0, overtime: 0, bonuses: 0, deductions: 0, net: 0 }
     );
 
-    const currentStatus = (savedPayroll?.status as "borrador" | "calculada" | "dispersada" | "pagada" | "timbrada") || "calculada";
+    const currentStatus =
+      (savedPayroll?.status as "borrador" | "calculada" | "dispersada" | "pagada" | "timbrada") ||
+      (payrollEmployees.length === 0 ? "borrador" : "calculada");
 
     const summary: PayrollPeriodSummary = {
       periodId: savedPayroll?.id || `payroll-${effectivePeriodType}-${startDate}`,

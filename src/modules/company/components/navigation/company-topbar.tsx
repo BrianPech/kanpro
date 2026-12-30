@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, Bell, ChevronRight } from "@/components/ui/icons";
+import { ArrowLeft, Bell, ChevronRight, MoreHorizontal } from "@/components/ui/icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { QrCodeIcon } from "@hugeicons/core-free-icons";
 import { createClient } from "@/lib/supabase/client";
@@ -79,6 +79,7 @@ export function DashboardTopbar({
   const isProfilePage = pathname === "/dashboard/company/profile";
   const isVacanciesPage = pathname === "/dashboard/company/vacancies";
   const isRulesPage = pathname === "/dashboard/company/rules";
+  const isPayrollPage = pathname === "/dashboard/company/payroll";
   const activeCompanyName =
     companies?.find((c) => c.companyId === activeCompanyId)?.companyName ||
     companies?.[0]?.companyName ||
@@ -100,7 +101,9 @@ export function DashboardTopbar({
       ? "Vacantes"
       : isRulesPage
         ? "Reglas de la empresa"
-        : null;
+        : isPayrollPage
+          ? "Nómina"
+          : null;
   const currentTitle =
     companyRouteNames[pathname] ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
@@ -192,6 +195,21 @@ export function DashboardTopbar({
             className="relative size-12 md:size-9 rounded-[8px] text-foreground hover:bg-accent cursor-pointer"
           >
             <Bell className="size-[18px]" />
+          </Button>
+        )}
+
+        {isPayrollPage && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent("open-payroll-actions-menu"))
+            }
+            aria-label="Más acciones de nómina"
+            className="md:hidden -mr-2 size-12 rounded-full text-foreground active:bg-muted cursor-pointer"
+          >
+            <MoreHorizontal aria-hidden="true" className="size-5" />
           </Button>
         )}
 

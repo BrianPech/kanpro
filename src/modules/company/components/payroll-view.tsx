@@ -102,6 +102,7 @@ import {
 } from "../utils/bank-layout-generator";
 import { CompanyStatusBadge } from "./shared/company-status-badge";
 import { AttentionBanner } from "./shared/attention-banner";
+import { MobilePayrollView } from "./payroll/mobile-payroll-view";
 
 interface PayrollViewProps {
   payrollSummary?: PayrollPeriodSummary;
@@ -154,7 +155,7 @@ function resolveViewStatus(
 function getPeriodStatusLabel(status: PayrollPeriodSummary["status"]): string {
   if (status === "timbrada") return "Timbrada";
   if (status === "pagada" || status === "dispersada") return "Dispersada";
-  if (status === "borrador") return "Borrador";
+  if (status === "borrador") return "Sin calcular";
   return "Por dispersar";
 }
 
@@ -312,13 +313,15 @@ export function PayrollView({
   const canStamp = currentStatus === "pagada" && employees.length > 0 && !fiscalBlockError;
 
   const statusBadgeProps =
-    currentStatus === "timbrada"
-      ? { status: "success" as const, label: "Timbrada SAT 4.0", icon: ShieldCheck }
-      : currentStatus === "pagada"
-        ? { status: "success" as const, label: "Dispersada", icon: CheckCircle2 }
-        : currentStatus === "borrador"
-          ? { status: "neutral" as const, label: "Borrador", icon: Clock }
-          : { status: "warning" as const, label: "Por Dispersar", icon: Clock };
+    employees.length === 0 && !isLocked
+      ? { status: "neutral" as const, label: "Sin calcular", icon: Clock }
+      : currentStatus === "timbrada"
+        ? { status: "success" as const, label: "Timbrada SAT 4.0", icon: ShieldCheck }
+        : currentStatus === "pagada"
+          ? { status: "success" as const, label: "Dispersada", icon: CheckCircle2 }
+          : currentStatus === "borrador"
+            ? { status: "neutral" as const, label: "Sin calcular", icon: Clock }
+            : { status: "warning" as const, label: "Por Dispersar", icon: Clock };
 
   const navigateWithFilters = (next: {
     periodId?: string;
@@ -745,7 +748,40 @@ export function PayrollView({
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300 font-sans">
+    <div className="font-sans">
+      {/* Vista móvil: consultar, revisar y aprobar */}
+      <MobilePayrollView
+        periodName={periodName}
+        payoutDate={payoutDate}
+        startDate={startDate}
+        currentStatus={currentStatus}
+        employees={employees}
+        totals={totals}
+        periodOptions={periodOptions}
+        activePeriodOptionId={activePeriodOptionId}
+        previousPeriodOption={previousPeriodOption}
+        nextPeriodOption={nextPeriodOption}
+        availableYears={availableYears}
+        selectedYear={selectedYear}
+        selectedPeriodicity={selectedPeriodicity}
+        pacLabel={pacLabel}
+        canDisperse={canDisperse}
+        canStamp={canStamp}
+        isDispersing={isDispersing}
+        isStamping={isStamping}
+        fiscalBlockError={fiscalBlockError}
+        onSelectPeriod={handleSelectPeriod}
+        onSelectYear={handleSelectYear}
+        onSelectPeriodicity={handleSelectPeriodicity}
+        onRequestDisperse={requestDispersePayout}
+        onRequestStamp={requestStampPayroll}
+        onDownloadLayout={handleDownloadLayout}
+        onPrintReceipts={handlePrintBatchReceipts}
+        onOpenSlip={setSelectedSlipEmployee}
+      />
+
+      {/* Vista escritorio (md+): captura masiva, tabs completos y herramientas */}
+      <div className="hidden md:block space-y-6">
       {/* Header translúcido estilo Apple HIG: Clarity, Deference & Depth */}
       <header className="md:sticky md:top-0 z-30 -mx-1 px-1 py-3 backdrop-blur-md bg-background/80 border-b border-border/60">
         <div className="flex flex-col gap-3">
@@ -964,10 +1000,12 @@ export function PayrollView({
 
               <DropdownMenu>
                 <DropdownMenuTrigger
+                  disabled={employees.length === 0}
                   render={
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={employees.length === 0}
                       className="min-h-11 sm:min-h-9 gap-1.5 border-border/60 shadow-none"
                     >
                       <FileSpreadsheet className="size-4" />
@@ -1240,6 +1278,7 @@ export function PayrollView({
           />
         </TabsContent>
       </Tabs>
+      </div>
 
       {/* AlertDialog nativo de confirmación para Dispersión y Timbrado SAT 4.0 */}
       <AlertDialog
@@ -1250,7 +1289,7 @@ export function PayrollView({
           }
         }}
       >
-        <AlertDialogContent className="sm:max-w-md rounded-2xl p-6 border border-border/60">
+        <AlertDialogContent className="z-[70] sm:max-w-md rounded-2xl p-6 border border-border/60">
           <AlertDialogHeader className="text-left space-y-1.5">
             <AlertDialogTitle className="text-lg font-semibold tracking-tight">
               {confirmAction === "disperse"
@@ -1269,6 +1308,10 @@ export function PayrollView({
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Periodo</span>
               <span className="font-medium text-foreground">{periodName}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Fecha de pago</span>
+              <span className="font-medium text-foreground">{payoutDate}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Colaboradores</span>

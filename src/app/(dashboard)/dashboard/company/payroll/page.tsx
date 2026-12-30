@@ -158,7 +158,7 @@ export default async function CompanyPayrollPage({ searchParams }: CompanyPayrol
         periodType: freq,
         startDate: cur.startDate,
         endDate: cur.endDate,
-        status: "calculada",
+        status: employeeFrequencies.length === 0 ? "borrador" : "calculada",
         isCurrent: true,
       };
     });
