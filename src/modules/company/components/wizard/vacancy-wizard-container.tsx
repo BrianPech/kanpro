@@ -8,8 +8,26 @@ import {
   ArrowRight,
   RotateCcw,
   Check,
+  MoreHorizontal,
+  X,
 } from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   VacancyPreviewDrawer,
   type VacancyPreviewItem,
@@ -58,8 +76,8 @@ const FREQUENCY_DISPLAY: Record<string, string> = {
 
 const CONTACT_DISPLAY: Record<string, string> = {
   whatsapp: "WhatsApp",
-  platform: "Bandeja Kanpro",
-  both: "WhatsApp y bandeja Kanpro",
+  platform: "K'anPro",
+  both: "Ambos",
 };
 
 interface VacancyWizardContainerProps {
@@ -116,6 +134,11 @@ export function VacancyWizardContainer({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [showPreviewDrawer, setShowPreviewDrawer] = React.useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+  const [isConfirmExitOpen, setIsConfirmExitOpen] = React.useState(false);
+  const [isConfirmClearOpen, setIsConfirmClearOpen] = React.useState(false);
+  const [returnToReview, setReturnToReview] = React.useState(false);
+  const mobileScrollRef = React.useRef<HTMLDivElement | null>(null);
   const companyProfile = companyPrefill;
   const [draftDismissed, setDraftDismissed] = React.useState(false);
   const [initialDraftRaw, setInitialDraftRaw] = React.useState<string | null>(null);
@@ -268,20 +291,67 @@ export function VacancyWizardContainer({
     }
   };
 
+  const scrollWizardTop = () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    mobileScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleNextStep = () => {
     if (validateStep(currentStep)) {
+      if (returnToReview) {
+        setReturnToReview(false);
+        setCurrentStep(4);
+        scrollWizardTop();
+        return;
+      }
       const next = currentStep + 1;
       setCurrentStep(next);
       setMaxAccessibleStep((prev) => Math.max(prev, next));
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollWizardTop();
     }
   };
 
+  const handleEditFromReview = (targetStep: 1 | 2 | 3) => {
+    setReturnToReview(true);
+    setCurrentStep(targetStep);
+    scrollWizardTop();
+  };
+
   const handlePrevStep = () => {
+    if (returnToReview) {
+      setReturnToReview(false);
+      setCurrentStep(4);
+      scrollWizardTop();
+      return;
+    }
     if (currentStep > 1) {
       setCurrentStep((prev) => prev - 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollWizardTop();
     }
+  };
+
+  const hasUnsavedInput = React.useMemo(() => {
+    return Boolean(
+      formValues.title?.trim() ||
+        formValues.category?.trim() ||
+        formValues.description?.trim() ||
+        formValues.salary_min != null ||
+        formValues.salary_max != null
+    );
+  }, [
+    formValues.title,
+    formValues.category,
+    formValues.description,
+    formValues.salary_min,
+    formValues.salary_max,
+  ]);
+
+  const handleRequestExit = () => {
+    if (hasUnsavedInput) {
+      setIsConfirmExitOpen(true);
+      return;
+    }
+    router.push("/dashboard/company/vacancies");
   };
 
   const handleClearDraft = () => {
@@ -301,9 +371,19 @@ export function VacancyWizardContainer({
 
   // Submit to Supabase
   const handleFinalSubmit = async (publishNow: boolean = true) => {
+    if (isSubmitting) return;
     const values = form.getValues();
+    form.clearErrors();
     const fullValidation = vacancyWizardSchema.safeParse(values);
     if (!fullValidation.success) {
+      for (const issue of fullValidation.error.issues) {
+        const fieldName = issue.path[0];
+        if (typeof fieldName === "string") {
+          form.setError(fieldName as keyof VacancyWizardValues, {
+            message: issue.message,
+          });
+        }
+      }
       const err =
         fullValidation.error.issues[0]?.message ||
         "Revisa los campos del formulario";
@@ -339,19 +419,24 @@ export function VacancyWizardContainer({
       toast.success(
         isEditing
           ? publishNow
-            ? "¡Vacante actualizada y publicada exitosamente!"
+            ? "¡Vacante actualizada y publicada!"
             : "¡Vacante guardada como borrador!"
           : publishNow
-          ? "¡Oferta publicada exitosamente!"
-          : "¡Oferta guardada como borrador!",
+          ? "¡Vacante publicada exitosamente!"
+          : "¡Vacante guardada como borrador!",
         {
           description: publishNow
-            ? "Tu vacante ya está visible para todos los candidatos locales."
-            : "Tu vacante se ha guardado en tu panel de ofertas pausadas/borradores.",
+            ? "Tu vacante ya está visible para los candidatos."
+            : "Se guardó en tus borradores.",
         }
       );
 
-      router.push("/dashboard/company/vacancies");
+      const targetId = res.data?.id || vacancyId;
+      router.push(
+        targetId
+          ? `/dashboard/company/vacancies/${targetId}`
+          : "/dashboard/company/vacancies"
+      );
       router.refresh();
     } catch (err: unknown) {
       console.error("Error saving vacancy:", err);
@@ -444,9 +529,70 @@ export function VacancyWizardContainer({
   }, [formValues.skills]);
 
   return (
-    <div className="w-full flex flex-col gap-[20px] pb-12 font-sans">
-      {/* 1. Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div
+      ref={mobileScrollRef}
+      className="fixed inset-0 z-[60] bg-background overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:static md:inset-auto md:z-auto md:bg-transparent md:overflow-visible md:w-full md:flex md:flex-col md:gap-[20px] md:pb-12 font-sans"
+    >
+      {/* Mobile Focused Topbar sticky (sin campana ni barra inferior) */}
+      <header className="md:hidden sticky top-0 z-10 flex flex-col bg-background/95 backdrop-blur-sm pt-[env(safe-area-inset-top,0px)]">
+        <div className="flex min-h-14 items-center justify-between gap-2 px-4">
+          <div className="flex items-center gap-1 min-w-0">
+            {currentStep === 1 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={handleRequestExit}
+                aria-label="Salir"
+                className="-ml-2 size-12 shrink-0 rounded-full text-foreground active:bg-muted cursor-pointer"
+              >
+                <X aria-hidden="true" className="size-5" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={handlePrevStep}
+                aria-label="Paso anterior"
+                className="-ml-2 size-12 shrink-0 rounded-full text-foreground active:bg-muted cursor-pointer"
+              >
+                <ArrowLeft aria-hidden="true" className="size-5" />
+              </Button>
+            )}
+            <h1 className="text-lg font-semibold leading-6 text-foreground truncate">
+              {isEditing ? "Editar vacante" : "Nueva vacante"}
+            </h1>
+          </div>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setIsMobileMenuOpen(true)}
+            aria-label="Más opciones"
+            className="-mr-2 size-12 shrink-0 rounded-full text-foreground active:bg-muted cursor-pointer"
+          >
+            <MoreHorizontal aria-hidden="true" className="size-5" />
+          </Button>
+        </div>
+
+        {/* Progreso compacto en móvil */}
+        <div className="px-4 pb-3 space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">
+            {WIZARD_STEPS[currentStep - 1]?.label} · {currentStep} de 4
+          </p>
+          <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-200"
+              style={{ width: `${(currentStep / 4) * 100}%` }}
+            />
+          </div>
+        </div>
+      </header>
+
+      {/* 1. Desktop Header */}
+      <div className="hidden md:flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-[6px]">
           <h1 className="text-[32px] font-semibold leading-[40px] tracking-[-0.02em] text-foreground">
             {isEditing ? "Editar vacante" : "Nueva vacante"}
@@ -470,6 +616,8 @@ export function VacancyWizardContainer({
         )}
       </div>
 
+      {/* Page body: desplaza la página entera con espacio debajo del último campo */}
+      <div className="px-4 pt-1 pb-28 md:p-0 flex flex-col gap-5">
       {/* Draft Recovery Alert */}
       {savedDraft && !isEditing && (
         <div className="p-3.5 bg-sidebar-accent/50 border border-border rounded-[12px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[13px]">
@@ -519,8 +667,8 @@ export function VacancyWizardContainer({
         </div>
       )}
 
-      {/* 2. Stepper Pills */}
-      <div className="flex items-center gap-[8px] flex-wrap">
+      {/* 2. Stepper Pills (solo escritorio) */}
+      <div className="hidden md:flex items-center gap-[8px] flex-wrap">
         {WIZARD_STEPS.map((step) => {
           const isCompleted = currentStep > step.id;
           const isCurrent = currentStep === step.id;
@@ -555,13 +703,13 @@ export function VacancyWizardContainer({
 
       {/* 3. Two-Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-[20px] items-start">
-        {/* Left: Form Card */}
+        {/* Left: Form (sin tarjeta en móvil para ganar ancho; tarjeta en escritorio) */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             e.stopPropagation();
           }}
-          className="bg-card border border-border rounded-[16px] p-[24px] flex flex-col gap-[20px]"
+          className="md:bg-card md:border md:border-border md:rounded-[16px] md:p-[24px] flex flex-col gap-[20px]"
         >
           {currentStep === 1 && (
             <Step1Basic form={form} onApplyPreset={persistDraftNow} />
@@ -581,6 +729,8 @@ export function VacancyWizardContainer({
           {currentStep === 4 && (
             <Step4Publication
               form={form}
+              companyName={companyProfile?.company_name || "Tu empresa"}
+              onEditStep={handleEditFromReview}
               isEditing={isEditing}
               onOpenPreviewDrawer={() => setShowPreviewDrawer(true)}
             />
@@ -611,8 +761,8 @@ export function VacancyWizardContainer({
             </div>
           )}
 
-          {/* Footer Navigation */}
-          <div className="pt-[16px] border-t border-border flex flex-wrap items-center justify-between gap-[12px]">
+          {/* Desktop Footer Navigation */}
+          <div className="hidden md:flex pt-[16px] border-t border-border flex-wrap items-center justify-between gap-[12px]">
             {currentStep === 1 ? (
               <Button
                 type="button"
@@ -675,8 +825,8 @@ export function VacancyWizardContainer({
           </div>
         </form>
 
-        {/* Right: Live Summary / Preview Card */}
-        <aside className="bg-card border border-border rounded-[16px] p-[20px] flex flex-col gap-[16px] lg:sticky lg:top-6">
+        {/* Right: Live Summary / Preview Card (solo escritorio; en móvil paso 4 ya muestra la vista previa del candidato) */}
+        <aside className="hidden lg:flex bg-card border border-border rounded-[16px] p-[20px] flex-col gap-[16px] lg:sticky lg:top-6">
           <div className="pb-[12px] border-b border-border">
             <h3 className="text-[18px] font-semibold leading-[24px] text-foreground">
               {currentStep === 4
@@ -799,6 +949,156 @@ export function VacancyWizardContainer({
           </div>
         </aside>
       </div>
+      </div>
+
+      {/* Botón fijo abajo en móvil */}
+      <div className="md:hidden fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 backdrop-blur-sm px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] space-y-1.5">
+        {currentStep === 4 && (
+          <p className="text-center text-xs text-muted-foreground">
+            Visible para candidatos al publicar
+          </p>
+        )}
+        {currentStep < 4 ? (
+          <Button
+            type="button"
+            onClick={handleNextStep}
+            className="min-h-12 w-full rounded-xl bg-primary text-primary-foreground text-sm font-semibold cursor-pointer"
+          >
+            {returnToReview ? "Volver a revisión" : "Continuar"}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => handleFinalSubmit(true)}
+            className="min-h-12 w-full rounded-xl bg-primary text-primary-foreground text-sm font-semibold cursor-pointer"
+          >
+            {isSubmitting
+              ? "Publicando…"
+              : submitError
+                ? "Reintentar"
+                : isEditing
+                  ? "Actualizar vacante"
+                  : "Publicar vacante"}
+          </Button>
+        )}
+      </div>
+
+      {/* Menú ⋯ en móvil: Limpiar borrador (y Guardar borrador en paso 4 / Salir) */}
+      <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+        <SheetContent
+          side="bottom"
+          className="z-[70] rounded-t-2xl pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]"
+        >
+          <SheetHeader className="px-5 pt-5 pb-2">
+            <SheetTitle>Opciones</SheetTitle>
+          </SheetHeader>
+          <div className="px-4">
+            <div className="rounded-2xl border border-border bg-card divide-y divide-border overflow-hidden">
+              {currentStep === 4 && (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    void handleFinalSubmit(false);
+                  }}
+                  className="w-full min-h-[52px] px-4 py-3 flex items-center gap-3 text-left active:bg-muted cursor-pointer"
+                >
+                  <Check aria-hidden="true" className="size-5 text-muted-foreground shrink-0" />
+                  <span className="text-sm font-medium text-foreground">
+                    Guardar como borrador
+                  </span>
+                </button>
+              )}
+
+              {!isEditing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsConfirmClearOpen(true);
+                  }}
+                  className="w-full min-h-[52px] px-4 py-3 flex items-center gap-3 text-left active:bg-muted cursor-pointer"
+                >
+                  <RotateCcw aria-hidden="true" className="size-5 text-muted-foreground shrink-0" />
+                  <span className="text-sm font-medium text-foreground">
+                    Limpiar borrador
+                  </span>
+                </button>
+              )}
+
+              {currentStep > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleRequestExit();
+                  }}
+                  className="w-full min-h-[52px] px-4 py-3 flex items-center gap-3 text-left text-destructive active:bg-muted cursor-pointer"
+                >
+                  <X aria-hidden="true" className="size-5 shrink-0" />
+                  <span className="text-sm font-medium">Salir sin publicar</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Confirmación al salir con cambios sin guardar */}
+      <AlertDialog open={isConfirmExitOpen} onOpenChange={setIsConfirmExitOpen}>
+        <AlertDialogContent className="z-[75] rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Salir sin publicar?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tienes cambios sin publicar. Tu progreso se conservará como
+              borrador local si vuelves más tarde.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11 rounded-xl">
+              Seguir editando
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => router.push("/dashboard/company/vacancies")}
+              className="min-h-11 rounded-xl"
+            >
+              Salir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Confirmación al limpiar borrador */}
+      <AlertDialog
+        open={isConfirmClearOpen}
+        onOpenChange={setIsConfirmClearOpen}
+      >
+        <AlertDialogContent className="z-[75] rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Limpiar borrador?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se borrarán todos los datos capturados y el formulario volverá al
+              paso 1.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11 rounded-xl">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setIsConfirmClearOpen(false);
+                handleClearDraft();
+              }}
+              className="min-h-11 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Limpiar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Vacancy Preview Drawer */}
       <VacancyPreviewDrawer

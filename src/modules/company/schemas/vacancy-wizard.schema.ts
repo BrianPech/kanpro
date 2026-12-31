@@ -14,22 +14,28 @@ export const VACANCY_CATEGORIES = [
   "Otro",
 ] as const;
 
-// Pre-defined employment types
+// Pre-defined employment types (Jornada)
 export const EMPLOYMENT_TYPES = [
   "Tiempo Completo",
   "Medio Tiempo",
-  "Turno Rotativo",
-  "Fin de Semana",
-  "Por Proyecto / Temporal",
+  "Por Horas",
 ] as const;
 
-// Shift schedules
+// Shift schedules (Turno)
 export const SHIFT_SCHEDULES = [
-  "Matutino (Mañana)",
-  "Vespertino (Tarde)",
-  "Nocturno (Noche)",
-  "Mixto / Rolado",
-  "Flexible",
+  "Matutino",
+  "Vespertino",
+  "Nocturno",
+  "Mixto",
+  "Rotativo",
+  "Fin de semana",
+] as const;
+
+// Contract types (Contratación — paso 2)
+export const CONTRACT_TYPES = [
+  "Indeterminado",
+  "Temporal",
+  "Por proyecto",
 ] as const;
 
 // Pre-defined Yucatan & Riviera Maya Zones
@@ -85,7 +91,7 @@ export const EDUCATION_LEVELS = [
 
 // Step 1: Puesto y Datos Básicos
 export const step1Schema = z.object({
-  title: z.string().min(3, "El puesto debe tener al menos 3 caracteres"),
+  title: z.string().trim().min(3, "El puesto debe tener al menos 3 caracteres"),
   category: z.string().min(1, "Selecciona una categoría laboral"),
   employment_type: z.string().min(1, "Selecciona el tipo de jornada"),
   shift_schedule: z.string().min(1, "Selecciona el horario o turno"),
@@ -99,6 +105,7 @@ export const step2Schema = z.object({
   salary_min: z.coerce.number().min(0, "El sueldo mínimo no puede ser negativo").optional().nullable(),
   salary_max: z.coerce.number().min(0, "El sueldo máximo no puede ser negativo").optional().nullable(),
   payment_frequency: z.enum(["semanal", "quincenal", "mensual"]),
+  contract_type: z.enum(CONTRACT_TYPES).optional(),
   benefits: z.array(z.string()).default([]),
 }).refine((data) => {
   if (data.salary_min && data.salary_max) {
@@ -118,43 +125,75 @@ export const step3Schema = z.object({
   skills: z.array(z.string()).default([]),
 });
 
-// Step 4: Contacto y Publicación
-export const step4Schema = z.object({
-  contact_phone: z.string().min(10, "Ingresa un número de WhatsApp de 10 dígitos").regex(/^[0-9+ ]+$/, "Formato de teléfono no válido"),
+const step4BaseSchema = z.object({
+  contact_phone: z.string().default(""),
   contact_email: z.string().email("Correo no válido").optional().or(z.literal("")),
   preferred_contact_method: z.enum(["whatsapp", "platform", "both"]).default("whatsapp"),
   is_active: z.boolean().default(true),
 });
 
-// Complete Form Schema
-export const vacancyWizardSchema = z.object({
-  ...step1Schema.shape,
-  ...step2Schema.shape,
-  ...step3Schema.shape,
-  ...step4Schema.shape,
-}).refine((data) => {
-  if (data.salary_min && data.salary_max) {
-    return data.salary_max >= data.salary_min;
+function validateContactPhone(
+  data: { contact_phone?: string; preferred_contact_method?: string },
+  ctx: z.RefinementCtx
+) {
+  const needsWhatsApp =
+    data.preferred_contact_method === "whatsapp" ||
+    data.preferred_contact_method === "both";
+  const raw = (data.contact_phone || "").trim();
+  const digits = raw.replace(/\D/g, "");
+  if (needsWhatsApp && digits.length < 10) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["contact_phone"],
+      message: "Ingresa un número de WhatsApp de al menos 10 dígitos",
+    });
+    return;
   }
-  return true;
-}, {
-  message: "El sueldo máximo debe ser mayor o igual al mínimo",
-  path: ["salary_max"],
-});
+  if (raw && (!/^[0-9+\s()-]+$/.test(raw) || digits.length < 10)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["contact_phone"],
+      message: "Formato de teléfono no válido",
+    });
+  }
+}
+
+// Step 4: Contacto y Publicación
+export const step4Schema = step4BaseSchema.superRefine(validateContactPhone);
+
+// Complete Form Schema
+export const vacancyWizardSchema = z
+  .object({
+    ...step1Schema.shape,
+    ...step2Schema.shape,
+    ...step3Schema.shape,
+    ...step4BaseSchema.shape,
+  })
+  .superRefine((data, ctx) => {
+    if (data.salary_min != null && data.salary_max != null && data.salary_max < data.salary_min) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["salary_max"],
+        message: "El sueldo máximo debe ser mayor o igual al mínimo",
+      });
+    }
+    validateContactPhone(data, ctx);
+  });
 
 export type VacancyWizardValues = z.infer<typeof vacancyWizardSchema>;
 
 export const DEFAULT_WIZARD_VALUES: VacancyWizardValues = {
   title: "",
-  category: "Alimentos y Bebidas",
+  category: "",
   employment_type: "Tiempo Completo",
-  shift_schedule: "Matutino (Mañana)",
+  shift_schedule: "Matutino",
   positions_available: 1,
   location: "Mérida, Yucatán",
   zone: "Centro Mérida",
   salary_min: null,
   salary_max: null,
   payment_frequency: "quincenal",
+  contract_type: "Indeterminado",
   benefits: [],
   description: "",
   experience_required: "Sin experiencia previa",

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
-import { Check, Plus } from "@/components/ui/icons";
+import { Check, CheckCircle2, MapPin, Plus } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError } from "@/components/ui/field";
 import {
@@ -13,11 +13,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  CONTRACT_TYPES,
   PRESET_BENEFITS,
   type VacancyWizardValues,
 } from "../../schemas/vacancy-wizard.schema";
 import { cleanCityName, getCitiesList, getZonesForCity } from "@/config/geo";
 import { cn } from "@/lib/utils";
+
+const LAW_BENEFIT = "Prestaciones de Ley (IMSS, Infonavit, Aguinaldo)";
+
+const FEATURED_ADDITIONAL_BENEFITS: { value: string; label: string }[] = [
+  { value: "Uniformes incluidos", label: "Uniformes" },
+  { value: "Vales de despensa", label: "Vales" },
+  { value: "Propinas diarias / semanales", label: "Propinas" },
+  { value: "Comedor de empleados gratuito", label: "Comedor" },
+  { value: "Bono de puntualidad y asistencia", label: "Bono puntualidad" },
+];
 
 interface Step2CompensationProps {
   form: UseFormReturn<VacancyWizardValues>;
@@ -26,15 +37,6 @@ interface Step2CompensationProps {
   companyZone?: string;
   companyName?: string;
 }
-
-const FEATURED_BENEFITS: { value: string; label: string }[] = [
-  {
-    value: "Prestaciones de Ley (IMSS, Infonavit, Aguinaldo)",
-    label: "Prestaciones de ley",
-  },
-  { value: "Uniformes incluidos", label: "Uniformes incluidos" },
-  { value: "Vales de despensa", label: "Vales de despensa" },
-];
 
 export function Step2Compensation({
   form,
@@ -51,10 +53,21 @@ export function Step2Compensation({
   );
   const resolvedCompanyZone = companyZone || "Centro Mérida";
 
-  const [currentLocation, currentZone] = useWatch({
-    control: form.control,
-    name: ["location", "zone"],
-  });
+  const [currentLocation, currentZone, currentSalaryMin, currentSalaryMax, currentBenefits] =
+    useWatch({
+      control: form.control,
+      name: ["location", "zone", "salary_min", "salary_max", "benefits"],
+    });
+
+  // Prestaciones de ley son obligatorias en empleo formal: se incluyen automáticamente.
+  React.useEffect(() => {
+    const list = Array.isArray(currentBenefits) ? currentBenefits : [];
+    if (!list.includes(LAW_BENEFIT)) {
+      form.setValue("benefits", [LAW_BENEFIT, ...list], {
+        shouldDirty: false,
+      });
+    }
+  }, [currentBenefits, form]);
 
   const matchesCompanyLocation = React.useMemo(() => {
     const loc = (currentLocation || "").trim().toLowerCase();
@@ -146,14 +159,22 @@ export function Step2Compensation({
   const extraBenefits = React.useMemo(
     () =>
       PRESET_BENEFITS.filter(
-        (b) => !FEATURED_BENEFITS.some((fb) => fb.value === b)
+        (b) =>
+          b !== LAW_BENEFIT &&
+          !FEATURED_ADDITIONAL_BENEFITS.some((fb) => fb.value === b)
       ),
     []
   );
 
+  const salaryRangeInvalid =
+    currentSalaryMin != null &&
+    currentSalaryMax != null &&
+    currentSalaryMax < currentSalaryMin;
+
   return (
-    <div className="flex flex-col gap-[20px]">
-      <div className="flex flex-col gap-[4px]">
+    <div className="flex flex-col gap-5">
+      {/* Título solo en escritorio; en móvil el progreso ya indica el paso */}
+      <div className="hidden md:flex flex-col gap-[4px]">
         <h2 className="text-[20px] font-semibold leading-[28px] tracking-[-0.015em] text-foreground">
           Ubicación y condiciones
         </h2>
@@ -162,302 +183,307 @@ export function Step2Compensation({
         </p>
       </div>
 
-      {/* Ubicación del puesto */}
-      <div className="flex flex-col gap-[8px]">
-        <span className="text-[14px] font-medium leading-[20px] text-foreground">
-          Ubicación del puesto
-        </span>
-        <div className="flex flex-wrap items-center gap-[16px]">
-          <button
-            type="button"
-            onClick={() => handleSelectLocationMode("company")}
-            className="inline-flex items-center gap-[8px] text-[14px] font-normal text-foreground cursor-pointer"
-          >
-            <span
-              className={cn(
-                "size-[16px] rounded-full border flex items-center justify-center transition-colors",
-                locationMode === "company"
-                  ? "border-link"
-                  : "border-muted-foreground/60"
-              )}
-            >
-              {locationMode === "company" && (
-                <span className="size-[8px] rounded-full bg-link" />
-              )}
+      {/* Ubicación: 1 sola línea con la de la empresa; campos solo al elegir "Cambiar / Otra ubicación" */}
+      {locationMode === "company" ? (
+        <div className="rounded-xl border border-border bg-card px-3.5 py-3 flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2 min-w-0 text-sm text-foreground">
+            <MapPin
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+            <span className="truncate font-medium">
+              {resolvedCompanyZone} · {resolvedCompanyLocation}
             </span>
-            <span>Usar la de la empresa</span>
-          </button>
-
+          </span>
           <button
             type="button"
             onClick={() => handleSelectLocationMode("other")}
-            className="inline-flex items-center gap-[8px] text-[14px] font-normal text-foreground cursor-pointer"
+            className="text-xs font-semibold text-primary shrink-0 px-1 py-1 cursor-pointer active:opacity-70"
           >
-            <span
-              className={cn(
-                "size-[16px] rounded-full border flex items-center justify-center transition-colors",
-                locationMode === "other"
-                  ? "border-link"
-                  : "border-muted-foreground/60"
-              )}
-            >
-              {locationMode === "other" && (
-                <span className="size-[8px] rounded-full bg-link" />
-              )}
-            </span>
-            <span>Otra ubicación</span>
+            Cambiar
           </button>
         </div>
-      </div>
-
-      {/* Ciudad o municipio y Zona de trabajo */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-[16px] items-start">
-        <Controller
-          control={form.control}
-          name="location"
-          render={({ field, fieldState }) => (
-            <Field
-              data-invalid={Boolean(fieldState.error)}
-              className="gap-[6px]"
+      ) : (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-foreground">
+              Ubicación del puesto
+            </span>
+            <button
+              type="button"
+              onClick={() => handleSelectLocationMode("company")}
+              className="text-xs font-semibold text-primary cursor-pointer"
             >
-              <label
-                htmlFor="vacancy-location"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
-                Ciudad o municipio
-              </label>
-              <Input
-                id="vacancy-location"
-                list="kanpro-cities-list"
-                value={field.value || ""}
-                readOnly={locationMode === "company"}
-                onChange={(e) => {
-                  if (locationMode === "company") setLocationMode("other");
-                  handleCityChange(e.target.value, field.onChange);
-                }}
-                placeholder="Ej. Mérida, Yucatán"
-                className={cn(
-                  "h-[44px] rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal",
-                  locationMode === "company" && "opacity-80 cursor-default"
-                )}
-              />
-              <datalist id="kanpro-cities-list">
-                {citiesList.map((city) => (
-                  <option key={city.name} value={city.label} />
-                ))}
-              </datalist>
-              {fieldState.error?.message && (
-                <FieldError>{fieldState.error.message}</FieldError>
+              Usar la de la empresa
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+            <Controller
+              control={form.control}
+              name="location"
+              render={({ field, fieldState }) => (
+                <Field
+                  data-invalid={Boolean(fieldState.error)}
+                  className="gap-1.5"
+                >
+                  <label
+                    htmlFor="vacancy-location"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    Ciudad o municipio
+                  </label>
+                  <Input
+                    id="vacancy-location"
+                    list="kanpro-cities-list"
+                    value={field.value || ""}
+                    onChange={(e) =>
+                      handleCityChange(e.target.value, field.onChange)
+                    }
+                    placeholder="Ej. Mérida, Yucatán"
+                    className="h-11 rounded-xl md:rounded-[8px] border-input bg-card px-3 text-base md:text-sm font-normal"
+                  />
+                  <datalist id="kanpro-cities-list">
+                    {citiesList.map((city) => (
+                      <option key={city.name} value={city.label} />
+                    ))}
+                  </datalist>
+                  {fieldState.error?.message && (
+                    <FieldError>{fieldState.error.message}</FieldError>
+                  )}
+                </Field>
               )}
-            </Field>
-          )}
-        />
+            />
 
-        <Controller
-          control={form.control}
-          name="zone"
-          render={({ field, fieldState }) => (
-            <Field
-              data-invalid={Boolean(fieldState.error)}
-              className="gap-[6px]"
-            >
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                Zona de trabajo
-              </span>
-              <Select
-                disabled={locationMode === "company"}
-                value={
-                  isCustomZone
-                    ? "Otra Zona"
-                    : field.value || resolvedCompanyZone
-                }
-                onValueChange={(val) => {
-                  if (!val) return;
-                  if (val === "Otra Zona") {
-                    setLocationMode("other");
-                    setIsCustomZone(true);
-                    field.onChange("");
-                    return;
-                  }
-                  setIsCustomZone(false);
-                  if (locationMode === "company" && val !== resolvedCompanyZone) {
-                    setLocationMode("other");
-                  }
-                  field.onChange(val);
-                }}
-              >
-                <SelectTrigger className="h-[44px] w-full rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal">
-                  <SelectValue placeholder="Selecciona zona" />
-                </SelectTrigger>
-                <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg max-h-[260px]">
-                  {zoneOptions.map((z) => (
-                    <SelectItem
-                      key={z}
-                      value={z}
-                      className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                    >
-                      {z}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <Controller
+              control={form.control}
+              name="zone"
+              render={({ field, fieldState }) => (
+                <Field
+                  data-invalid={Boolean(fieldState.error)}
+                  className="gap-1.5"
+                >
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Zona de trabajo
+                  </span>
+                  <Select
+                    value={
+                      isCustomZone
+                        ? "Otra Zona"
+                        : field.value || resolvedCompanyZone
+                    }
+                    onValueChange={(val) => {
+                      if (!val) return;
+                      if (val === "Otra Zona") {
+                        setIsCustomZone(true);
+                        field.onChange("");
+                        return;
+                      }
+                      setIsCustomZone(false);
+                      field.onChange(val);
+                    }}
+                  >
+                    <SelectTrigger className="h-11 data-[size=default]:h-11 w-full rounded-xl md:rounded-[8px] border-input bg-card px-3 text-sm font-normal">
+                      <SelectValue placeholder="Selecciona zona" />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-border bg-popover shadow-lg max-h-[260px]">
+                      {zoneOptions.map((z) => (
+                        <SelectItem
+                          key={z}
+                          value={z}
+                          className="text-sm font-normal rounded-lg cursor-pointer"
+                        >
+                          {z}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
 
-              {isCustomZone && (
-                <Input
-                  value={field.value || ""}
-                  onChange={(e) => field.onChange(e.target.value)}
-                  placeholder="Escribe el nombre de la zona o colonia"
-                  className="h-[44px] rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal mt-[4px]"
-                />
+                  {isCustomZone && (
+                    <Input
+                      value={field.value || ""}
+                      onChange={(e) => field.onChange(e.target.value)}
+                      placeholder="Nombre de la zona o colonia"
+                      className="h-11 rounded-xl md:rounded-[8px] border-input bg-card px-3 text-base md:text-sm font-normal mt-1"
+                    />
+                  )}
+
+                  {fieldState.error?.message && (
+                    <FieldError>{fieldState.error.message}</FieldError>
+                  )}
+                </Field>
               )}
+            />
+          </div>
+        </div>
+      )}
 
-              {fieldState.error?.message && (
-                <FieldError>{fieldState.error.message}</FieldError>
-              )}
-            </Field>
-          )}
-        />
-      </div>
-
-      {/* Sueldo mínimo, Sueldo máximo, Frecuencia de pago */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-[12px]">
-        <Controller
-          control={form.control}
-          name="salary_min"
-          render={({ field, fieldState }) => (
-            <Field
-              data-invalid={Boolean(fieldState.error)}
-              className="gap-[6px]"
-            >
-              <label
-                htmlFor="vacancy-salary-min"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
-                Sueldo mínimo (opcional)
-              </label>
-              <div className="relative flex items-center">
-                <span className="absolute left-[12px] text-[14px] text-muted-foreground pointer-events-none">
-                  $
-                </span>
-                <Input
-                  id="vacancy-salary-min"
-                  type="number"
-                  min={0}
-                  value={field.value ?? ""}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    field.onChange(val === "" ? null : Number(val));
-                  }}
-                  placeholder="5500"
-                  className="h-[44px] rounded-[8px] border-input bg-card pl-[24px] pr-[48px] text-[14px] font-normal tabular-nums"
-                />
-                <span className="absolute right-[12px] text-[12px] font-medium text-muted-foreground pointer-events-none">
-                  MXN
-                </span>
-              </div>
-              {fieldState.error?.message && (
-                <FieldError>{fieldState.error.message}</FieldError>
-              )}
-            </Field>
-          )}
-        />
-
-        <Controller
-          control={form.control}
-          name="salary_max"
-          render={({ field, fieldState }) => (
-            <Field
-              data-invalid={Boolean(fieldState.error)}
-              className="gap-[6px]"
-            >
-              <label
-                htmlFor="vacancy-salary-max"
-                className="text-[14px] font-medium leading-[20px] text-foreground"
-              >
-                Sueldo máximo (opcional)
-              </label>
-              <div className="relative flex items-center">
-                <span className="absolute left-[12px] text-[14px] text-muted-foreground pointer-events-none">
-                  $
-                </span>
-                <Input
-                  id="vacancy-salary-max"
-                  type="number"
-                  min={0}
-                  value={field.value ?? ""}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    field.onChange(val === "" ? null : Number(val));
-                  }}
-                  placeholder="6500"
-                  className="h-[44px] rounded-[8px] border-input bg-card pl-[24px] pr-[48px] text-[14px] font-normal tabular-nums"
-                />
-                <span className="absolute right-[12px] text-[12px] font-medium text-muted-foreground pointer-events-none">
-                  MXN
-                </span>
-              </div>
-              {fieldState.error?.message && (
-                <FieldError>{fieldState.error.message}</FieldError>
-              )}
-            </Field>
-          )}
-        />
-
-        <Controller
-          control={form.control}
-          name="payment_frequency"
-          render={({ field }) => (
-            <Field className="gap-[6px]">
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                Frecuencia de pago
-              </span>
+      {/* Sueldo: frecuencia antes + Mínimo y Máximo lado a lado */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-medium leading-5 text-foreground">
+            Sueldo (opcional)
+          </span>
+          <Controller
+            control={form.control}
+            name="payment_frequency"
+            render={({ field }) => (
               <Select
                 value={field.value || "quincenal"}
                 onValueChange={(val) => field.onChange(val)}
               >
-                <SelectTrigger className="h-[44px] w-full rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal">
-                  <SelectValue placeholder="Frecuencia">
+                <SelectTrigger
+                  aria-label="Frecuencia de pago"
+                  className="h-9 w-auto border-0 shadow-none bg-transparent px-1 gap-1.5 text-sm font-medium text-primary focus-visible:ring-0 cursor-pointer"
+                >
+                  <SelectValue>
                     {({
                       semanal: "Semanal",
                       quincenal: "Quincenal",
                       mensual: "Mensual",
-                    } as Record<string, string>)[field.value || "quincenal"] || "Quincenal"}
+                    } as Record<string, string>)[field.value || "quincenal"] ||
+                      "Quincenal"}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-[12px] border-border bg-popover shadow-lg">
-                  <SelectItem
-                    value="semanal"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
+                <SelectContent align="end" className="rounded-xl">
+                  <SelectItem value="semanal" className="text-sm cursor-pointer">
                     Semanal
                   </SelectItem>
                   <SelectItem
                     value="quincenal"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
+                    className="text-sm cursor-pointer"
                   >
                     Quincenal
                   </SelectItem>
-                  <SelectItem
-                    value="mensual"
-                    className="text-[14px] font-normal rounded-[8px] cursor-pointer"
-                  >
+                  <SelectItem value="mensual" className="text-sm cursor-pointer">
                     Mensual
                   </SelectItem>
                 </SelectContent>
               </Select>
-            </Field>
-          )}
-        />
+            )}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 items-start">
+          <Controller
+            control={form.control}
+            name="salary_min"
+            render={({ field, fieldState }) => (
+              <Field data-invalid={Boolean(fieldState.error)} className="gap-1">
+                <div className="relative flex items-center">
+                  <span className="absolute left-3 text-sm text-muted-foreground pointer-events-none">
+                    $
+                  </span>
+                  <Input
+                    id="vacancy-salary-min"
+                    type="number"
+                    inputMode="numeric"
+                    aria-label="Sueldo mínimo"
+                    min={0}
+                    value={field.value ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      field.onChange(val === "" ? null : Number(val));
+                    }}
+                    placeholder="Mínimo"
+                    className="h-11 rounded-xl md:rounded-[8px] border-input bg-card pl-7 pr-3 text-base md:text-sm font-normal tabular-nums"
+                  />
+                </div>
+                {fieldState.error?.message && (
+                  <FieldError>{fieldState.error.message}</FieldError>
+                )}
+              </Field>
+            )}
+          />
+
+          <Controller
+            control={form.control}
+            name="salary_max"
+            render={({ field, fieldState }) => (
+              <Field
+                data-invalid={Boolean(fieldState.error) || salaryRangeInvalid}
+                className="gap-1"
+              >
+                <div className="relative flex items-center">
+                  <span className="absolute left-3 text-sm text-muted-foreground pointer-events-none">
+                    $
+                  </span>
+                  <Input
+                    id="vacancy-salary-max"
+                    type="number"
+                    inputMode="numeric"
+                    aria-label="Sueldo máximo"
+                    min={0}
+                    value={field.value ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      field.onChange(val === "" ? null : Number(val));
+                    }}
+                    placeholder="Máximo"
+                    className="h-11 rounded-xl md:rounded-[8px] border-input bg-card pl-7 pr-3 text-base md:text-sm font-normal tabular-nums"
+                  />
+                </div>
+                {(fieldState.error?.message || salaryRangeInvalid) && (
+                  <FieldError>
+                    {fieldState.error?.message ||
+                      "El máximo no puede ser menor al mínimo"}
+                  </FieldError>
+                )}
+              </Field>
+            )}
+          />
+        </div>
       </div>
 
-      {/* Prestaciones (opcional) */}
+      {/* Contratación */}
+      <Controller
+        control={form.control}
+        name="contract_type"
+        render={({ field }) => {
+          const current = field.value || "Indeterminado";
+          return (
+            <Field className="gap-1.5">
+              <span className="text-sm font-medium leading-5 text-foreground">
+                Contratación
+              </span>
+              <div
+                role="group"
+                aria-label="Tipo de contratación"
+                className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1"
+              >
+                {CONTRACT_TYPES.map((type) => {
+                  const active = current === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => field.onChange(type)}
+                      className={cn(
+                        "min-h-10 rounded-lg px-2 text-xs font-semibold transition-colors cursor-pointer truncate",
+                        active
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {type}
+                    </button>
+                  );
+                })}
+              </div>
+            </Field>
+          );
+        }}
+      />
+
+      {/* Prestaciones: de ley incluidas + adicionales como chips */}
       <Controller
         control={form.control}
         name="benefits"
         render={({ field }) => {
           const selected: string[] = Array.isArray(field.value)
             ? field.value
-            : [];
+            : [LAW_BENEFIT];
 
           const toggleBenefit = (value: string) => {
             if (selected.includes(value)) {
@@ -476,69 +502,104 @@ export function Step2Compensation({
             setCustomBenefit("");
           };
 
-          return (
-            <div className="flex flex-col gap-[10px]">
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                Prestaciones (opcional)
-              </span>
+          const customSelected = selected.filter(
+            (b) =>
+              b !== LAW_BENEFIT &&
+              !FEATURED_ADDITIONAL_BENEFITS.some((fb) => fb.value === b) &&
+              !extraBenefits.includes(b as (typeof extraBenefits)[number])
+          );
 
-              <div className="flex flex-wrap items-center gap-x-[18px] gap-y-[10px]">
-                {FEATURED_BENEFITS.map((item) => {
-                  const checked = selected.includes(item.value);
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      onClick={() => toggleBenefit(item.value)}
-                      className="inline-flex items-center gap-[8px] text-[14px] font-normal text-foreground cursor-pointer"
-                    >
-                      <span
-                        className={cn(
-                          "size-[16px] rounded-[4px] border flex items-center justify-center transition-colors shrink-0",
-                          checked
-                            ? "bg-primary border-primary text-primary-foreground"
-                            : "border-input bg-card"
-                        )}
-                      >
-                        {checked && <Check className="size-[11px] stroke-[3]" />}
-                      </span>
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
+          return (
+            <div className="space-y-3">
+              {/* Prestaciones de ley incluidas */}
+              <div className="flex items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                <CheckCircle2
+                  aria-hidden="true"
+                  className="size-4 text-primary shrink-0"
+                />
+                <span>
+                  Incluye prestaciones de ley (IMSS, Infonavit, aguinaldo)
+                </span>
               </div>
 
-              {showAllBenefits && (
-                <div className="flex flex-col gap-[10px] pt-[6px]">
-                  <div className="flex flex-wrap gap-x-[16px] gap-y-[8px]">
-                    {extraBenefits.map((benefit) => {
+              <div className="space-y-2">
+                <span className="text-sm font-medium leading-5 text-foreground block">
+                  Prestaciones adicionales
+                </span>
+
+                <div className="flex flex-wrap gap-2">
+                  {FEATURED_ADDITIONAL_BENEFITS.map((item) => {
+                    const checked = selected.includes(item.value);
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        aria-pressed={checked}
+                        onClick={() => toggleBenefit(item.value)}
+                        className={cn(
+                          "min-h-10 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer",
+                          checked
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-border bg-card text-foreground active:bg-muted"
+                        )}
+                      >
+                        {checked && (
+                          <Check aria-hidden="true" className="size-3.5" />
+                        )}
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+
+                  {showAllBenefits &&
+                    extraBenefits.map((benefit) => {
                       const checked = selected.includes(benefit);
                       return (
                         <button
                           key={benefit}
                           type="button"
+                          aria-pressed={checked}
                           onClick={() => toggleBenefit(benefit)}
-                          className="inline-flex items-center gap-[8px] text-[13px] font-normal text-foreground cursor-pointer"
+                          className={cn(
+                            "min-h-10 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer",
+                            checked
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "border-border bg-card text-foreground active:bg-muted"
+                          )}
                         >
-                          <span
-                            className={cn(
-                              "size-[16px] rounded-[4px] border flex items-center justify-center transition-colors shrink-0",
-                              checked
-                                ? "bg-primary border-primary text-primary-foreground"
-                                : "border-input bg-card"
-                            )}
-                          >
-                            {checked && (
-                              <Check className="size-[11px] stroke-[3]" />
-                            )}
-                          </span>
+                          {checked && (
+                            <Check aria-hidden="true" className="size-3.5" />
+                          )}
                           <span>{benefit}</span>
                         </button>
                       );
                     })}
-                  </div>
 
-                  <div className="flex items-center gap-[8px] max-w-[360px]">
+                  {customSelected.map((benefit) => (
+                    <button
+                      key={benefit}
+                      type="button"
+                      aria-pressed={true}
+                      onClick={() => toggleBenefit(benefit)}
+                      className="min-h-10 inline-flex items-center gap-1.5 rounded-full border border-primary bg-primary/10 text-primary px-3.5 py-2 text-xs font-medium cursor-pointer"
+                    >
+                      <Check aria-hidden="true" className="size-3.5" />
+                      <span>{benefit}</span>
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowAllBenefits((prev) => !prev)}
+                    className="min-h-10 inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-transparent px-3.5 py-2 text-xs font-medium text-muted-foreground active:bg-muted cursor-pointer"
+                  >
+                    <Plus aria-hidden="true" className="size-3.5" />
+                    <span>{showAllBenefits ? "Menos" : "Más"}</span>
+                  </button>
+                </div>
+
+                {showAllBenefits && (
+                  <div className="flex items-center gap-2 pt-1 max-w-[360px]">
                     <Input
                       value={customBenefit}
                       onChange={(e) => setCustomBenefit(e.target.value)}
@@ -548,31 +609,19 @@ export function Step2Compensation({
                           addCustom();
                         }
                       }}
-                      placeholder="Agregar otra prestación..."
-                      className="h-[38px] rounded-[8px] border-input bg-card text-[13px]"
+                      placeholder="Otra prestación..."
+                      className="h-10 rounded-xl text-base md:text-sm"
                     />
                     <button
                       type="button"
                       onClick={addCustom}
-                      className="h-[38px] px-[12px] rounded-[8px] border border-control-border bg-card text-[13px] font-medium text-foreground hover:bg-muted/60 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      disabled={!customBenefit.trim()}
+                      className="min-h-10 px-3.5 rounded-xl border border-input bg-card text-xs font-semibold text-foreground disabled:opacity-40 cursor-pointer shrink-0"
                     >
-                      <Plus className="size-[14px]" />
-                      <span>Agregar</span>
+                      Agregar
                     </button>
                   </div>
-                </div>
-              )}
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowAllBenefits((prev) => !prev)}
-                  className="text-[13px] font-medium text-link hover:underline cursor-pointer"
-                >
-                  {showAllBenefits
-                    ? "Ocultar prestaciones adicionales"
-                    : "Ver todas las prestaciones"}
-                </button>
+                )}
               </div>
             </div>
           );

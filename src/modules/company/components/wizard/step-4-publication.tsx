@@ -1,15 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { Controller, type UseFormReturn } from "react-hook-form";
-import { Eye } from "@/components/ui/icons";
-import { Input } from "@/components/ui/input";
+import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
+import { MapPin } from "@/components/ui/icons";
 import { Field, FieldError } from "@/components/ui/field";
+import { PhoneNumberInput } from "@/components/shared/phone-number-input";
+import { formatSalaryDisplay } from "@/lib/formatters";
 import { type VacancyWizardValues } from "../../schemas/vacancy-wizard.schema";
 import { cn } from "@/lib/utils";
 
 interface Step4PublicationProps {
   form: UseFormReturn<VacancyWizardValues>;
+  companyName?: string;
+  onEditStep?: (step: 1 | 2 | 3) => void;
   onOpenPreviewDrawer?: () => void;
   isEditing?: boolean;
 }
@@ -19,139 +22,267 @@ const CONTACT_CHANNELS: {
   label: string;
 }[] = [
   { value: "whatsapp", label: "WhatsApp" },
-  { value: "platform", label: "Bandeja Kanpro" },
-  { value: "both", label: "Ambos canales" },
+  { value: "platform", label: "K'anPro" },
+  { value: "both", label: "Ambos" },
 ];
 
-export function Step4Publication({ form }: Step4PublicationProps) {
+const FREQUENCY_LABELS: Record<string, string> = {
+  semanal: "semanal",
+  quincenal: "quincenal",
+  mensual: "mensual",
+};
+
+export function Step4Publication({
+  form,
+  companyName = "Tu empresa",
+  onEditStep,
+}: Step4PublicationProps) {
+  const values = useWatch({ control: form.control }) as VacancyWizardValues;
+  const activeMethod = values.preferred_contact_method || "whatsapp";
+  const showWhatsApp = activeMethod === "whatsapp" || activeMethod === "both";
+
+  const salaryText = React.useMemo(() => {
+    const freq = FREQUENCY_LABELS[values.payment_frequency || "quincenal"] || "quincenal";
+    if (values.salary_min != null && values.salary_max != null) {
+      return `${formatSalaryDisplay(values.salary_min)} – ${formatSalaryDisplay(values.salary_max)} ${freq}`;
+    }
+    if (values.salary_min != null) {
+      return `Desde ${formatSalaryDisplay(values.salary_min)} ${freq}`;
+    }
+    if (values.salary_max != null) {
+      return `Hasta ${formatSalaryDisplay(values.salary_max)} ${freq}`;
+    }
+    return "Sueldo a convenir";
+  }, [values.salary_min, values.salary_max, values.payment_frequency]);
+
+  const locationText = [values.zone, values.location].filter(Boolean).join(" · ");
+  const benefitsList = Array.isArray(values.benefits) ? values.benefits : [];
+  const skillsList = Array.isArray(values.skills) ? values.skills : [];
+  const cleanDescription = (values.description || "")
+    .replace(/<[^>]+>/g, " ")
+    .trim();
+
   return (
-    <div className="flex flex-col gap-[20px]">
-      <div className="flex flex-col gap-[4px]">
+    <div className="flex flex-col gap-5">
+      {/* Encabezado solo en escritorio */}
+      <div className="hidden md:flex flex-col gap-[4px]">
         <h2 className="text-[20px] font-semibold leading-[28px] tracking-[-0.015em] text-foreground">
           Contacto y publicación
         </h2>
         <p className="text-[13px] font-normal leading-[18px] text-muted-foreground">
-          Elige cómo recibir postulaciones y revisa el anuncio.
+          Elige cómo recibir postulaciones y revisa cómo verán tu vacante.
         </p>
       </div>
 
-      {/* Canal de recepción */}
+      {/* Canal de recepción: 3 botones segmentados */}
       <Controller
         control={form.control}
         name="preferred_contact_method"
         render={({ field }) => {
-          const activeMethod = field.value || "both";
+          const current = field.value || "whatsapp";
           return (
-            <div className="flex flex-col gap-[8px]">
-              <span className="text-[14px] font-medium leading-[20px] text-foreground">
-                ¿Por dónde recibirás postulaciones?
+            <Field className="gap-1.5">
+              <span className="text-sm font-medium leading-5 text-foreground">
+                Recibir por
               </span>
-              <div className="flex flex-wrap items-center gap-[18px]">
+              <div
+                role="group"
+                aria-label="Canal para recibir postulaciones"
+                className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1"
+              >
                 {CONTACT_CHANNELS.map((channel) => {
-                  const selected = activeMethod === channel.value;
+                  const selected = current === channel.value;
                   return (
                     <button
                       key={channel.value}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => field.onChange(channel.value)}
-                      className="inline-flex items-center gap-[8px] text-[14px] font-normal text-foreground cursor-pointer"
+                      className={cn(
+                        "min-h-10 rounded-lg px-2 text-xs font-semibold transition-colors cursor-pointer truncate",
+                        selected
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
                     >
-                      <span
-                        className={cn(
-                          "size-[16px] rounded-full border flex items-center justify-center transition-colors",
-                          selected
-                            ? "border-link"
-                            : "border-muted-foreground/60"
-                        )}
-                      >
-                        {selected && (
-                          <span className="size-[8px] rounded-full bg-link" />
-                        )}
-                      </span>
-                      <span>{channel.label}</span>
+                      {channel.label}
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </Field>
           );
         }}
       />
 
-      {/* WhatsApp del reclutador */}
-      <Controller
-        control={form.control}
-        name="contact_phone"
-        render={({ field, fieldState }) => (
-          <Field
-            data-invalid={Boolean(fieldState.error)}
-            className="gap-[6px]"
-          >
-            <label
-              htmlFor="vacancy-contact-phone"
-              className="text-[14px] font-medium leading-[20px] text-foreground"
+      {/* WhatsApp con selector de país (solo si el canal incluye WhatsApp) */}
+      {showWhatsApp && (
+        <Controller
+          control={form.control}
+          name="contact_phone"
+          render={({ field, fieldState }) => (
+            <Field
+              data-invalid={Boolean(fieldState.error)}
+              className="gap-1.5"
             >
-              WhatsApp del reclutador
-            </label>
-            <Input
-              id="vacancy-contact-phone"
-              type="tel"
-              value={field.value || ""}
-              onChange={(e) => field.onChange(e.target.value)}
-              placeholder="999 000 0123"
-              className="h-[44px] rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal"
-            />
-            <span className="text-[12px] leading-[16px] text-muted-foreground">
-              Ingresa un número de 10 dígitos.
-            </span>
-            {fieldState.error?.message && (
-              <FieldError>{fieldState.error.message}</FieldError>
-            )}
-          </Field>
-        )}
-      />
+              <label
+                htmlFor="vacancy-contact-phone"
+                className="text-sm font-medium leading-5 text-foreground"
+              >
+                WhatsApp
+              </label>
+              <PhoneNumberInput
+                id="vacancy-contact-phone"
+                value={field.value || ""}
+                onChange={(next) => {
+                  field.onChange(next);
+                  if (fieldState.error && next.replace(/\D/g, "").length >= 10) {
+                    form.clearErrors("contact_phone");
+                  }
+                }}
+                invalid={Boolean(fieldState.error)}
+              />
+              {fieldState.error?.message && (
+                <FieldError>{fieldState.error.message}</FieldError>
+              )}
+            </Field>
+          )}
+        />
+      )}
 
-      {/* Correo de contacto (opcional) */}
-      <Controller
-        control={form.control}
-        name="contact_email"
-        render={({ field, fieldState }) => (
-          <Field
-            data-invalid={Boolean(fieldState.error)}
-            className="gap-[6px]"
-          >
-            <label
-              htmlFor="vacancy-contact-email"
-              className="text-[14px] font-medium leading-[20px] text-foreground"
-            >
-              Correo de contacto (opcional)
-            </label>
-            <Input
-              id="vacancy-contact-email"
-              type="email"
-              value={field.value || ""}
-              onChange={(e) => field.onChange(e.target.value)}
-              placeholder="talento@empresa.com"
-              className="h-[44px] rounded-[8px] border-input bg-card px-[12px] text-[14px] font-normal"
-            />
-            {fieldState.error?.message && (
-              <FieldError>{fieldState.error.message}</FieldError>
-            )}
-          </Field>
-        )}
-      />
+      {/* Vista previa tal como la ve el candidato (todo visible, con Editar por bloque) */}
+      <div className="space-y-2.5">
+        <span className="text-xs font-medium text-muted-foreground block">
+          Vista previa del candidato
+        </span>
 
-      {/* Visibilidad de la vacante */}
-      <div className="bg-muted rounded-[12px] p-[14px] flex items-start gap-[10px]">
-        <Eye className="size-[16px] text-foreground shrink-0 mt-[2px]" />
-        <div className="flex flex-col gap-[2px]">
-          <span className="text-[14px] font-semibold leading-[20px] text-foreground">
-            Visibilidad de la vacante
-          </span>
-          <span className="text-[13px] leading-[18px] text-muted-foreground">
-            Al publicar, las personas candidatas podrán ver la vacante y
-            postularse.
-          </span>
+        <div className="rounded-2xl border border-border bg-card divide-y divide-border overflow-hidden">
+          {/* Bloque 1: Puesto */}
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h3 className="text-lg font-bold leading-6 text-foreground break-words">
+                  {values.title?.trim() || "Sin título"}
+                </h3>
+                <p className="text-xs text-muted-foreground truncate">
+                  {companyName}
+                  {values.category ? ` · ${values.category}` : ""}
+                </p>
+              </div>
+              {onEditStep && (
+                <button
+                  type="button"
+                  onClick={() => onEditStep(1)}
+                  className="text-xs font-semibold text-primary shrink-0 px-1 py-0.5 cursor-pointer"
+                >
+                  Editar
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {values.employment_type && (
+                <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+                  {values.employment_type}
+                </span>
+              )}
+              {values.shift_schedule && (
+                <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+                  {values.shift_schedule}
+                </span>
+              )}
+              <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground tabular-nums">
+                {values.positions_available || 1}{" "}
+                {(values.positions_available || 1) === 1 ? "plaza" : "plazas"}
+              </span>
+            </div>
+          </div>
+
+          {/* Bloque 2: Condiciones */}
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-base font-bold text-primary tabular-nums">
+                  {salaryText}
+                </p>
+                {locationText && (
+                  <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                    <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span className="truncate">{locationText}</span>
+                  </p>
+                )}
+              </div>
+              {onEditStep && (
+                <button
+                  type="button"
+                  onClick={() => onEditStep(2)}
+                  className="text-xs font-semibold text-primary shrink-0 px-1 py-0.5 cursor-pointer"
+                >
+                  Editar
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {values.contract_type && (
+                <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+                  {values.contract_type}
+                </span>
+              )}
+              {benefitsList.map((benefit) => (
+                <span
+                  key={benefit}
+                  className="rounded-full border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+                >
+                  {benefit.startsWith("Prestaciones de Ley")
+                    ? "Prestaciones de ley"
+                    : benefit}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Bloque 3: Requisitos */}
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-xs font-semibold text-foreground">
+                Descripción y perfil
+              </span>
+              {onEditStep && (
+                <button
+                  type="button"
+                  onClick={() => onEditStep(3)}
+                  className="text-xs font-semibold text-primary shrink-0 px-1 py-0.5 cursor-pointer"
+                >
+                  Editar
+                </button>
+              )}
+            </div>
+
+            {cleanDescription && (
+              <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-line break-words">
+                {cleanDescription}
+              </p>
+            )}
+
+            <p className="text-xs text-muted-foreground">
+              {values.experience_required || "Sin experiencia previa"} ·{" "}
+              {values.education_level || "Indistinto"}
+            </p>
+
+            {skillsList.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {skillsList.map((skill) => (
+                  <span
+                    key={skill}
+                    className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+                  >
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

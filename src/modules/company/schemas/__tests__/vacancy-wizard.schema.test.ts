@@ -37,6 +37,17 @@ describe("Vacancy Wizard Validation Schemas", () => {
       }
     });
 
+    it("should fail when title is only whitespace", () => {
+      const result = step1Schema.safeParse({
+        title: "     ",
+        category: "Alimentos y Bebidas",
+        employment_type: "Tiempo Completo",
+        shift_schedule: "Matutino (Mañana)",
+        positions_available: 1,
+      });
+      expect(result.success).toBe(false);
+    });
+
     it("should fail when positions_available is less than 1", () => {
       const result = step1Schema.safeParse({
         title: "Mesero de Restaurante",
@@ -132,13 +143,45 @@ describe("Vacancy Wizard Validation Schemas", () => {
       });
       expect(result.success).toBe(false);
     });
+
+    it("should fail when whatsapp or both channel has no phone", () => {
+      for (const method of ["whatsapp", "both"] as const) {
+        const result = step4Schema.safeParse({
+          contact_phone: "",
+          contact_email: "",
+          preferred_contact_method: method,
+          is_active: true,
+        });
+        expect(result.success).toBe(false);
+      }
+    });
+
+    it("should allow empty phone when contact method is platform only", () => {
+      const result = step4Schema.safeParse({
+        contact_phone: "",
+        contact_email: "",
+        preferred_contact_method: "platform",
+        is_active: true,
+      });
+      expect(result.success).toBe(true);
+    });
   });
 
   describe("Unified Wizard Schema & Presets", () => {
-    it("should validate DEFAULT_WIZARD_VALUES with full schema", () => {
+    it("should keep category empty by default so users must choose one", () => {
+      expect(DEFAULT_WIZARD_VALUES.category).toBe("");
+      const step1Result = step1Schema.safeParse({
+        ...DEFAULT_WIZARD_VALUES,
+        title: "Recepcionista",
+      });
+      expect(step1Result.success).toBe(false);
+    });
+
+    it("should validate DEFAULT_WIZARD_VALUES with full schema once required fields are filled", () => {
       const result = vacancyWizardSchema.safeParse({
         ...DEFAULT_WIZARD_VALUES,
         title: "Cocinero B",
+        category: "Alimentos y Bebidas",
         description: "Responsabilidades del puesto y requisitos completos para el candidato.",
         contact_phone: "9991234567",
       });
