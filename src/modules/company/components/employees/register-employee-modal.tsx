@@ -726,13 +726,13 @@ export function RegisterEmployeeModal({
                               onChange={(e) => setNewAreaName(e.target.value)}
                               placeholder="Nombre del área (ej. Operaciones, Cocina)"
                               disabled={isCreatingArea || isSubmitting}
-                              className="h-[38px] flex-1 rounded-[8px] border border-input bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                              className="h-12 sm:h-[38px] flex-1 rounded-[8px] border border-input bg-card px-3 text-base sm:text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                             />
                             <button
                               type="button"
                               onClick={handleCreateInlineArea}
                               disabled={isCreatingArea || newAreaName.trim().length < 2}
-                              className="h-[38px] px-3 rounded-[8px] bg-primary text-primary-foreground text-[12px] font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer shrink-0"
+                              className="h-12 sm:h-[38px] px-3.5 sm:px-3 rounded-[8px] bg-primary text-primary-foreground text-[13px] sm:text-[12px] font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer shrink-0"
                             >
                               {isCreatingArea ? "Creando..." : "Crear área"}
                             </button>

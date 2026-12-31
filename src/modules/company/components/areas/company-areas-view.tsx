@@ -631,7 +631,7 @@ export function CompanyAreasView({
           >
             <SelectTrigger
               aria-label="Ordenar áreas"
-              className="h-9 w-full sm:w-44 rounded-lg border border-input bg-background px-3 text-sm font-normal text-foreground"
+              className="h-12 data-[size=default]:h-12 sm:h-9 sm:data-[size=default]:h-9 w-full sm:w-44 rounded-xl sm:rounded-lg border border-input bg-background px-3 text-base sm:text-sm font-normal text-foreground"
             >
               <SelectValue placeholder="Ordenar">
                 {sortBy === "name"
@@ -795,7 +795,7 @@ export function CompanyAreasView({
                   type="button"
                   onClick={() => setIsCreateOpen(true)}
                   size="sm"
-                  className="rounded-lg"
+                  className="min-h-12 sm:min-h-8 px-4 sm:px-3 rounded-xl sm:rounded-lg"
                 >
                   <Plus aria-hidden="true" className="size-4" />
                   <span>Crear mi primera área</span>

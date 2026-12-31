@@ -1136,7 +1136,7 @@ export function CompanyVerificationView({
                             variant="outline"
                             disabled={isLoadingPreview}
                             onClick={() => handlePreviewDoc(docType, title, doc)}
-                            className="h-11 rounded-xl text-sm font-medium cursor-pointer"
+                            className="h-12 rounded-xl text-sm font-medium cursor-pointer"
                           >
                             Ver
                           </Button>
@@ -1148,7 +1148,7 @@ export function CompanyVerificationView({
                               onClick={() =>
                                 setMobileUploadDoc({ docType, title })
                               }
-                              className="h-11 rounded-xl text-sm font-medium cursor-pointer"
+                              className="h-12 rounded-xl text-sm font-medium cursor-pointer"
                             >
                               {isUploading ? "Subiendo..." : "Reemplazar"}
                             </Button>
@@ -1160,7 +1160,7 @@ export function CompanyVerificationView({
                           variant="outline"
                           disabled={isReadOnly || isUploading}
                           onClick={() => setMobileUploadDoc({ docType, title })}
-                          className="w-full h-11 rounded-xl text-sm font-semibold cursor-pointer gap-2"
+                          className="w-full h-12 rounded-xl text-sm font-semibold cursor-pointer gap-2"
                         >
                           <Upload aria-hidden="true" className="size-4" />
                           <span>{isUploading ? "Subiendo..." : "Subir"}</span>
