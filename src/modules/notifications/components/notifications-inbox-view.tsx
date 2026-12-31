@@ -219,13 +219,8 @@ export function NotificationsInboxView({
 
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4 pb-10">
-      {/* Encabezado: en empresa móvil vive en la topbar (‹ Notificaciones ✓ ⚙) */}
-      <header
-        className={cn(
-          "items-center justify-between gap-3",
-          isCompany ? "hidden md:flex" : "flex"
-        )}
-      >
+      {/* Encabezado solo en escritorio (en móvil vive en la topbar: ‹ Notificaciones ✓ ⚙) */}
+      <header className="hidden md:flex items-center justify-between gap-3">
         <div className="space-y-0.5 min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Notificaciones

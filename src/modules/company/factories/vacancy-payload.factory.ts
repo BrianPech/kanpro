@@ -11,6 +11,20 @@ import type { VacancyPreset } from "../data/vacancy-presets";
 
 type WizardColumns = Omit<VacancyUpdate, "company_id" | "recruiter_id" | "id">;
 
+function buildStructuredRequirements(data: VacancyWizardValues): string | null {
+  const lines: string[] = [];
+  if (data.experience_required?.trim()) {
+    lines.push(`Experiencia: ${data.experience_required.trim()}`);
+  }
+  if (data.education_level?.trim() && data.education_level !== "Indistinto") {
+    lines.push(`Escolaridad: ${data.education_level.trim()}`);
+  }
+  if (Array.isArray(data.skills) && data.skills.length > 0) {
+    lines.push(`Habilidades: ${data.skills.join(", ")}`);
+  }
+  return lines.length > 0 ? lines.join("\n") : null;
+}
+
 function wizardColumns(data: VacancyWizardValues): WizardColumns {
   const description = data.description.trim();
   return {
@@ -26,7 +40,7 @@ function wizardColumns(data: VacancyWizardValues): WizardColumns {
     payment_frequency: data.payment_frequency,
     benefits: data.benefits ?? [],
     description,
-    requirements: description,
+    requirements: buildStructuredRequirements(data),
     experience_required: data.experience_required,
     education_level: data.education_level,
     skills: data.skills ?? [],

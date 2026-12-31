@@ -7,6 +7,8 @@ import {
   ArrowLeft,
   Bell,
   Bookmark,
+  Check,
+  ChevronLeft,
   ChevronRight,
   LogOutIcon,
   SettingsIcon,
@@ -61,6 +63,30 @@ export function CandidateTopbar({
   const [userId, setUserId] = React.useState<string | null>(null);
   const [userEmail, setUserEmail] = React.useState<string>("");
   const [userAvatar, setUserAvatar] = React.useState<string>("");
+  const [notifSummary, setNotifSummary] = React.useState({
+    total: 0,
+    unreadCount: 0,
+  });
+
+  React.useEffect(() => {
+    const handleNotifState = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ total?: number; unreadCount?: number }>
+      ).detail;
+      if (!detail) return;
+      setNotifSummary({
+        total: detail.total ?? 0,
+        unreadCount: detail.unreadCount ?? 0,
+      });
+    };
+    window.addEventListener("notifications-state-change", handleNotifState);
+    return () => {
+      window.removeEventListener(
+        "notifications-state-change",
+        handleNotifState
+      );
+    };
+  }, []);
 
   React.useEffect(() => {
     const supabase = createClient();
@@ -82,6 +108,8 @@ export function CandidateTopbar({
   }, []);
 
   const isRoot = pathname === "/dashboard/candidate";
+  const isDiscovery = pathname === "/dashboard/candidate/discovery";
+  const isNotificationsPage = pathname === "/dashboard/candidate/inbox";
   const isVacancyDetail = pathname.startsWith("/dashboard/candidate/vacancies/");
   const isApplications = pathname === "/dashboard/candidate/applications";
   const isSaved =
@@ -95,10 +123,9 @@ export function CandidateTopbar({
     pathname === "/dashboard/candidate/settings" ||
     pathname === "/dashboard/candidate/documents";
   const hideOnMobileHome = isEmployee
-    ? isVacancyDetail || isProfileMobileFlow
-    : (isRoot && !isEmployee) ||
-      isVacancyDetail ||
-      isApplications ||
+    ? isVacancyDetail || isProfileMobileFlow || isDiscovery
+    : isVacancyDetail ||
+      isDiscovery ||
       isSaved ||
       isProfileMobileFlow;
 
@@ -128,16 +155,17 @@ export function CandidateTopbar({
     pathname === "/dashboard/candidate/contracts" ||
     pathname === "/dashboard/candidate/profile";
 
-  const showMobileBack = isEmployee && !isEmployeeBottomNavRoot;
+  const showMobileBack =
+    isNotificationsPage || (isEmployee && !isEmployeeBottomNavRoot);
 
   return (
     <header
       className={cn(
-        "h-16 shrink-0 items-center justify-between gap-2 bg-background md:bg-sidebar px-4 md:px-8 select-none",
+        "sticky top-0 z-30 h-14 md:h-16 shrink-0 items-center justify-between gap-2 bg-background/95 md:bg-sidebar backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)] md:pt-0 md:px-8 select-none",
         hideOnMobileHome ? "hidden md:flex" : "flex"
       )}
     >
-      {/* M3 Small Top App Bar (64px): sin hamburguesa en móvil; flecha atrás en subpantallas + título conciso */}
+      {/* M3 Small Top App Bar: fija arriba del ScrollArea */}
       <div className="flex items-center gap-2 min-w-0">
         {showMobileBack && (
           <Button
@@ -148,11 +176,22 @@ export function CandidateTopbar({
             aria-label="Regresar"
             className="md:hidden -ml-2 size-12 rounded-full text-foreground hover:bg-background/60 shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="size-5" aria-hidden="true" />
+            {isNotificationsPage ? (
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            ) : (
+              <ArrowLeft className="size-5" aria-hidden="true" />
+            )}
           </Button>
         )}
-        <span className="md:hidden text-[18px] font-semibold leading-[24px] text-foreground truncate">
-          {currentTitle}
+        <span
+          className={cn(
+            "md:hidden truncate text-foreground",
+            isRoot && !isEmployee
+              ? "text-xl font-bold leading-7 tracking-tight"
+              : "text-[18px] font-semibold leading-[24px]"
+          )}
+        >
+          {isRoot && !isEmployee ? "K'anPro" : currentTitle}
         </span>
         <nav
           aria-label="Ruta actual"
@@ -182,18 +221,48 @@ export function CandidateTopbar({
             <SettingsIcon className="size-5" aria-hidden="true" />
           </Link>
         )}
-        {userId ? (
-          <NotificationBell userId={userId} />
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Notificaciones"
-            onClick={() => router.push("/dashboard/candidate/inbox")}
-            className="relative size-12 rounded-full text-foreground hover:bg-background/60 cursor-pointer"
-          >
-            <Bell className="size-5" />
-          </Button>
+        <div className={isNotificationsPage ? "hidden md:flex" : "flex"}>
+          {userId ? (
+            <NotificationBell userId={userId} />
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Notificaciones"
+              onClick={() => router.push("/dashboard/candidate/inbox")}
+              className="relative size-12 rounded-full text-foreground hover:bg-background/60 cursor-pointer"
+            >
+              <Bell className="size-5" />
+            </Button>
+          )}
+        </div>
+
+        {isNotificationsPage && (
+          <div className="md:hidden flex items-center gap-0.5 -mr-2">
+            {notifSummary.total > 0 && notifSummary.unreadCount > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("notifications-mark-all-read")
+                  )
+                }
+                aria-label="Marcar todas como leídas"
+                className="size-12 rounded-full text-foreground active:bg-muted cursor-pointer"
+              >
+                <Check aria-hidden="true" className="size-5" />
+              </Button>
+            )}
+            <Link
+              href="/dashboard/candidate/profile/preferences"
+              aria-label="Preferencias de notificaciones"
+              className="inline-flex size-12 items-center justify-center rounded-full text-foreground active:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <SettingsIcon aria-hidden="true" className="size-5" />
+            </Link>
+          </div>
         )}
 
         <div className="hidden md:block h-6 w-px bg-border mx-1" aria-hidden="true" />

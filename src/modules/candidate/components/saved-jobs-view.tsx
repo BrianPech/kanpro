@@ -419,7 +419,7 @@ export function SavedJobsView({ onBack }: SavedJobsViewProps) {
       </div>
 
       {/* Presentación */}
-      <header className="flex flex-col gap-2">
+      <header className="sticky top-0 z-20 -mx-4 -mt-3 px-4 pt-3 pb-2 bg-background/95 backdrop-blur-md md:static md:mx-0 md:mt-0 md:p-0 md:bg-transparent flex flex-col gap-2">
         <h1 className="text-[28px] font-bold leading-[39px] text-foreground">
           Vacantes guardadas
         </h1>

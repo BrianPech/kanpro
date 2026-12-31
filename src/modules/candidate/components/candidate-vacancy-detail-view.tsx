@@ -19,6 +19,9 @@ import {
   Share08Icon,
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ChevronRight } from "@/components/ui/icons";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
   SheetClose,
@@ -29,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { cleanCityName, formatPaymentFrequencyLabel } from "@/lib/formatters";
 import { applyToVacancyAction } from "@/modules/candidate/actions/applications";
 import { toggleSavedVacancyAction } from "@/modules/candidate/actions/saved-vacancies";
+import { CompanyPublicProfile } from "@/modules/company/components/company-public-profile";
 import { buildWhatsAppUrl } from "@/hooks/use-connection";
 
 export interface CompanyDetails {
@@ -61,6 +65,9 @@ export interface VacancyDetailData {
   skills?: string[] | null;
   benefits?: string[] | null;
   requirements?: string | null;
+  experience_required?: string | null;
+  education_level?: string | null;
+  status?: string | null;
   is_featured?: boolean;
   is_promoted?: boolean;
   is_active?: boolean | null;
@@ -101,52 +108,129 @@ function capitalizeLabel(value?: string | null): string {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
+/** Convierte HTML/texto en texto plano seguro (sin XSS) respetando encabezados, listas y saltos de línea. */
+function stripHtmlToSafeText(raw?: string | null): string {
+  if (!raw) return "";
+  return raw
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(h[1-6]|p|div|section)>/gi, "\n\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<\/li>/gi, "\n")
+    .replace(/<\/(ul|ol)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function parseVacancyContent(vacancy: VacancyDetailData): {
+  aboutText: string;
+  requirementItems: string[];
+} {
+  const cleanDesc = stripHtmlToSafeText(vacancy.description);
+  const cleanReq = stripHtmlToSafeText(vacancy.requirements);
+  const isDuplicated =
+    cleanReq.length > 0 &&
+    cleanDesc.length > 0 &&
+    cleanReq.replace(/\s+/g, " ") === cleanDesc.replace(/\s+/g, " ");
+
+  let aboutText = cleanDesc;
+  let requirementItems: string[] = [];
+
+  if (cleanReq && !isDuplicated) {
+    requirementItems = cleanReq
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^\s*[-•*]\s*/, "").trim())
+      .filter((line) => line.length > 0 && !/^requisitos:?\s*$/i.test(line));
+  } else if (cleanDesc) {
+    // Separa bloque "Requisitos:" embebido en descripciones legadas para no duplicar contenido
+    const reqHeadingMatch = cleanDesc.match(/(?:^|\n)requisitos\s*:?\s*\n/i);
+    if (reqHeadingMatch && reqHeadingMatch.index !== undefined) {
+      aboutText = cleanDesc
+        .slice(0, reqHeadingMatch.index)
+        .replace(/^responsabilidades(?:\s+del\s+puesto)?\s*:?\s*\n+/i, "")
+        .trim();
+      const reqPart = cleanDesc
+        .slice(reqHeadingMatch.index + reqHeadingMatch[0].length)
+        .trim();
+      requirementItems = reqPart
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\s*[-•*]\s*/, "").trim())
+        .filter(Boolean);
+    } else {
+      aboutText = cleanDesc
+        .replace(/^responsabilidades(?:\s+del\s+puesto)?\s*:?\s*\n+/i, "")
+        .trim();
+    }
+  }
+
+  // Si aún no hay requisitos explícitos, derivar de experiencia/estudios estructurados
+  if (requirementItems.length === 0) {
+    if (vacancy.experience_required?.trim()) {
+      requirementItems.push(`Experiencia: ${vacancy.experience_required.trim()}`);
+    }
+    if (
+      vacancy.education_level?.trim() &&
+      vacancy.education_level !== "Indistinto"
+    ) {
+      requirementItems.push(`Escolaridad: ${vacancy.education_level.trim()}`);
+    }
+  }
+
+  return { aboutText, requirementItems };
+}
+
+function shortEmploymentChip(raw?: string | null): string {
+  const lower = (raw || "").toLowerCase();
+  if (lower.includes("completo")) return "Completo";
+  if (lower.includes("medio")) return "Medio tiempo";
+  if (lower.includes("hora")) return "Por horas";
+  return raw?.trim() || "Completo";
+}
+
+function formatSalaryInline(
+  salaryMin?: number | null,
+  salaryMax?: number | null,
+  frequency?: string | null
+): string {
+  const min = Number(salaryMin);
+  const max = Number(salaryMax);
+  const freq = (frequency || "mensual").toLowerCase().trim();
+  const freqLabel =
+    freq === "semanal"
+      ? "semanal"
+      : freq === "quincenal"
+        ? "quincenal"
+        : "mensual";
+
+  if (min > 0 && max > 0) {
+    return `$${min.toLocaleString("es-MX")}–$${max.toLocaleString("es-MX")} ${freqLabel}`;
+  }
+  if (min > 0) return `Desde $${min.toLocaleString("es-MX")} ${freqLabel}`;
+  if (max > 0) return `Hasta $${max.toLocaleString("es-MX")} ${freqLabel}`;
+  return "Sueldo a convenir";
+}
+
 function parseBulletLines(raw?: string | string[] | null): string[] {
   if (!raw) return [];
   if (Array.isArray(raw)) {
     return raw.map((item) => item.trim()).filter(Boolean);
   }
-  const trimmed = raw.trim();
+  const trimmed = stripHtmlToSafeText(raw);
   if (!trimmed) return [];
-  if (trimmed.startsWith("[")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        return parsed
-          .filter((item): item is string => typeof item === "string")
-          .map((item) => item.trim())
-          .filter(Boolean);
-      }
-    } catch {
-      // Fall back to newline parsing
-    }
-  }
   return trimmed
     .split(/\r?\n/)
     .map((line) => line.replace(/^\s*[-•*]\s*/, "").trim())
     .filter(Boolean);
-}
-
-function formatSalaryRange(
-  salaryMin?: number | null,
-  salaryMax?: number | null
-): string {
-  const min = Number(salaryMin);
-  const max = Number(salaryMax);
-  if (min > 0 && max > 0) {
-    return `$${min.toLocaleString("es-MX")} – $${max.toLocaleString("es-MX")} MXN`;
-  }
-  if (min > 0) return `Desde $${min.toLocaleString("es-MX")} MXN`;
-  if (max > 0) return `Hasta $${max.toLocaleString("es-MX")} MXN`;
-  return "Sueldo a convenir";
-}
-
-function formatFrequencySubtitle(frequency?: string | null): string {
-  const normalized = (frequency || "").toLowerCase().trim();
-  if (!normalized || normalized === "mensual" || normalized === "monthly") {
-    return "Al mes";
-  }
-  return formatPaymentFrequencyLabel(frequency);
 }
 
 function VacancySummaryCard({
@@ -202,6 +286,8 @@ export function CandidateVacancyDetailView({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isDataHelpOpen, setIsDataHelpOpen] = React.useState(false);
+  const [isCompanyProfileOpen, setIsCompanyProfileOpen] = React.useState(false);
+  const [isAboutExpanded, setIsAboutExpanded] = React.useState(false);
   const [, startSaveTransition] = React.useTransition();
 
   const companyName = company?.company_name?.trim() || "Empresa";
@@ -212,26 +298,33 @@ export function CandidateVacancyDetailView({
       ? `${vacancy.zone}, ${cleanCity}`
       : vacancy.location || vacancy.zone || "Ubicación por confirmar";
   const modalityLabel = capitalizeLabel(vacancy.modality) || "Presencial";
-  const conditionsLabel = [
-    vacancy.employment_type || "Tiempo completo",
-    modalityLabel,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const employmentChip = shortEmploymentChip(vacancy.employment_type);
   const locationModalityLabel = `${displayLocation} · ${modalityLabel}`;
-  const formattedSalary = formatSalaryRange(
+  const formattedSalaryInline = formatSalaryInline(
     vacancy.salary_min,
-    vacancy.salary_max
+    vacancy.salary_max,
+    vacancy.payment_frequency
   );
-  const frequencyLabel = formatFrequencySubtitle(vacancy.payment_frequency);
-  const requirementLines = React.useMemo(
-    () => parseBulletLines(vacancy.requirements),
-    [vacancy.requirements]
+  const { aboutText, requirementItems } = React.useMemo(
+    () => parseVacancyContent(vacancy),
+    [vacancy]
   );
+  const shouldClampAbout =
+    aboutText.length > 220 || aboutText.split("\n").length > 5;
   const benefitLines = React.useMemo(
-    () => parseBulletLines(vacancy.benefits),
+    () =>
+      parseBulletLines(vacancy.benefits).map((b) =>
+        b.startsWith("Prestaciones de Ley") ? "Prestaciones de ley" : b
+      ),
     [vacancy.benefits]
   );
+  const rawStatus = (vacancy.status || "").toLowerCase();
+  const inactiveStatusLabel =
+    rawStatus.includes("pausad")
+      ? "Vacante pausada"
+      : vacancy.is_active === false || rawStatus.includes("cerrad")
+        ? "Vacante cerrada"
+        : null;
 
   const runToggleSave = (nextExpectedSaved: boolean) => {
     setIsSaved(nextExpectedSaved);
@@ -612,32 +705,26 @@ export function CandidateVacancyDetailView({
     );
   }
 
-  /* ==================== PANTALLA 1: DETALLE DE VACANTE (Figma 241:1156) ==================== */
+  /* ==================== PANTALLA 1: DETALLE DE VACANTE ==================== */
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-48px)] w-full max-w-[680px] flex-col justify-between pb-6 md:min-h-0">
-      <div>
-        {/* Header móvil / detalle */}
-        <header className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              aria-label="Volver a Inicio"
-              className="-ml-2 inline-flex size-[48px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <HugeiconsIcon
-                icon={ArrowLeft01Icon}
-                size={20}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-            <span className="truncate text-[20px] font-semibold leading-[28px] text-foreground">
-              Vacante
-            </span>
-          </div>
+    <div className="fixed inset-0 z-40 flex flex-col bg-background md:static md:inset-auto md:z-auto md:mx-auto md:w-full md:max-w-[680px] md:pb-6">
+      {/* Topbar fija: ‹ a la izquierda, 🔖 y ⤴ a la derecha (sin título "Vacante") */}
+      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)] md:px-0 md:pt-0">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            aria-label="Regresar"
+            className="-ml-2 inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <HugeiconsIcon
+              icon={ArrowLeft01Icon}
+              size={20}
+              strokeWidth={1.85}
+              aria-hidden="true"
+            />
+          </button>
 
-          <div className="-mr-2 flex items-center gap-1 shrink-0">
+          <div className="-mr-2 flex items-center gap-0.5 shrink-0">
             <button
               type="button"
               onClick={() => runToggleSave(!isSaved)}
@@ -648,16 +735,16 @@ export function CandidateVacancyDetailView({
                   : `Guardar vacante ${vacancy.title}`
               }
               className={cn(
-                "inline-flex size-[48px] cursor-pointer items-center justify-center rounded-[8px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex size-12 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isSaved
-                  ? "bg-muted text-primary"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  ? "text-primary active:bg-muted"
+                  : "text-foreground active:bg-muted"
               )}
             >
               <HugeiconsIcon
                 icon={Bookmark02Icon}
                 size={20}
-                strokeWidth={1.75}
+                strokeWidth={1.85}
                 aria-hidden="true"
                 className={cn(isSaved && "fill-current")}
               />
@@ -667,184 +754,245 @@ export function CandidateVacancyDetailView({
               type="button"
               onClick={handleShare}
               aria-label={`Compartir vacante ${vacancy.title}`}
-              className="inline-flex size-[48px] cursor-pointer items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex size-12 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <HugeiconsIcon
                 icon={Share08Icon}
                 size={20}
-                strokeWidth={1.75}
+                strokeWidth={1.85}
                 aria-hidden="true"
               />
             </button>
           </div>
         </header>
 
-        {/* Contenido principal */}
-        <article className="mt-6 flex flex-col gap-6">
-          {/* Resumen de empresa, título y sueldo */}
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-4">
-              <div
-                aria-hidden="true"
-                className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-muted"
-              >
-                <span className="text-[14px] font-semibold text-primary">
-                  {initials}
-                </span>
-              </div>
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <p className="truncate text-[16px] font-normal leading-[22px] text-foreground">
-                  {companyName}
-                </p>
-                <p className="text-[12px] font-medium leading-[17px] text-primary">
-                  {application
-                    ? "Ya te postulaste"
-                    : vacancy.is_active === false
-                      ? "Vacante cerrada"
-                      : "Vacante activa"}
-                </p>
-              </div>
-            </div>
+        {/* Contenido desplazable con ScrollArea de shadcn (solo muestra scrollbar al desbordar y desplazarse) */}
+        <ScrollArea className="flex-1 min-h-0 w-full md:overflow-visible">
+        <div className="px-4 pt-2 pb-4 md:px-0 md:pb-0">
+        <article className="flex flex-col gap-5">
+          {/* Estado solo si está cerrada o pausada */}
+          {inactiveStatusLabel && (
+            <span className="self-start inline-flex items-center h-7 px-3 rounded-full bg-muted text-xs font-semibold text-muted-foreground">
+              {inactiveStatusLabel}
+            </span>
+          )}
 
-            <h1 className="text-[28px] font-bold leading-[39px] text-foreground">
+          {/* Empresa tocable para abrir su perfil público */}
+          <button
+            type="button"
+            onClick={() => setIsCompanyProfileOpen(true)}
+            className="-mx-2 px-2 py-1.5 min-h-12 flex items-center justify-between gap-3 rounded-xl text-left active:bg-muted transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Avatar className="size-10 rounded-xl border border-border/60 shrink-0 after:hidden">
+                {company?.logo_url ? (
+                  <AvatarImage
+                    src={company.logo_url}
+                    alt=""
+                    className="rounded-xl object-cover"
+                  />
+                ) : null}
+                <AvatarFallback className="rounded-xl bg-primary/10 text-primary text-xs font-semibold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <span className="truncate text-sm font-semibold text-foreground">
+                {companyName}
+              </span>
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+          </button>
+
+          {/* Puesto, sueldo en una línea, chips y ubicación */}
+          <div className="flex flex-col gap-3">
+            <h1 className="text-[22px] md:text-[26px] font-bold leading-7 text-foreground">
               {vacancy.title}
             </h1>
 
-            <div className="flex flex-col gap-2">
-              <p className="text-[20px] font-semibold leading-normal text-foreground">
-                {formattedSalary}
-              </p>
-              <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-                {frequencyLabel}
-              </p>
-            </div>
-          </div>
+            <p className="text-lg font-semibold leading-6 text-foreground tabular-nums">
+              {formattedSalaryInline}
+            </p>
 
-          {/* Condiciones */}
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center h-7 px-3 rounded-full bg-muted text-xs font-medium text-foreground">
+                {employmentChip}
+              </span>
+              <span className="inline-flex items-center h-7 px-3 rounded-full bg-muted text-xs font-medium text-foreground">
+                {modalityLabel}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <HugeiconsIcon
                 icon={Location01Icon}
-                size={20}
-                strokeWidth={1.75}
+                size={16}
+                strokeWidth={1.8}
                 aria-hidden="true"
-                className="shrink-0 text-muted-foreground"
+                className="shrink-0"
               />
-              <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-                {displayLocation}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-4">
-              <HugeiconsIcon
-                icon={Briefcase01Icon}
-                size={20}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="shrink-0 text-muted-foreground"
-              />
-              <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-                {conditionsLabel}
-              </p>
+              <span className="truncate">{displayLocation}</span>
             </div>
           </div>
 
-          {/* Acerca del puesto */}
-          <section className="flex flex-col gap-2">
-            <h2 className="text-[20px] font-semibold leading-[28px] text-foreground">
+          {/* Acerca del puesto (texto limpio sin HTML, 5 líneas + Ver más) */}
+          <section className="flex flex-col gap-1.5 pt-1">
+            <h2 className="text-base font-semibold leading-6 text-foreground">
               Acerca del puesto
             </h2>
-            <p className="whitespace-pre-line text-[14px] font-normal leading-[19px] text-foreground">
-              {vacancy.description?.trim() ||
+            <p
+              className={cn(
+                "whitespace-pre-line text-sm leading-relaxed text-muted-foreground",
+                !isAboutExpanded && "line-clamp-5"
+              )}
+            >
+              {aboutText ||
                 "Consulta los detalles del puesto con la empresa al postularte."}
             </p>
+            {shouldClampAbout && (
+              <button
+                type="button"
+                onClick={() => setIsAboutExpanded((prev) => !prev)}
+                className="self-start min-h-11 -mt-1 px-0.5 text-sm font-semibold text-primary active:opacity-70 cursor-pointer"
+              >
+                {isAboutExpanded ? "Ver menos" : "Ver más"}
+              </button>
+            )}
           </section>
 
-          {/* Requisitos */}
-          {requirementLines.length > 0 && (
+          {/* Requisitos (separados, nunca duplicados) */}
+          {requirementItems.length > 0 && (
             <section className="flex flex-col gap-2">
-              <h2 className="text-[20px] font-semibold leading-[28px] text-foreground">
+              <h2 className="text-base font-semibold leading-6 text-foreground">
                 Requisitos
               </h2>
-              <ul className="flex flex-col gap-1 text-[14px] font-normal leading-[19px] text-foreground">
-                {requirementLines.map((line, idx) => (
+              <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-muted-foreground">
+                {requirementItems.map((line, idx) => (
                   <li key={`${vacancy.id}-req-${idx}`}>• {line}</li>
                 ))}
               </ul>
             </section>
           )}
 
-          {/* Beneficios */}
+          {/* Prestaciones en chips */}
           {benefitLines.length > 0 && (
             <section className="flex flex-col gap-2">
-              <h2 className="text-[20px] font-semibold leading-[28px] text-foreground">
-                Beneficios
+              <h2 className="text-base font-semibold leading-6 text-foreground">
+                Prestaciones
               </h2>
-              <ul className="flex flex-col gap-1 text-[14px] font-normal leading-[19px] text-foreground">
-                {benefitLines.map((line, idx) => (
-                  <li key={`${vacancy.id}-ben-${idx}`}>• {line}</li>
+              <div className="flex flex-wrap gap-2">
+                {benefitLines.map((benefit, idx) => (
+                  <span
+                    key={`${vacancy.id}-ben-${idx}`}
+                    className="inline-flex items-center min-h-8 px-3 py-1 rounded-full bg-muted text-xs font-medium text-foreground"
+                  >
+                    {benefit}
+                  </span>
                 ))}
-              </ul>
+              </div>
             </section>
           )}
         </article>
-      </div>
+        </div>
+        </ScrollArea>
 
-      {/* Acción principal única al alcance del pulgar (+ contacto secundario WhatsApp si aplica) */}
-      <div className="sticky bottom-0 mt-8 flex flex-col gap-2 bg-background pt-4 pb-[env(safe-area-inset-bottom,0px)]">
-        {application ? (
-          <Link
-            href="/dashboard/candidate/applications"
-            className="inline-flex min-h-[56px] w-full items-center justify-center gap-4 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <HugeiconsIcon
-              icon={File01Icon}
-              size={20}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span>Ver postulaciones</span>
-          </Link>
-        ) : vacancy.is_active === false ? (
-          <button
-            type="button"
-            disabled
-            className="inline-flex min-h-[56px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-[8px] bg-muted text-[14px] font-semibold text-muted-foreground"
-          >
-            <span>Esta vacante ya no acepta postulaciones</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setStep("review")}
-            className="inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-4 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <HugeiconsIcon
-              icon={SentIcon}
-              size={20}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span>Aplicar</span>
-          </button>
-        )}
-
-        {vacancy.is_active !== false &&
-          (vacancy.preferred_contact_method === "whatsapp" ||
-            vacancy.preferred_contact_method === "both") &&
-          (vacancy.contact_phone || company?.contact_phone) && (
-            <a
-              href={buildWhatsAppUrl(
-                vacancy.contact_phone || company?.contact_phone || "",
-                `Hola, vi la vacante "${vacancy.title}" en KanPro y me gustaría postularme.`
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[8px] border border-border bg-background text-[14px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      {/* Sheet de perfil público de la empresa */}
+      <Sheet open={isCompanyProfileOpen} onOpenChange={setIsCompanyProfileOpen}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="max-h-[88dvh] overflow-y-auto rounded-t-3xl px-4 pt-3 pb-[calc(24px+env(safe-area-inset-bottom,0px))]"
+        >
+          <div className="flex items-center justify-between gap-2 pb-2">
+            <SheetTitle className="text-base font-semibold text-foreground truncate">
+              {companyName}
+            </SheetTitle>
+            <SheetClose
+              render={
+                <button
+                  type="button"
+                  aria-label="Cerrar perfil de empresa"
+                  className="-mr-2 inline-flex size-12 items-center justify-center rounded-full text-foreground active:bg-muted cursor-pointer"
+                />
+              }
             >
-              <span>Contactar por WhatsApp</span>
-            </a>
+              <HugeiconsIcon
+                icon={Cancel01Icon}
+                size={20}
+                strokeWidth={1.85}
+                aria-hidden="true"
+              />
+            </SheetClose>
+          </div>
+          <CompanyPublicProfile
+            companyName={companyName}
+            logoUrl={company?.logo_url}
+            industryLabel={company?.industry}
+            isVerified={company?.verification_status === "approved"}
+            description={company?.description}
+            city={cleanCity || displayLocation}
+            phone={company?.contact_phone}
+            website={company?.website_url}
+            isPreview={false}
+          />
+        </SheetContent>
+      </Sheet>
+
+      {/* Acción principal fija abajo respetando safe-area-inset-bottom */}
+      <div className="shrink-0 border-t border-border/60 bg-background/95 backdrop-blur-md px-4 pt-3 pb-[calc(14px+env(safe-area-inset-bottom,0px))] md:mt-6 md:border-0 md:p-0">
+        <div className="mx-auto flex w-full max-w-[540px] flex-col gap-2">
+          {application ? (
+            <Link
+              href="/dashboard/candidate/applications"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-muted text-foreground border border-border text-[15px] font-semibold transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <HugeiconsIcon
+                icon={CheckmarkCircle02Icon}
+                size={18}
+                strokeWidth={2}
+                aria-hidden="true"
+                className="text-primary"
+              />
+              <span>Ya te postulaste</span>
+            </Link>
+          ) : inactiveStatusLabel ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center rounded-xl bg-muted text-[15px] font-semibold text-muted-foreground"
+            >
+              <span>{inactiveStatusLabel}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setStep("review")}
+              className="inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-primary text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span>Postularme</span>
+            </button>
           )}
+
+          {!inactiveStatusLabel &&
+            !application &&
+            (vacancy.preferred_contact_method === "whatsapp" ||
+              vacancy.preferred_contact_method === "both") &&
+            (vacancy.contact_phone || company?.contact_phone) && (
+              <a
+                href={buildWhatsAppUrl(
+                  vacancy.contact_phone || company?.contact_phone || "",
+                  `Hola, vi la vacante "${vacancy.title}" en K'anPro y me gustaría postularme.`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-border bg-card text-sm font-semibold text-foreground transition-colors active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>Contactar por WhatsApp</span>
+              </a>
+            )}
+        </div>
       </div>
     </div>
   );

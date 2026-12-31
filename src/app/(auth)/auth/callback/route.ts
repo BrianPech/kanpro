@@ -5,6 +5,11 @@ export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   const searchRole = requestUrl.searchParams.get("role");
+  const searchIntent = requestUrl.searchParams.get("intent");
+  const validIntent =
+    searchIntent === "job_seeker" || searchIntent === "hire_services"
+      ? searchIntent
+      : null;
   const redirectToParam =
     requestUrl.searchParams.get("redirectTo") ||
     requestUrl.searchParams.get("next");
@@ -66,10 +71,19 @@ export async function GET(request: NextRequest) {
         }
 
         await supabase.auth.updateUser({
-          data: { role: assignedRole },
+          data: {
+            role: assignedRole,
+            ...(assignedRole === "candidate" && validIntent
+              ? { registration_intent: validIntent }
+              : {}),
+          },
         });
 
         role = assignedRole;
+      } else if (role === "candidate" && validIntent && !data.user.user_metadata?.registration_intent) {
+        await supabase.auth.updateUser({
+          data: { registration_intent: validIntent },
+        });
       }
 
       const targetRole =

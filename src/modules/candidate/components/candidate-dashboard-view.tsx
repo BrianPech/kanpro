@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -18,12 +18,14 @@ import {
   Share08Icon,
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type {
   CandidateApplication,
@@ -31,6 +33,7 @@ import type {
   VacancyItem,
 } from "@/modules/candidate/services/candidate-dashboard";
 import { toggleSavedVacancyAction } from "@/modules/candidate/actions/saved-vacancies";
+import { loadMoreCandidateVacanciesAction } from "@/modules/candidate/actions/vacancies-feed";
 import { ActiveEmployeePortalView } from "./employee/active-employee-portal-view";
 import { ForcePasswordChangeAlert } from "./password/force-password-change-alert";
 import type { CandidateSearchFilters } from "../utils/search-params";
@@ -183,52 +186,93 @@ function selectActiveApplication(
   return active ?? null;
 }
 
-interface VacancyCardFeedProps {
+type FeedChipFilter = "all" | "full_time" | "part_time" | "saved";
+
+const FEED_CHIP_OPTIONS: ReadonlyArray<{
+  value: FeedChipFilter;
+  label: string;
+}> = [
+  { value: "all", label: "Todas" },
+  { value: "full_time", label: "Completo" },
+  { value: "part_time", label: "Medio tiempo" },
+  { value: "saved", label: "Guardadas" },
+];
+
+function shortEmploymentLabel(raw?: string | null): string {
+  const val = normalizeText(raw || "");
+  if (val.includes("completo")) return "Completo";
+  if (val.includes("medio")) return "Medio tiempo";
+  if (val.includes("hora")) return "Por horas";
+  return raw?.trim() || "Completo";
+}
+
+function getZoneShort(vacancy: VacancyItem): string {
+  const rawZone = vacancy.zone?.trim();
+  if (rawZone) return rawZone;
+  const rawCity = vacancy.city?.trim();
+  if (rawCity) return rawCity;
+  return vacancy.location?.split(",")[0]?.trim() || "";
+}
+
+export interface VacancyCardFeedProps {
   vacancy: VacancyItem;
   isSaved: boolean;
   onToggleSave: (vacancyId: string) => void;
 }
 
-function VacancyCardFeed({
+export function VacancyCardFeed({
   vacancy,
   isSaved,
   onToggleSave,
 }: VacancyCardFeedProps) {
   const initials = getCompanyInitials(vacancy.companyName);
-  const locationLabel = formatLocationLabel(vacancy);
+  const zoneShort = getZoneShort(vacancy);
+  const employmentChip = shortEmploymentLabel(vacancy.employmentType);
+  const modalityChip = vacancy.modality
+    ? capitalizeLabel(vacancy.modality)
+    : "Presencial";
 
   return (
-    <article className="relative bg-background border border-border rounded-[16px] p-4 min-h-[184px] flex flex-col justify-between hover:border-primary/40 transition-colors">
-      {/* Encabezado: iniciales + empresa + puesto + botón guardar */}
-      <div className="flex items-start gap-4 pr-11">
-        <div
-          aria-hidden="true"
-          className="size-[40px] rounded-[8px] bg-muted flex items-center justify-center shrink-0"
-        >
-          <span className="text-[12px] font-medium leading-[17px] text-primary">
+    <article className="relative bg-card border border-border rounded-2xl px-3.5 py-3 flex flex-col gap-2 active:bg-muted/50 hover:border-primary/40 transition-colors">
+      {/* Encabezado compacto: logo real + puesto primero + empresa · zona */}
+      <div className="flex items-start gap-2.5 pr-10">
+        <Avatar className="size-9 rounded-xl border border-border/60 shrink-0 mt-0.5 after:hidden">
+          {vacancy.companyLogo ? (
+            <AvatarImage
+              src={vacancy.companyLogo}
+              alt=""
+              className="rounded-xl object-cover"
+            />
+          ) : null}
+          <AvatarFallback className="rounded-xl bg-primary/10 text-primary text-xs font-semibold">
             {initials}
-          </span>
-        </div>
+          </AvatarFallback>
+        </Avatar>
 
-        <div className="flex flex-col gap-1 min-w-0">
-          <p className="text-[14px] font-normal leading-[19px] text-foreground truncate">
-            {vacancy.companyName}
-          </p>
-          <h2 className="text-[18px] font-semibold leading-[24px] text-foreground line-clamp-2">
+        <div className="flex flex-col min-w-0 flex-1">
+          <h2 className="text-[15px] font-semibold leading-5 text-foreground truncate">
             <Link
               href={`/dashboard/candidate/vacancies/${vacancy.id}`}
-              className="hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-[4px]"
+              className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
             >
               {vacancy.title}
             </Link>
           </h2>
+          <p className="text-xs leading-4 text-muted-foreground truncate mt-0.5">
+            {vacancy.companyName}
+            {zoneShort ? ` · ${zoneShort}` : ""}
+          </p>
         </div>
       </div>
 
-      {/* Botón guardar (área táctil 48 × 48 px) */}
+      {/* Botón guardar por encima del enlace de tarjeta (48×48px) */}
       <button
         type="button"
-        onClick={() => onToggleSave(vacancy.id)}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onToggleSave(vacancy.id);
+        }}
         aria-pressed={isSaved}
         aria-label={
           isSaved
@@ -236,45 +280,56 @@ function VacancyCardFeed({
             : `Guardar vacante ${vacancy.title}`
         }
         className={cn(
-          "absolute right-1.5 top-1.5 size-[48px] inline-flex items-center justify-center rounded-[8px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+          "absolute right-1 top-1 z-10 size-11 inline-flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
           isSaved
-            ? "text-primary bg-muted/70"
-            : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            ? "text-primary"
+            : "text-muted-foreground hover:text-foreground active:bg-muted/60"
         )}
       >
         <HugeiconsIcon
           icon={Bookmark02Icon}
-          size={20}
-          strokeWidth={1.75}
+          size={19}
+          strokeWidth={1.85}
           aria-hidden="true"
           className={cn(isSaved && "fill-current")}
         />
       </button>
 
-      {/* Ubicación, salario y condiciones */}
-      <div className="mt-4 flex flex-col">
-        <div className="flex items-center gap-4 min-h-[20px]">
-          <HugeiconsIcon
-            icon={Location01Icon}
-            size={20}
-            strokeWidth={1.75}
-            aria-hidden="true"
-            className="text-muted-foreground shrink-0"
-          />
-          <p className="text-[14px] font-normal leading-[19px] text-muted-foreground truncate">
-            {locationLabel}
-          </p>
-        </div>
-
-        <p className="mt-3 text-[16px] font-semibold leading-normal text-foreground">
+      {/* Sueldo con periodicidad + chips compactos */}
+      <div className="flex flex-col gap-1.5">
+        <p className="text-sm font-semibold leading-5 text-foreground tabular-nums">
           {vacancy.formattedSalary}
         </p>
 
-        <p className="mt-1 text-[12px] font-medium leading-[17px] text-muted-foreground truncate">
-          {formatConditions(vacancy)}
-        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
+            {employmentChip}
+          </span>
+          <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
+            {modalityChip}
+          </span>
+        </div>
       </div>
     </article>
+  );
+}
+
+export function VacancyCardFeedSkeleton() {
+  return (
+    <div className="bg-card border border-border rounded-2xl px-3.5 py-3 flex flex-col gap-2.5">
+      <div className="flex items-start gap-2.5 pr-10">
+        <Skeleton className="size-9 rounded-xl shrink-0" />
+        <div className="flex-1 space-y-1.5">
+          <Skeleton className="h-4 w-3/4 rounded" />
+          <Skeleton className="h-3 w-1/2 rounded" />
+        </div>
+      </div>
+      <Skeleton className="h-4 w-40 rounded" />
+      <div className="flex items-center gap-1.5">
+        <Skeleton className="h-6 w-20 rounded-full" />
+        <Skeleton className="h-6 w-20 rounded-full" />
+      </div>
+    </div>
   );
 }
 
@@ -579,16 +634,28 @@ function CandidateJobSeekerDashboardView({
   );
   const [, startTransition] = useTransition();
 
-  const vacancies = useMemo<VacancyItem[]>(() => {
+  const initialVacancies = useMemo<VacancyItem[]>(() => {
     const map = new Map<string, VacancyItem>();
-    for (const item of initialData.featuredVacancies ?? []) {
+    for (const item of initialData.nearbyVacancies ?? []) {
       map.set(item.id, item);
     }
-    for (const item of initialData.nearbyVacancies ?? []) {
+    for (const item of initialData.featuredVacancies ?? []) {
       if (!map.has(item.id)) map.set(item.id, item);
     }
     return Array.from(map.values());
   }, [initialData.featuredVacancies, initialData.nearbyVacancies]);
+
+  const [vacancies, setVacancies] = useState<VacancyItem[]>(initialVacancies);
+  const [totalVacanciesCount, setTotalVacanciesCount] = useState<number>(
+    initialData.totalVacanciesCount ?? initialVacancies.length
+  );
+  const [hasMore, setHasMore] = useState<boolean>(
+    Boolean(initialData.hasMoreVacancies)
+  );
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isSwitchingChip, setIsSwitchingChip] = useState(false);
+  const [chipFilter, setChipFilter] = useState<FeedChipFilter>("all");
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const [searchQuery, setSearchQuery] = useState(initialFilters?.q ?? "");
   const [locationFilter, setLocationFilter] = useState(
@@ -599,11 +666,102 @@ function CandidateJobSeekerDashboardView({
   );
   const [filtersOpen, setFiltersOpen] = useState(false);
 
+  const handleSelectChip = useCallback(
+    async (nextChip: FeedChipFilter) => {
+      if (nextChip === chipFilter) return;
+      setChipFilter(nextChip);
+
+      if (nextChip === "saved") return;
+
+      if (nextChip === "all") {
+        setVacancies(initialVacancies);
+        setTotalVacanciesCount(
+          initialData.totalVacanciesCount ?? initialVacancies.length
+        );
+        setHasMore(Boolean(initialData.hasMoreVacancies));
+        return;
+      }
+
+      setIsSwitchingChip(true);
+      try {
+        const res = await loadMoreCandidateVacanciesAction({
+          offset: 0,
+          limit: 15,
+          employmentType: nextChip,
+        });
+        if (res.success) {
+          setVacancies(res.data.items);
+          setTotalVacanciesCount(res.data.totalCount);
+          setHasMore(res.data.hasMore);
+        }
+      } finally {
+        setIsSwitchingChip(false);
+      }
+    },
+    [
+      chipFilter,
+      initialVacancies,
+      initialData.totalVacanciesCount,
+      initialData.hasMoreVacancies,
+    ]
+  );
+
+  const handleLoadMore = useCallback(async () => {
+    if (isLoadingMore || isSwitchingChip || !hasMore || chipFilter === "saved") {
+      return;
+    }
+    setIsLoadingMore(true);
+    try {
+      const res = await loadMoreCandidateVacanciesAction({
+        offset: vacancies.length,
+        limit: 15,
+        employmentType: chipFilter,
+      });
+      if (res.success) {
+        setVacancies((prev) => {
+          const seen = new Set(prev.map((v) => v.id));
+          const merged = [...prev];
+          for (const item of res.data.items) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+        setTotalVacanciesCount(res.data.totalCount);
+        setHasMore(res.data.hasMore);
+      }
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [isLoadingMore, isSwitchingChip, hasMore, chipFilter, vacancies.length]);
+
+  useEffect(() => {
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel || !hasMore || chipFilter === "saved") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void handleLoadMore();
+        }
+      },
+      { rootMargin: "240px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, chipFilter, handleLoadMore]);
+
   const filteredDesktopVacancies = useMemo<VacancyItem[]>(() => {
     const normalizedSearch = normalizeText(searchQuery);
     const normalizedLocation = normalizeText(locationFilter);
 
     return vacancies.filter((vacancy) => {
+      if (chipFilter === "saved" && !savedIds.has(vacancy.id)) {
+        return false;
+      }
+
       if (normalizedSearch) {
         const searchable = normalizeText(
           [
@@ -638,7 +796,7 @@ function CandidateJobSeekerDashboardView({
 
       return true;
     });
-  }, [vacancies, searchQuery, locationFilter, modalityFilter]);
+  }, [vacancies, searchQuery, locationFilter, modalityFilter, chipFilter, savedIds]);
 
   const [selectedVacancyId, setSelectedVacancyId] = useState<string | null>(
     () => vacancies[0]?.id ?? null
@@ -669,12 +827,16 @@ function CandidateJobSeekerDashboardView({
   const hasAnyDesktopFilter =
     searchQuery.trim().length > 0 || activeFilterCount > 0;
 
-  const opportunityCountLabel = `${filteredDesktopVacancies.length} ${
-    filteredDesktopVacancies.length === 1 ? "oportunidad" : "oportunidades"
-  }`;
+  const mobileHeaderCount =
+    hasAnyDesktopFilter || chipFilter === "saved"
+      ? filteredDesktopVacancies.length
+      : totalVacanciesCount;
   const mobileLocationLabel = locationFilter.trim()
     ? getDisplayCity(locationFilter)
-    : cityLabel;
+    : "";
+  const mobileHeadingLine = mobileLocationLabel
+    ? `Vacantes en ${mobileLocationLabel} · ${mobileHeaderCount}`
+    : `Vacantes · ${mobileHeaderCount}`;
   const desktopCountLabel = `${filteredDesktopVacancies.length} ${
     filteredDesktopVacancies.length === 1 ? "vacante" : "vacantes"
   }`;
@@ -747,76 +909,59 @@ function CandidateJobSeekerDashboardView({
         activeApplication ? "pb-20 md:pb-0" : "pb-4 md:pb-0"
       )}
     >
-      {/* ==================== VISTA MÓVIL Y TABLET (< lg, Figma 204:76) ==================== */}
+      {/* ==================== VISTA MÓVIL Y TABLET (< lg) ==================== */}
       <div className="lg:hidden flex flex-col w-full">
-        {/* Cabecera móvil pixel-perfect (se oculta cuando ya existe la Top App Bar unificada del empleado) */}
-        <header className={cn("md:hidden pt-4 flex flex-col w-full", hideMobileHeader && "hidden")}>
-          <div className="flex items-center justify-between w-full">
-            <span className="text-[28px] font-bold leading-[39px] tracking-normal text-foreground select-none">
-              Kanpro
-            </span>
-
-            <div className="flex items-center gap-1 -mr-2">
-              <Link
-                href="/dashboard/candidate/map"
-                aria-label="Mapa de empleos cercanos"
-                className="size-[48px] inline-flex items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
-              >
-                <HugeiconsIcon
-                  icon={Location01Icon}
-                  size={20}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </Link>
-              <Link
-                href="/dashboard/candidate/saved"
-                aria-label="Vacantes guardadas"
-                className="size-[48px] inline-flex items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
-              >
-                <HugeiconsIcon
-                  icon={Bookmark02Icon}
-                  size={20}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </Link>
-              <Link
-                href="/dashboard/candidate/inbox"
-                aria-label="Notificaciones"
-                className="size-[48px] inline-flex items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
-              >
-                <HugeiconsIcon
-                  icon={Notification02Icon}
-                  size={20}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </Link>
-            </div>
-          </div>
-
-          <h1 className="mt-4 text-[28px] font-bold leading-[39px] tracking-normal text-foreground">
-            Vacantes para ti
+        {/* Encabezado del feed móvil (la topbar fija K'anPro + 🔔 vive en CandidateTopbar) */}
+        <header
+          className={cn(
+            "md:hidden flex items-center justify-between gap-2 w-full",
+            hideMobileHeader && "hidden"
+          )}
+        >
+          <h1 className="text-base font-semibold leading-6 text-foreground truncate tabular-nums">
+            {mobileHeadingLine}
           </h1>
+          <div className="flex items-center gap-1 shrink-0">
+            {hasAnyDesktopFilter && (
+              <button
+                type="button"
+                onClick={handleResetAllDesktopFilters}
+                className="min-h-10 px-2 -my-2 text-xs font-semibold text-muted-foreground active:opacity-70 cursor-pointer shrink-0 rounded-lg"
+              >
+                Limpiar
+              </button>
+            )}
+            <Link
+              href="/dashboard/candidate/discovery?view=map"
+              className="inline-flex min-h-10 items-center gap-1 px-2 -mr-2 -my-2 text-xs font-semibold text-primary active:opacity-70 rounded-lg shrink-0"
+            >
+              <HugeiconsIcon
+                icon={Location01Icon}
+                size={14}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+              <span>Ver mapa</span>
+            </Link>
+          </div>
         </header>
 
         {/* Cabecera tablet (md a < lg) */}
         <header className="hidden md:flex items-center justify-between gap-4 w-full">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-[28px] font-bold leading-[39px] tracking-normal text-foreground">
-              Vacantes para ti
+          <div className="flex flex-col gap-0.5">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+              {mobileHeadingLine}
             </h1>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/dashboard/candidate/map"
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[8px] border border-border bg-background hover:bg-muted/50 text-foreground text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl border border-border bg-background hover:bg-muted/50 text-foreground text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
             >
               <HugeiconsIcon
                 icon={Location01Icon}
-                size={20}
+                size={18}
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -824,11 +969,11 @@ function CandidateJobSeekerDashboardView({
             </Link>
             <Link
               href="/dashboard/candidate/discovery"
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[8px] border border-border bg-background hover:bg-muted/50 text-foreground text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl border border-border bg-background hover:bg-muted/50 text-foreground text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
             >
               <HugeiconsIcon
                 icon={Search01Icon}
-                size={20}
+                size={18}
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -837,29 +982,37 @@ function CandidateJobSeekerDashboardView({
           </div>
         </header>
 
-        {/* Ubicación actual y conteo de oportunidades (Figma 204:89) */}
-        <div className="mt-2 flex items-center justify-between gap-2 min-h-[24px]">
-          <div className="flex items-center gap-4 min-w-0">
-            <HugeiconsIcon
-              icon={Location01Icon}
-              size={20}
-              strokeWidth={1.75}
-              aria-hidden="true"
-              className="text-muted-foreground shrink-0"
-            />
-            <p className="text-[14px] font-normal leading-[19px] text-muted-foreground truncate">
-              {mobileLocationLabel} · {opportunityCountLabel}
-            </p>
-          </div>
-          {hasAnyDesktopFilter && (
-            <button
-              type="button"
-              onClick={handleResetAllDesktopFilters}
-              className="min-h-[48px] px-2 -my-3 text-[12px] font-medium text-primary hover:underline cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-[8px]"
-            >
-              Limpiar
-            </button>
-          )}
+        {/* Chips de filtro reales (deslizables horizontalmente) */}
+        <div
+          role="tablist"
+          aria-label="Filtrar vacantes"
+          className="mt-3 -mx-4 px-4 md:mx-0 md:px-0 flex items-center gap-2 overflow-x-auto no-scrollbar"
+        >
+          {FEED_CHIP_OPTIONS.map((chip) => {
+            const isSelected = chipFilter === chip.value;
+            const savedCountSuffix =
+              chip.value === "saved" && savedIds.size > 0
+                ? ` (${savedIds.size})`
+                : "";
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => void handleSelectChip(chip.value)}
+                className={cn(
+                  "shrink-0 min-h-10 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  isSelected
+                    ? "bg-primary text-primary-foreground"
+                    : "border border-border bg-card text-foreground active:bg-muted"
+                )}
+              >
+                {chip.label}
+                {savedCountSuffix}
+              </button>
+            );
+          })}
         </div>
 
         {/* Seguimiento de postulación activa en tablet (solo si existe postulación real) */}
@@ -900,14 +1053,20 @@ function CandidateJobSeekerDashboardView({
 
         {/* Feed de vacantes móvil/tablet */}
         <section
-          aria-label="Lista de vacantes recomendadas"
-          className="mt-6 w-full"
+          aria-label="Lista de vacantes"
+          className="mt-3.5 w-full"
         >
-          {filteredDesktopVacancies.length === 0 ? (
+          {isSwitchingChip ? (
+            <div aria-busy="true" className="grid grid-cols-1 md:grid-cols-2 gap-2.5 w-full">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <VacancyCardFeedSkeleton key={idx} />
+              ))}
+            </div>
+          ) : filteredDesktopVacancies.length === 0 ? (
             <div className="bg-background border border-border rounded-[16px] p-8 flex flex-col items-center text-center gap-4">
               <div className="size-[56px] rounded-full bg-muted flex items-center justify-center text-primary">
                 <HugeiconsIcon
-                  icon={Search01Icon}
+                  icon={chipFilter === "saved" ? Bookmark02Icon : Search01Icon}
                   size={24}
                   strokeWidth={1.75}
                   aria-hidden="true"
@@ -915,21 +1074,28 @@ function CandidateJobSeekerDashboardView({
               </div>
               <div className="flex flex-col gap-1 max-w-sm">
                 <h2 className="text-[18px] font-semibold leading-[24px] text-foreground">
-                  {hasAnyDesktopFilter
-                    ? "No encontramos vacantes con esos filtros"
-                    : `Aún no hay vacantes en ${cityLabel}`}
+                  {chipFilter === "saved"
+                    ? "Aún no tienes vacantes guardadas"
+                    : hasAnyDesktopFilter || chipFilter !== "all"
+                      ? "No encontramos vacantes con esos filtros"
+                      : "Aún no hay vacantes activas"}
                 </h2>
                 <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-                  {hasAnyDesktopFilter
-                    ? "Prueba con otro puesto, ubicación o limpia los filtros activos."
-                    : "Explora todas las oportunidades activas o ajusta tus filtros de búsqueda."}
+                  {chipFilter === "saved"
+                    ? "Toca el marcador en cualquier vacante para guardarla aquí."
+                    : hasAnyDesktopFilter || chipFilter !== "all"
+                      ? "Prueba con otro filtro o revisa todas las vacantes activas."
+                      : "Vuelve pronto para ver nuevas oportunidades."}
                 </p>
               </div>
-              {hasAnyDesktopFilter ? (
+              {(hasAnyDesktopFilter || chipFilter !== "all") && (
                 <button
                   type="button"
-                  onClick={handleResetAllDesktopFilters}
-                  className="mt-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-[8px] bg-primary hover:bg-primary-hover text-primary-foreground text-[14px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    void handleSelectChip("all");
+                    if (hasAnyDesktopFilter) handleResetAllDesktopFilters();
+                  }}
+                  className="mt-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-[14px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <HugeiconsIcon
                     icon={RefreshIcon}
@@ -937,34 +1103,35 @@ function CandidateJobSeekerDashboardView({
                     strokeWidth={2}
                     aria-hidden="true"
                   />
-                  <span>Limpiar filtros</span>
+                  <span>Ver todas</span>
                 </button>
-              ) : (
-                <Link
-                  href="/dashboard/candidate/discovery"
-                  className="mt-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-[8px] bg-primary hover:bg-primary-hover text-primary-foreground text-[14px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <HugeiconsIcon
-                    icon={Search01Icon}
-                    size={18}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <span>Explorar vacantes</span>
-                </Link>
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
-              {filteredDesktopVacancies.map((vacancy) => (
-                <VacancyCardFeed
-                  key={vacancy.id}
-                  vacancy={vacancy}
-                  isSaved={savedIds.has(vacancy.id)}
-                  onToggleSave={handleToggleSave}
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 w-full">
+                {filteredDesktopVacancies.map((vacancy) => (
+                  <VacancyCardFeed
+                    key={vacancy.id}
+                    vacancy={vacancy}
+                    isSaved={savedIds.has(vacancy.id)}
+                    onToggleSave={handleToggleSave}
+                  />
+                ))}
+                {isLoadingMore &&
+                  Array.from({ length: 2 }).map((_, idx) => (
+                    <VacancyCardFeedSkeleton key={`more-${idx}`} />
+                  ))}
+              </div>
+
+              {hasMore && chipFilter !== "saved" && (
+                <div
+                  ref={loadMoreSentinelRef}
+                  aria-hidden="true"
+                  className="h-8 w-full"
                 />
-              ))}
-            </div>
+              )}
+            </>
           )}
         </section>
 

@@ -5,7 +5,7 @@ import type { CandidateRegistrationIntent } from "@/modules/auth/schemas/registe
 export const metadata: Metadata = {
   title: "Crea tu cuenta",
   description:
-    "Crea tu cuenta en Kanpro para buscar empleo o contratar profesionales independientes.",
+    "Crea tu cuenta en K'anPro para buscar empleo o contratar profesionales independientes.",
 };
 
 export default async function CandidateRegisterPage({

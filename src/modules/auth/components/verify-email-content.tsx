@@ -80,15 +80,8 @@ export function VerifyEmailContent() {
         toast.success("Correo verificado", {
           description: "Tu cuenta está lista para continuar.",
         });
-        const metaIntent = res.user?.user_metadata?.registration_intent;
-        const isHireServices =
-          intentParam === "hire_services" || metaIntent === "hire_services";
         const nextPath =
-          res.role === "company"
-            ? "/onboarding"
-            : isHireServices
-              ? "/dashboard/candidate"
-              : "/register/candidate/ine";
+          res.role === "company" ? "/onboarding" : "/dashboard/candidate";
         router.push(nextPath);
         router.refresh();
       } catch (error: unknown) {

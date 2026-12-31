@@ -76,18 +76,38 @@ export function formatInterviewDateParts(
 export function resolveApplicationStage(
   status: string,
   interview?: CandidateInterviewDetails | null,
-  progress?: number
+  progress?: number,
+  vacancyIsActive: boolean = true
 ): ApplicationStageInfo {
   const normalized = status.toLowerCase().trim();
 
   if (
+    normalized === "withdrawn" ||
+    normalized === "retirada" ||
+    normalized === "cancelled"
+  ) {
+    const lastStep: ApplicationStageStep = interview
+      ? 3
+      : (progress ?? 0) >= 50
+        ? 2
+        : 1;
+    return {
+      step: lastStep,
+      label: "Retirada",
+      isFinished: true,
+      isRejected: true,
+      nextStepTitle: "Postulación retirada",
+      nextStepSubtitle: "Proceso finalizado",
+      whatFollows:
+        "Retiraste tu postulación. Puedes explorar otras vacantes disponibles.",
+    };
+  }
+
+  if (
     normalized === "descartado" ||
     normalized === "rejected" ||
-    normalized === "withdrawn" ||
-    normalized === "cancelled" ||
     normalized === "no seleccionado"
   ) {
-    // Infer last reached stage from available interview/progress data without inventing unreachable stages
     const lastStep: ApplicationStageStep = interview
       ? 3
       : (progress ?? 0) >= 50
@@ -124,6 +144,24 @@ export function resolveApplicationStage(
       nextStepSubtitle: "Espera indicaciones de la empresa",
       whatFollows:
         "La empresa te compartirá los siguientes pasos para tu incorporación.",
+    };
+  }
+
+  if (vacancyIsActive === false) {
+    const lastStep: ApplicationStageStep = interview
+      ? 3
+      : (progress ?? 0) >= 50
+        ? 2
+        : 1;
+    return {
+      step: lastStep,
+      label: "Vacante cerrada",
+      isFinished: true,
+      isRejected: true,
+      nextStepTitle: "Vacante cerrada",
+      nextStepSubtitle: "La empresa cerró esta oferta",
+      whatFollows:
+        "Esta vacante ya no recibe seguimiento. Explora otras opciones activas.",
     };
   }
 

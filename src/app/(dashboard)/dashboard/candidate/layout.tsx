@@ -23,10 +23,10 @@ export default async function CandidateDashboardLayout({
           "--header-height": "4rem",
         } as React.CSSProperties
       }
-      className="h-screen overflow-hidden flex bg-background md:bg-sidebar"
+      className="h-dvh max-h-dvh min-h-0 overflow-hidden flex bg-background md:bg-sidebar"
     >
       <CandidateSidebar isEmployee={isEmployee} isAreaLeader={isAreaLeader} />
-      <SidebarInset className="flex flex-1 flex-col overflow-hidden bg-background md:!bg-sidebar">
+      <SidebarInset className="flex flex-1 h-full min-h-0 flex-col overflow-hidden bg-background md:!bg-sidebar">
         <CandidateTopbar
           userName={userName}
           userInitials={userInitials}
@@ -41,7 +41,7 @@ export default async function CandidateDashboardLayout({
               className="flex-1 min-h-0 w-full"
               style={{ WebkitOverflowScrolling: "touch" }}
             >
-              <div className="flex-1 flex flex-col px-6 pt-4 md:p-6 lg:px-8 lg:py-8 pb-24 md:pb-8 w-full">
+              <div className="flex-1 flex flex-col px-4 pt-3 md:p-6 lg:px-8 lg:py-8 pb-24 md:pb-8 w-full">
                 {children}
               </div>
             </ScrollArea>

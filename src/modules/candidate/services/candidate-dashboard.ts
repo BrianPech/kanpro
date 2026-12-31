@@ -89,6 +89,7 @@ export interface CandidateApplication {
   vacancy_id?: string
   position: string
   location: string
+  zone?: string
   company: string
   companyInitials: string
   logoUrl: string | null
@@ -101,18 +102,23 @@ export interface CandidateApplication {
   salary_min: number | null
   salary_max: number | null
   companyPhone: string | null
+  vacancyIsActive?: boolean
+  preferredContactMethod?: string | null
   interviewDetails?: CandidateInterviewDetails | null
   contract?: CandidateContractSummary | null
 }
 
 export interface VacancyItem {
   id: string
+  companyId?: string
   title: string
   companyName: string
   companyLogo: string | null
   location: string
   zone?: string
   city?: string
+  lat?: number | null
+  lng?: number | null
   employmentType: string
   formattedSalary: string
   isFeatured: boolean
@@ -130,6 +136,432 @@ export interface VacancyItem {
   benefits?: string[]
 }
 
+
+export const VACANCY_FEED_PAGE_SIZE = 15;
+
+export function toMonthlySalary(
+  amount: number | null | undefined,
+  frequency: string | null | undefined
+): number {
+  const num = Number(amount) || 0;
+  if (num <= 0) return 0;
+  const freq = (frequency || "mensual").toLowerCase().trim();
+  if (freq === "semanal") return Math.round(num * (30 / 7));
+  if (freq === "quincenal") return Math.round(num * 2);
+  return Math.round(num);
+}
+
+function normalizeSearchTerm(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/** Genera patrón ILIKE tolerante a acentos en español (reemplaza vocales y ñ por _) para filtrar en Postgres. */
+function buildAccentTolerantIlike(raw: string): string {
+  const sanitized = raw
+    .trim()
+    .replace(/[%_,()]/g, " ")
+    .replace(/\s+/g, " ");
+  return sanitized.replace(/[aeiouáéíóúüñAEIOUÁÉÍÓÚÜÑ]/g, "_");
+}
+
+export function formatSalaryWithFrequency(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  frequency: string | null | undefined
+): string {
+  const numMin = Number(min) || 0;
+  const numMax = Number(max) || 0;
+  if (!numMin && !numMax) return "Sueldo a convenir";
+
+  const freqKey = (frequency || "mensual").toLowerCase();
+  const suffix =
+    freqKey === "semanal"
+      ? "/sem"
+      : freqKey === "quincenal"
+        ? "/qna"
+        : "/mes";
+
+  if (numMin && numMax) {
+    return `$${numMin.toLocaleString("es-MX")}–$${numMax.toLocaleString("es-MX")} ${suffix}`;
+  }
+  if (numMin) return `Desde $${numMin.toLocaleString("es-MX")} ${suffix}`;
+  return `Hasta $${numMax.toLocaleString("es-MX")} ${suffix}`;
+}
+
+export interface VacancyFeedPageResult {
+  items: VacancyItem[];
+  totalCount: number;
+  hasMore: boolean;
+}
+
+export async function fetchCandidateVacanciesPage(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  options: {
+    offset?: number;
+    limit?: number;
+    employmentType?: "all" | "full_time" | "part_time";
+  } = {}
+): Promise<VacancyFeedPageResult> {
+  const offset = Math.max(0, options.offset ?? 0);
+  const limit = Math.min(30, Math.max(1, options.limit ?? VACANCY_FEED_PAGE_SIZE));
+  const employmentType = options.employmentType ?? "all";
+
+  let query = supabase
+    .from("vacancies")
+    .select(
+      `
+      id,
+      title,
+      description,
+      requirements,
+      benefits,
+      location,
+      modality,
+      employment_type,
+      salary_min,
+      salary_max,
+      payment_frequency,
+      is_promoted,
+      category,
+      company_id,
+      created_at,
+      status,
+      is_active,
+      zone,
+      skills,
+      company:company_profiles (
+        id,
+        company_name,
+        logo_url,
+        contact_phone
+      )
+    `,
+      { count: "exact" }
+    )
+    .eq("is_active", true)
+    .not("title", "ilike", "%QA E2E%")
+    .not("title", "ilike", "%Fase A%");
+
+  if (employmentType === "full_time") {
+    query = query.ilike("employment_type", "%completo%");
+  } else if (employmentType === "part_time") {
+    query = query.ilike("employment_type", "%medio%");
+  }
+
+  const { data, count, error } = await query
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (error) {
+    console.error("[fetchCandidateVacanciesPage] Error:", error.message);
+    return { items: [], totalCount: 0, hasMore: false };
+  }
+
+  type RawRow = {
+    id: string;
+    title: string;
+    description?: string | null;
+    requirements?: string | null;
+    benefits?: string[] | null;
+    location?: string | null;
+    modality?: string | null;
+    employment_type?: string | null;
+    salary_min?: number | null;
+    salary_max?: number | null;
+    payment_frequency?: string | null;
+    is_promoted?: boolean | null;
+    category?: string | null;
+    created_at?: string;
+    zone?: string | null;
+    skills?: string[] | null;
+    company?:
+      | { company_name?: string | null; logo_url?: string | null }
+      | Array<{ company_name?: string | null; logo_url?: string | null }>
+      | null;
+  };
+
+  const rows = (data as unknown as RawRow[]) ?? [];
+  const items: VacancyItem[] = rows.map((vac) => {
+    const comp = Array.isArray(vac.company) ? vac.company[0] : vac.company;
+    const compName = comp?.company_name?.trim() || "Empresa";
+    const compLogo = comp?.logo_url || null;
+    const cleanCity = cleanCityName(vac.location || "");
+    const displayLocation =
+      vac.zone && cleanCity
+        ? `${vac.zone}, ${cleanCity}`
+        : vac.location || vac.zone || vac.modality || "Sin ubicación";
+
+    return {
+      id: vac.id,
+      title: vac.title,
+      companyName: compName,
+      companyLogo: compLogo,
+      location: displayLocation,
+      zone: vac.zone || "",
+      city: cleanCity,
+      employmentType: vac.employment_type || "Tiempo Completo",
+      formattedSalary: formatSalaryWithFrequency(
+        vac.salary_min,
+        vac.salary_max,
+        vac.payment_frequency
+      ),
+      isFeatured: Boolean(vac.is_promoted),
+      category: vac.category || "General",
+      createdAt: vac.created_at,
+      salary_min: Number(vac.salary_min) || null,
+      salary_max: Number(vac.salary_max) || null,
+      paymentFrequency: vac.payment_frequency || "mensual",
+      modality: vac.modality || "Presencial",
+      skills: vac.skills || [],
+      description: vac.description ?? null,
+      requirements: vac.requirements ?? null,
+      benefits: vac.benefits ?? [],
+    };
+  });
+
+  const totalCount = count ?? offset + items.length;
+  return {
+    items,
+    totalCount,
+    hasMore: offset + items.length < totalCount,
+  };
+}
+
+export interface SearchCandidateVacanciesParams {
+  q?: string;
+  location?: string;
+  category?: string;
+  minMonthlySalary?: number;
+  employmentType?: string;
+  shiftSchedule?: string;
+  sort?: "recent" | "salary_desc";
+  limit?: number;
+}
+
+export interface SearchCandidateVacanciesResult {
+  items: VacancyItem[];
+  totalCount: number;
+}
+
+export async function searchCandidateVacancies(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  params: SearchCandidateVacanciesParams
+): Promise<SearchCandidateVacanciesResult> {
+  const q = params.q?.trim() || "";
+  const location = params.location?.trim() || "";
+  const category = params.category?.trim() || "";
+  const employmentType = params.employmentType?.trim() || "";
+  const shiftSchedule = params.shiftSchedule?.trim() || "";
+  const minMonthlySalary = Number(params.minMonthlySalary) || 0;
+  const sort = params.sort ?? "recent";
+  const limit = Math.min(60, Math.max(1, params.limit ?? 40));
+
+  let query = supabase
+    .from("vacancies")
+    .select(
+      `
+      id,
+      title,
+      description,
+      requirements,
+      benefits,
+      location,
+      modality,
+      employment_type,
+      shift_schedule,
+      salary_min,
+      salary_max,
+      payment_frequency,
+      is_promoted,
+      category,
+      company_id,
+      created_at,
+      status,
+      is_active,
+      zone,
+      skills,
+      company:company_profiles (
+        id,
+        company_name,
+        logo_url,
+        contact_phone
+      )
+    `
+    )
+    .eq("is_active", true)
+    .not("title", "ilike", "%QA E2E%")
+    .not("title", "ilike", "%Fase A%");
+
+  if (location) {
+    const locPattern = buildAccentTolerantIlike(location);
+    query = query.or(
+      `location.ilike.%${locPattern}%,zone.ilike.%${locPattern}%`
+    );
+  }
+  if (category) {
+    const catPattern = buildAccentTolerantIlike(category);
+    query = query.ilike("category", `%${catPattern}%`);
+  }
+  if (employmentType) {
+    const empPattern = buildAccentTolerantIlike(employmentType);
+    query = query.ilike("employment_type", `%${empPattern}%`);
+  }
+  if (shiftSchedule) {
+    const shiftPattern = buildAccentTolerantIlike(shiftSchedule);
+    query = query.ilike("shift_schedule", `%${shiftPattern}%`);
+  }
+  if (q) {
+    const qPattern = buildAccentTolerantIlike(q);
+    // Busca en columnas de vacante en BD (y si hay empresas coincidentes, también las incluye)
+    const { data: matchingCompanies } = await supabase
+      .from("company_profiles")
+      .select("id")
+      .ilike("company_name", `%${qPattern}%`)
+      .limit(25);
+
+    const companyIds = (matchingCompanies ?? []).map(
+      (row: { id: string }) => row.id
+    );
+    const orClauses = [
+      `title.ilike.%${qPattern}%`,
+      `category.ilike.%${qPattern}%`,
+      `zone.ilike.%${qPattern}%`,
+      `location.ilike.%${qPattern}%`,
+    ];
+    if (companyIds.length > 0) {
+      orClauses.push(`company_id.in.(${companyIds.join(",")})`);
+    }
+    query = query.or(orClauses.join(","));
+  }
+
+  const { data, error } = await query
+    .order("created_at", { ascending: false })
+    .limit(limit * 2);
+
+  if (error) {
+    console.error("[searchCandidateVacancies] Error:", error.message);
+    return { items: [], totalCount: 0 };
+  }
+
+  type RawSearchRow = {
+    id: string;
+    title: string;
+    description?: string | null;
+    requirements?: string | null;
+    benefits?: string[] | null;
+    location?: string | null;
+    modality?: string | null;
+    employment_type?: string | null;
+    shift_schedule?: string | null;
+    salary_min?: number | null;
+    salary_max?: number | null;
+    payment_frequency?: string | null;
+    is_promoted?: boolean | null;
+    category?: string | null;
+    company_id?: string;
+    created_at?: string;
+    zone?: string | null;
+    skills?: string[] | null;
+    company?:
+      | { id?: string; company_name?: string | null; logo_url?: string | null }
+      | Array<{ id?: string; company_name?: string | null; logo_url?: string | null }>
+      | null;
+  };
+
+  const normalizedQ = normalizeSearchTerm(q);
+  const normalizedLoc = normalizeSearchTerm(location);
+  const rows = (data as unknown as RawSearchRow[]) ?? [];
+
+  const filtered = rows
+    .map((vac) => {
+      const comp = Array.isArray(vac.company) ? vac.company[0] : vac.company;
+      const compName = comp?.company_name?.trim() || "Empresa";
+      const compLogo = comp?.logo_url || null;
+      const cleanCity = cleanCityName(vac.location || "");
+      const displayLocation =
+        vac.zone && cleanCity
+          ? `${vac.zone}, ${cleanCity}`
+          : vac.location || vac.zone || vac.modality || "Sin ubicación";
+
+      const resolvedCoords =
+        getCoordsForZone(`${cleanCity} - ${vac.zone || ""}`) ||
+        getCoordsForZone(vac.zone || "") ||
+        getCoordsForZone(cleanCity) ||
+        GEO_CONFIG[cleanCity]?.coords ||
+        null;
+
+      const monthlyReference = toMonthlySalary(
+        vac.salary_max ?? vac.salary_min,
+        vac.payment_frequency
+      );
+
+      const item: VacancyItem = {
+        id: vac.id,
+        companyId: vac.company_id || comp?.id,
+        title: vac.title,
+        companyName: compName,
+        companyLogo: compLogo,
+        location: displayLocation,
+        zone: vac.zone || "",
+        city: cleanCity,
+        lat: resolvedCoords?.lat ?? null,
+        lng: resolvedCoords?.lng ?? null,
+        employmentType: vac.employment_type || "Tiempo Completo",
+        formattedSalary: formatSalaryWithFrequency(
+          vac.salary_min,
+          vac.salary_max,
+          vac.payment_frequency
+        ),
+        isFeatured: Boolean(vac.is_promoted),
+        category: vac.category || "General",
+        createdAt: vac.created_at,
+        salary_min: Number(vac.salary_min) || null,
+        salary_max: Number(vac.salary_max) || null,
+        paymentFrequency: vac.payment_frequency || "mensual",
+        modality: vac.modality || "Presencial",
+        skills: vac.skills || [],
+        description: vac.description ?? null,
+        requirements: vac.requirements ?? null,
+        benefits: vac.benefits ?? [],
+      };
+
+      return { item, monthlyReference };
+    })
+    .filter(({ item, monthlyReference }) => {
+      if (minMonthlySalary > 0 && monthlyReference < minMonthlySalary) {
+        return false;
+      }
+      if (normalizedQ) {
+        const haystack = normalizeSearchTerm(
+          [item.title, item.companyName, item.category, item.zone, item.location]
+            .filter(Boolean)
+            .join(" ")
+        );
+        if (!haystack.includes(normalizedQ)) return false;
+      }
+      if (normalizedLoc) {
+        const locHaystack = normalizeSearchTerm(
+          [item.location, item.zone, item.city].filter(Boolean).join(" ")
+        );
+        if (!locHaystack.includes(normalizedLoc)) return false;
+      }
+      return true;
+    });
+
+  if (sort === "salary_desc") {
+    filtered.sort((a, b) => b.monthlyReference - a.monthlyReference);
+  }
+
+  const items = filtered.slice(0, limit).map((entry) => entry.item);
+  return {
+    items,
+    totalCount: filtered.length,
+  };
+}
 
 export interface CandidateDashboardData {
   profile: {
@@ -156,6 +588,8 @@ export interface CandidateDashboardData {
   }
   featuredVacancies: VacancyItem[]
   nearbyVacancies: VacancyItem[]
+  totalVacanciesCount?: number
+  hasMoreVacancies?: boolean
   savedVacancyIds?: string[]
   pendingContractsCount: number
   activeEmployment: ActiveEmploymentData | null
@@ -303,7 +737,10 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
           id,
           title,
           location,
+          zone,
           modality,
+          is_active,
+          preferred_contact_method,
           skills,
           salary_min,
           salary_max,
@@ -387,7 +824,10 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
       id: string;
       title: string;
       location: string | null;
+      zone?: string | null;
       modality: string;
+      is_active?: boolean | null;
+      preferred_contact_method?: string | null;
       skills: string[] | null;
       salary_min: number | null;
       salary_max: number | null;
@@ -719,10 +1159,15 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
     company?: EmbeddedCompanyProfile | EmbeddedCompanyProfile[] | null;
   }
 
-  // 5. Fetch ALL active vacancies with embedded company profile directly
-  const { data: rawVacancies, error: vacErr } = await supabase
+  // 5. Fetch first page of active vacancies only (paginated for infinite scroll)
+  const {
+    data: rawVacancies,
+    count: totalActiveVacanciesCount,
+    error: vacErr,
+  } = await supabase
     .from("vacancies")
-    .select(`
+    .select(
+      `
       id,
       title,
       description,
@@ -748,10 +1193,14 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
         logo_url,
         contact_phone
       )
-    `)
-    .or("is_active.eq.true,status.eq.Activa,status.eq.activa,status.eq.published,status.eq.Publicada")
+    `,
+      { count: "exact" }
+    )
+    .eq("is_active", true)
+    .not("title", "ilike", "%QA E2E%")
+    .not("title", "ilike", "%Fase A%")
     .order("created_at", { ascending: false })
-    .limit(50);
+    .range(0, VACANCY_FEED_PAGE_SIZE - 1);
 
   if (vacErr) {
     console.error("[getCandidateDashboardData] Error fetching vacancies:", vacErr.message || vacErr);
@@ -853,6 +1302,7 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
       vacancy_id: vacancy?.id || app.vacancy_id || "",
       position: vacancy?.title || "Posición",
       location: vacancy?.location || vacancy?.modality || "Remoto",
+      zone: vacancy?.zone || "",
       company: companyName,
       companyInitials,
       logoUrl,
@@ -865,6 +1315,8 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
       salary_min: vacancy?.salary_min ?? null,
       salary_max: vacancy?.salary_max ?? null,
       companyPhone,
+      vacancyIsActive: vacancy?.is_active ?? true,
+      preferredContactMethod: vacancy?.preferred_contact_method ?? null,
       interviewDetails,
       contract: matchedContract,
     }
@@ -891,18 +1343,13 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
     const compName = comp?.company_name || "Empresa";
     const compLogo = comp?.logo_url || null;
 
-    let formattedSalary = ""
-    const min = Number(vac.salary_min)
-    const max = Number(vac.salary_max)
-    if (min && max) {
-      formattedSalary = `$${min.toLocaleString()} - $${max.toLocaleString()} MXN`
-    } else if (min) {
-      formattedSalary = `Desde $${min.toLocaleString()} MXN`
-    } else if (max) {
-      formattedSalary = `Hasta $${max.toLocaleString()} MXN`
-    } else {
-      formattedSalary = "Sueldo no especificado"
-    }
+    const min = Number(vac.salary_min);
+    const max = Number(vac.salary_max);
+    const formattedSalary = formatSalaryWithFrequency(
+      vac.salary_min,
+      vac.salary_max,
+      vac.payment_frequency
+    );
 
     const cleanCity = cleanCityName(vac.location || "");
     const displayLocation = vac.zone && cleanCity
@@ -1048,6 +1495,9 @@ export async function getCandidateDashboardData(): Promise<CandidateDashboardDat
     },
     featuredVacancies,
     nearbyVacancies,
+    totalVacanciesCount: totalActiveVacanciesCount ?? nearbyVacancies.length,
+    hasMoreVacancies:
+      nearbyVacancies.length < (totalActiveVacanciesCount ?? nearbyVacancies.length),
     savedVacancyIds,
     pendingContractsCount,
     activeEmployment,

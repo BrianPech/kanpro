@@ -2,20 +2,24 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowRight01Icon,
-  Briefcase01Icon,
-  File01Icon,
-  FilterHorizontalIcon,
-  Location01Icon,
-  Settings01Icon,
-  Shield01Icon,
-  UserCircleIcon,
-} from "@hugeicons/core-free-icons";
+  Bell,
+  Bookmark,
+  ChevronRight,
+  FileText,
+  Lock,
+  LogOut,
+  MapPin,
+  Pencil,
+  Phone,
+  SlidersHorizontal,
+} from "@/components/ui/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 import {
   candidateProfileService,
   formatCandidateAddress,
@@ -23,55 +27,10 @@ import {
   type CandidateProfileData,
 } from "../services/candidate-profile";
 
-type HugeIconType = typeof Location01Icon;
-
-interface ProfileNavigationCardProps {
-  href: string;
-  icon: HugeIconType;
-  title: string;
-  description: React.ReactNode;
-}
-
-function ProfileNavigationCard({
-  href,
-  icon,
-  title,
-  description,
-}: ProfileNavigationCardProps) {
-  return (
-    <Link
-      href={href}
-      className="group flex min-h-[100px] w-full items-center gap-4 rounded-[16px] border border-border bg-background p-6 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <div
-        className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-muted text-foreground"
-        aria-hidden="true"
-      >
-        <HugeiconsIcon icon={icon} size={24} strokeWidth={1.75} />
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-2 break-words">
-        <p className="text-[16px] font-normal leading-[22px] text-foreground">
-          {title}
-        </p>
-        <div className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-          {description}
-        </div>
-      </div>
-
-      <HugeiconsIcon
-        icon={ArrowRight01Icon}
-        size={24}
-        strokeWidth={1.75}
-        aria-hidden="true"
-        className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
-      />
-    </Link>
-  );
-}
-
 export function CandidateSettingsView() {
-  const [profile, setProfile] = React.useState<CandidateProfileData | null>(null);
+  const [profile, setProfile] = React.useState<CandidateProfileData | null>(
+    null
+  );
   const [fallbackEmail, setFallbackEmail] = React.useState<string>("");
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -102,7 +61,9 @@ export function CandidateSettingsView() {
       } catch (err) {
         console.error("Error loading candidate profile:", err);
         if (active) {
-          setLoadError("No pudimos cargar tu información. Intenta recargar la página.");
+          setLoadError(
+            "No pudimos cargar tu información. Intenta recargar la página."
+          );
         }
       } finally {
         if (active) setIsLoading(false);
@@ -115,320 +76,341 @@ export function CandidateSettingsView() {
     };
   }, []);
 
-  const displayName = profile?.full_name?.trim() || "Candidato";
+  const displayName = profile?.full_name?.trim() || "Tu nombre";
   const displayEmail = profile?.email?.trim() || fallbackEmail;
-  // shortcut: profiles table has no username column yet; derive handle from email local-part until username is added
-  const displayHandle = displayEmail.includes("@")
-    ? `@${displayEmail.split("@")[0]}`
-    : null;
   const initials = getCandidateInitials(profile?.full_name, displayEmail);
+  const phoneValue = profile?.whatsapp_number?.trim() || "";
   const address = formatCandidateAddress(profile);
+  const locationValue = [address.line1, address.line2]
+    .filter(Boolean)
+    .join(", ");
+
+  const handleLogout = () => {
+    window.location.href = "/auth/logout";
+  };
+
+  if (isLoading) {
+    return (
+      <div
+        aria-busy="true"
+        aria-label="Cargando perfil"
+        className="w-full max-w-md mx-auto flex flex-col gap-6 pb-8"
+      >
+        <div className="flex flex-col items-center gap-3 pt-2">
+          <Skeleton className="size-24 rounded-full" />
+          <Skeleton className="h-7 w-44 rounded" />
+          <Skeleton className="h-4 w-52 rounded" />
+          <Skeleton className="h-5 w-20 rounded-full" />
+          <Skeleton className="h-12 w-full rounded-xl mt-1" />
+        </div>
+        <Skeleton className="h-48 w-full rounded-2xl" />
+        <Skeleton className="h-28 w-full rounded-2xl" />
+      </div>
+    );
+  }
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      {/* Encabezado (en móvil vive en la Top App Bar unificada junto a Configuración y Notificaciones) */}
-      <header className="hidden md:flex flex-col gap-2">
-        <h1 className="text-[28px] font-bold leading-[39px] text-foreground">
-          Mi perfil
-        </h1>
-        <p className="text-[16px] font-normal leading-[22px] text-muted-foreground">
-          Gestiona tu información y mantén tu perfil al día.
-        </p>
-      </header>
-
+    <div className="w-full max-w-md mx-auto flex flex-col gap-6 pb-8 font-sans">
       {loadError && (
         <div
           role="alert"
-          className="rounded-[16px] border border-destructive/30 bg-error px-4 py-3 text-[14px] leading-[19px] text-error-foreground"
+          className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
         >
           {loadError}
         </div>
       )}
 
-      {/* Card de identidad del candidato (móvil 218:384 + desktop 437:12335) */}
-      {isLoading ? (
-        <div
-          aria-busy="true"
-          aria-label="Cargando perfil"
-          className="flex min-h-[100px] w-full items-center gap-6 rounded-[16px] border border-border bg-background p-6"
-        >
-          <Skeleton className="size-[80px] shrink-0 rounded-full" />
-          <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-7 w-48" />
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-5 w-56" />
-          </div>
-          <div className="hidden w-[264px] shrink-0 flex-col gap-2 md:flex">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-4 w-48" />
-          </div>
+      {/* Bloque superior centrado: Avatar, Nombre, Correo, Rol y Editar perfil */}
+      <section className="flex flex-col items-center text-center gap-4 pt-1">
+        <Avatar className="size-24 rounded-full ring-4 ring-background border border-border/70 shrink-0 after:hidden">
+          {profile?.avatar_url ? (
+            <AvatarImage
+              src={profile.avatar_url}
+              alt={displayName}
+              className="object-cover"
+            />
+          ) : null}
+          <AvatarFallback className="rounded-full bg-primary/10 text-primary text-2xl font-semibold">
+            {initials}
+          </AvatarFallback>
+        </Avatar>
+
+        <div className="flex flex-col items-center gap-1.5 min-w-0 w-full">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground truncate max-w-full">
+            {displayName}
+          </h1>
+
+          {displayEmail && (
+            <p className="text-sm text-muted-foreground truncate max-w-full">
+              {displayEmail}
+            </p>
+          )}
+
+          <Badge
+            variant="secondary"
+            className="text-xs font-medium px-2.5 py-0.5 rounded-full"
+          >
+            Candidato
+          </Badge>
         </div>
-      ) : (
-        <Link
-          href="/dashboard/candidate/profile/edit"
-          className="group flex min-h-[100px] w-full items-center gap-3 rounded-[16px] border border-border bg-background p-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:gap-6 md:p-6"
+
+        <Button
+          nativeButton={false}
+          variant="outline"
+          render={<Link href="/dashboard/candidate/profile/edit" />}
+          className="h-12 md:h-10 w-full rounded-xl border-primary/25 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary cursor-pointer"
         >
-          <Avatar className="size-[64px] shrink-0 rounded-full after:hidden md:size-[80px]">
-            {profile?.avatar_url && (
-              <AvatarImage
-                src={profile.avatar_url}
-                alt={displayName}
-                className="object-cover"
-              />
-            )}
-            <AvatarFallback className="rounded-full bg-muted text-[22px] font-bold leading-none text-primary md:text-[28px] md:leading-[39px]">
-              {initials}
-            </AvatarFallback>
-          </Avatar>
-
-          <div className="flex min-w-0 flex-1 flex-col gap-1 md:gap-2">
-            <p className="text-[18px] font-semibold leading-[24px] text-foreground md:text-[20px] md:leading-[28px]">
-              {displayName}
-            </p>
-            {displayHandle && (
-              <p className="truncate text-[13px] font-normal leading-[18px] text-muted-foreground md:text-[14px] md:leading-[19px]">
-                {displayHandle}
-              </p>
-            )}
-            {displayEmail && (
-              <p className="truncate text-[13px] font-normal leading-[18px] text-muted-foreground md:text-[15px] md:leading-[22px] md:text-foreground">
-                {displayEmail}
-              </p>
-            )}
-            <span className="mt-1 inline-flex w-fit items-center rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold text-foreground md:hidden">
-              Editar datos
-            </span>
-          </div>
-
-          <div className="hidden w-[264px] shrink-0 flex-col gap-2 break-words md:flex">
-            <p className="text-[16px] font-normal leading-[22px] text-foreground">
-              Datos personales y fiscales
-            </p>
-            <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-              Nombre, contacto, CURP y RFC
-            </p>
-          </div>
-
-          <HugeiconsIcon
-            icon={ArrowRight01Icon}
-            size={24}
-            strokeWidth={1.75}
-            aria-hidden="true"
-            className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
-          />
-        </Link>
-      )}
-
-      {/* Vista móvil (Figma 218:384): sección Tu información en card agrupada */}
-      <section
-        aria-labelledby="perfil-movil-tu-informacion"
-        className="flex flex-col gap-4 md:hidden"
-      >
-        <h2
-          id="perfil-movil-tu-informacion"
-          className="text-[16px] font-normal leading-[22px] text-foreground"
-        >
-          Tu información
-        </h2>
-
-        <div className="divide-y divide-border overflow-hidden rounded-[16px] border border-border bg-background">
-          {[
-            {
-              href: "/dashboard/candidate/profile/edit",
-              icon: UserCircleIcon,
-              title: "Datos personales y fiscales",
-              subtitle: "Nombre, teléfono, nacimiento, CURP y RFC",
-            },
-            {
-              href: "/dashboard/candidate/profile/cv",
-              icon: File01Icon,
-              title: "Mi currículum",
-              subtitle: "Tu información profesional en texto",
-            },
-            {
-              href: "/dashboard/candidate/documents",
-              icon: File01Icon,
-              title: "Mis documentos",
-              subtitle: "CV en PDF y documentos de identidad",
-            },
-            {
-              href: "/dashboard/candidate/profile/preferences",
-              icon: FilterHorizontalIcon,
-              title: "Preferencias de empleo",
-              subtitle: "Puestos de interés, sueldo y modalidad",
-            },
-          ].map((row) => (
-            <Link
-              key={row.href}
-              href={row.href}
-              className="group flex min-h-[72px] w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              <HugeiconsIcon
-                icon={row.icon}
-                size={20}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="shrink-0 text-muted-foreground"
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <p className="text-[14px] font-semibold leading-[19px] text-foreground">
-                  {row.title}
-                </p>
-                <p className="text-[12px] font-medium leading-[17px] text-muted-foreground">
-                  {row.subtitle}
-                </p>
-              </div>
-              <HugeiconsIcon
-                icon={ArrowRight01Icon}
-                size={20}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
-              />
-            </Link>
-          ))}
-        </div>
+          <Pencil aria-hidden="true" className="size-4 shrink-0" />
+          <span>Editar perfil</span>
+        </Button>
       </section>
 
-      {/* Vista móvil: sección Cuenta y seguridad */}
+      {/* Sección 1: Mi perfil laboral */}
       <section
-        aria-labelledby="perfil-movil-cuenta"
-        className="flex flex-col gap-4 md:hidden"
+        aria-labelledby="candidate-career-heading"
+        className="space-y-2"
       >
         <h2
-          id="perfil-movil-cuenta"
-          className="text-[16px] font-normal leading-[22px] text-foreground"
+          id="candidate-career-heading"
+          className="text-xs font-semibold text-muted-foreground px-1"
         >
-          Cuenta y seguridad
+          Mi perfil laboral
         </h2>
-
-        <div className="overflow-hidden rounded-[16px] border border-border bg-background">
+        <div className="rounded-2xl border border-border bg-card divide-y divide-border/60 overflow-hidden">
           <Link
-            href="/dashboard/candidate/settings"
-            className="group flex min-h-[72px] w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            href="/dashboard/candidate/profile/cv"
+            className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <HugeiconsIcon
-              icon={Settings01Icon}
-              size={20}
-              strokeWidth={1.75}
+            <FileText
               aria-hidden="true"
-              className="shrink-0 text-muted-foreground"
+              className="size-4 text-muted-foreground shrink-0"
             />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <p className="text-[14px] font-semibold leading-[19px] text-foreground">
-                Configuración de cuenta
-              </p>
-              <p className="text-[12px] font-medium leading-[17px] text-muted-foreground">
-                Correo de acceso, contraseña y sesión
-              </p>
+            <div className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-foreground truncate">
+                Mi currículum
+              </span>
+              <span className="block text-xs text-muted-foreground truncate">
+                Experiencia, estudios y habilidades
+              </span>
             </div>
-            <HugeiconsIcon
-              icon={ArrowRight01Icon}
-              size={20}
-              strokeWidth={1.75}
+            <ChevronRight
               aria-hidden="true"
-              className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+          </Link>
+
+          <Link
+            href="/dashboard/candidate/documents"
+            className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <FileText
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-foreground truncate">
+                Mis documentos
+              </span>
+              <span className="block text-xs text-muted-foreground truncate">
+                CV en PDF y documentos de identidad
+              </span>
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+          </Link>
+
+          <Link
+            href="/dashboard/candidate/profile/saved"
+            className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <Bookmark
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-foreground truncate">
+                Vacantes guardadas
+              </span>
+              <span className="block text-xs text-muted-foreground truncate">
+                Ofertas que marcaste para después
+              </span>
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+          </Link>
+
+          <Link
+            href="/dashboard/candidate/profile/preferences"
+            className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <SlidersHorizontal
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-foreground truncate">
+                Preferencias de empleo
+              </span>
+              <span className="block text-xs text-muted-foreground truncate">
+                Puestos, zonas, sueldo y modalidad
+              </span>
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
             />
           </Link>
         </div>
       </section>
 
-      {/* Vista escritorio (Figma 437:12335): dos columnas */}
-      <div className="hidden w-full grid-cols-1 items-start gap-6 md:grid lg:grid-cols-2">
-        {/* Columna izquierda: Tu información */}
-        <section
-          aria-labelledby="perfil-tu-informacion"
-          className="flex min-w-0 flex-col gap-4"
+      {/* Sección 2: Contacto */}
+      <section
+        aria-labelledby="candidate-contact-heading"
+        className="space-y-2"
+      >
+        <h2
+          id="candidate-contact-heading"
+          className="text-xs font-semibold text-muted-foreground px-1"
         >
-          <h2
-            id="perfil-tu-informacion"
-            className="text-[20px] font-semibold leading-[28px] text-foreground"
+          Contacto
+        </h2>
+        <div className="rounded-2xl border border-border bg-card divide-y divide-border/60 overflow-hidden">
+          <Link
+            href="/dashboard/candidate/profile/edit"
+            className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            Tu información
-          </h2>
-
-          {isLoading ? (
-            <div className="flex min-h-[100px] w-full items-center gap-4 rounded-[16px] border border-border bg-background p-6">
-              <Skeleton className="size-[48px] shrink-0 rounded-[8px]" />
-              <div className="flex flex-1 flex-col gap-2">
-                <Skeleton className="h-5 w-28" />
-                <Skeleton className="h-4 w-56" />
-                <Skeleton className="h-4 w-48" />
-              </div>
-            </div>
-          ) : (
-            <ProfileNavigationCard
-              href="/dashboard/candidate/profile/edit"
-              icon={Location01Icon}
-              title="Ubicación"
-              description={
-                address.line1 || address.line2 ? (
-                  <>
-                    {address.line1 && <p>{address.line1}</p>}
-                    {address.line2 && <p>{address.line2}</p>}
-                  </>
-                ) : (
-                  <p>Agrega tu ciudad para recibir vacantes cercanas</p>
-                )
-              }
-            />
-          )}
-
-          <aside
-            aria-label="Información sobre datos recuperados de la INE"
-            className="flex w-full flex-col items-start gap-4 rounded-[16px] border border-border bg-background p-6"
-          >
-            <HugeiconsIcon
-              icon={Shield01Icon}
-              size={24}
-              strokeWidth={1.75}
+            <Phone
               aria-hidden="true"
-              className="shrink-0 text-foreground"
+              className={cn(
+                "size-4 shrink-0",
+                phoneValue ? "text-muted-foreground" : "text-primary"
+              )}
             />
-            <p className="text-[16px] font-normal leading-[22px] text-foreground">
-              Tus datos, en un solo lugar
-            </p>
-            <p className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-              Tu nombre, fecha de nacimiento y dirección se recuperaron de tu INE
-              durante el registro. Puedes revisarlos y corregirlos.
-            </p>
-          </aside>
-        </section>
+            <div className="min-w-0 flex-1">
+              <span className="block text-xs text-muted-foreground">
+                Teléfono / WhatsApp
+              </span>
+              {phoneValue ? (
+                <span className="block text-sm font-medium text-foreground truncate">
+                  {phoneValue}
+                </span>
+              ) : (
+                <span className="block text-sm font-semibold text-primary truncate">
+                  + Agregar número
+                </span>
+              )}
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+          </Link>
 
-        {/* Columna derecha: Tu información profesional */}
-        <section
-          aria-labelledby="perfil-info-profesional"
-          className="flex min-w-0 flex-col gap-4"
-        >
-          <h2
-            id="perfil-info-profesional"
-            className="text-[20px] font-semibold leading-[28px] text-foreground"
+          <Link
+            href="/dashboard/candidate/profile/edit"
+            className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            Tu información profesional
-          </h2>
+            <MapPin
+              aria-hidden="true"
+              className={cn(
+                "size-4 shrink-0",
+                locationValue ? "text-muted-foreground" : "text-primary"
+              )}
+            />
+            <div className="min-w-0 flex-1">
+              <span className="block text-xs text-muted-foreground">
+                Ubicación
+              </span>
+              {locationValue ? (
+                <span className="block text-sm font-medium text-foreground truncate">
+                  {locationValue}
+                </span>
+              ) : (
+                <span className="block text-sm font-semibold text-primary truncate">
+                  + Agregar ubicación
+                </span>
+              )}
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+          </Link>
+        </div>
+      </section>
 
-          <ProfileNavigationCard
-            href="/dashboard/candidate/profile/cv"
-            icon={Briefcase01Icon}
-            title="Mi currículum"
-            description="Experiencia, estudios y habilidades en texto"
-          />
+      {/* Sección 3: Cuenta */}
+      <section
+        aria-labelledby="candidate-account-heading"
+        className="space-y-2"
+      >
+        <h2
+          id="candidate-account-heading"
+          className="text-xs font-semibold text-muted-foreground px-1"
+        >
+          Cuenta
+        </h2>
+        <div className="rounded-2xl border border-border bg-card divide-y divide-border/60 overflow-hidden">
+          <Link
+            href="/dashboard/candidate/settings"
+            className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <Lock
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-foreground truncate">
+                Configuración y seguridad
+              </span>
+              <span className="block text-xs text-muted-foreground truncate">
+                Correo de acceso, contraseña y sesiones
+              </span>
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+          </Link>
 
-          <ProfileNavigationCard
-            href="/dashboard/candidate/documents"
-            icon={File01Icon}
-            title="Mis documentos"
-            description="Tu CV en PDF y documentos de identidad"
-          />
+          <Link
+            href="/dashboard/candidate/inbox"
+            className="w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left active:bg-muted sm:hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <Bell
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-foreground truncate">
+                Notificaciones
+              </span>
+              <span className="block text-xs text-muted-foreground truncate">
+                Tus avisos y alertas recientes
+              </span>
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground shrink-0"
+            />
+          </Link>
+        </div>
+      </section>
 
-          <ProfileNavigationCard
-            href="/dashboard/candidate/profile/preferences"
-            icon={FilterHorizontalIcon}
-            title="Preferencias de empleo"
-            description="Puestos, zonas, sueldo y modalidad"
-          />
-        </section>
-      </div>
+      {/* Abajo de todo: botón de cerrar sesión con fondo blanco consistente */}
+      <Button
+        type="button"
+        variant="outline"
+        onClick={handleLogout}
+        className="w-full min-h-12 rounded-xl bg-card border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+      >
+        <LogOut aria-hidden="true" className="size-4 shrink-0" />
+        <span>Cerrar sesión</span>
+      </Button>
     </div>
   );
 }

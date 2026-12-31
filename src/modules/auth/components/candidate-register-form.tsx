@@ -6,12 +6,11 @@ import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
-  ArrowRight01Icon,
   Briefcase01Icon,
   LockPasswordIcon,
   Mail01Icon,
+  Search01Icon,
   Tick02Icon,
-  UserAccountIcon,
   ViewIcon,
   ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
@@ -37,14 +36,14 @@ const INTENT_OPTIONS = [
   {
     value: "job_seeker" as const,
     title: "Buscar empleo",
-    description: "Postúlate a vacantes (requiere INE)",
+    description: "Explora vacantes y postúlate en minutos",
     icon: Briefcase01Icon,
   },
   {
     value: "hire_services" as const,
     title: "Contratar servicios",
-    description: "Explora independientes sin INE",
-    icon: UserAccountIcon,
+    description: "Encuentra profesionales independientes",
+    icon: Search01Icon,
   },
 ] as const;
 
@@ -54,33 +53,35 @@ export function CandidateRegisterForm({
   const {
     register,
     handleSubmit,
+    handleGoogleSignUp,
     errors,
     isSubmitting,
+    isGoogleLoading,
     showPassword,
     setShowPassword,
-    watch,
+    passwordValue,
+    selectedIntent,
     setIntent,
   } = useCandidateRegisterForm(initialIntent);
 
-  const selectedIntent = watch("intent") ?? initialIntent;
   const isHireServices = selectedIntent === "hire_services";
-  const passwordValue = watch("password") ?? "";
+  const isBusy = isSubmitting || isGoogleLoading;
 
   const passwordRequirements = useMemo<PasswordRequirementItem[]>(
     () => [
       {
         id: "min-length",
-        label: "Al menos 8 caracteres",
+        label: "8+",
         met: passwordValue.length >= 8,
       },
       {
         id: "uppercase",
-        label: "Una letra mayúscula",
+        label: "Mayúscula",
         met: /[A-Z]/.test(passwordValue),
       },
       {
         id: "number",
-        label: "Un número",
+        label: "Número",
         met: /[0-9]/.test(passwordValue),
       },
     ],
@@ -88,38 +89,38 @@ export function CandidateRegisterForm({
   );
 
   return (
-    <div className="min-h-dvh w-full bg-background md:bg-muted/30 text-foreground flex flex-col items-center md:justify-between font-sans selection:bg-primary/20">
+    <div className="min-h-dvh w-full bg-background md:bg-muted/30 text-foreground flex flex-col font-sans selection:bg-primary/20">
       {/* Cabecera para tablet y escritorio */}
       <header className="hidden md:flex w-full items-center justify-between px-8 lg:px-12 py-5 shrink-0">
         <Link
           href="/"
-          aria-label="Kanpro - Ir al inicio"
-          className="inline-flex items-center gap-3 min-h-[48px] rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
+          aria-label="K'anPro - Ir al inicio"
+          className="inline-flex items-center gap-2.5 min-h-[48px] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
         >
           <Image
             src="/images/kanpro-mark-light.svg"
             alt=""
-            width={34}
-            height={38}
+            width={28}
+            height={32}
             priority
-            className="h-[38px] w-[34px] dark:hidden"
+            className="h-8 w-7 dark:hidden"
           />
           <Image
             src="/images/kanpro-mark-dark.svg"
             alt=""
-            width={34}
-            height={38}
+            width={28}
+            height={32}
             priority
-            className="hidden h-[38px] w-[34px] dark:block"
+            className="hidden h-8 w-7 dark:block"
           />
-          <span className="text-[22px] font-bold leading-none tracking-tight text-foreground">
-            Kanpro
+          <span className="text-xl font-bold leading-none tracking-tight text-foreground">
+            K&apos;anPro
           </span>
         </Link>
 
         <Link
           href="/register"
-          className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[8px] border border-control-border bg-background text-[14px] font-semibold leading-[20px] text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
+          className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-lg border border-control-border bg-background text-sm font-semibold text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
         >
           <HugeiconsIcon
             icon={ArrowLeft01Icon}
@@ -127,406 +128,467 @@ export function CandidateRegisterForm({
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          <span>Volver a elegir perfil</span>
+          <span>Volver</span>
         </Link>
       </header>
 
-      {/* Contenedor principal: mobile-first pixel-perfect en teléfono, tarjeta centrada en md+ */}
-      <main className="w-full flex-1 flex flex-col items-center md:justify-center md:px-6 md:py-8">
-        <div className="relative w-full max-w-[402px] md:max-w-[464px] flex-1 md:flex-none flex flex-col px-8 pb-[calc(2rem+env(safe-area-inset-bottom))] md:rounded-[16px] md:border md:border-border md:bg-card md:p-10 md:shadow-xs">
-          {/* Botón volver móvil (área táctil 48 × 48 px) */}
-          <Link
-            href="/register"
-            aria-label="Volver a empezar"
-            className="md:hidden absolute left-4 top-12 size-[48px] inline-flex items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
-          >
-            <HugeiconsIcon
-              icon={ArrowLeft01Icon}
-              size={20}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </Link>
+      {/* Contenedor único: 20px por lado en móvil, tarjeta centrada en md+ */}
+      <main className="w-full flex-1 flex flex-col items-center md:justify-center md:px-6 md:py-6">
+        <div className="w-full max-w-[464px] flex-1 md:flex-none flex flex-col px-5 pt-[env(safe-area-inset-top,0px)] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:rounded-2xl md:border md:border-border md:bg-card md:p-8 md:shadow-xs">
+          {/* Topbar móvil compacta: ‹ + [K] K'anPro en una línea */}
+          <div className="md:hidden relative flex items-center justify-center min-h-14 mb-4">
+            <Link
+              href="/register"
+              aria-label="Volver a elegir perfil"
+              className="absolute left-0 -ml-2 size-12 inline-flex items-center justify-center rounded-full text-foreground active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
+            >
+              <HugeiconsIcon
+                icon={ArrowLeft01Icon}
+                size={20}
+                strokeWidth={1.85}
+                aria-hidden="true"
+              />
+            </Link>
 
-          {/* Marca vertical (solo móvil; en md+ vive en la cabecera) */}
-          <div className="md:hidden pt-[72px] flex flex-col items-center justify-center gap-4 select-none">
-            <div className="relative h-[80px] w-[72px] shrink-0">
+            <Link
+              href="/"
+              aria-label="K'anPro - Ir al inicio"
+              className="inline-flex items-center gap-2 select-none"
+            >
               <Image
                 src="/images/kanpro-mark-light.svg"
                 alt=""
-                width={72}
-                height={80}
+                width={22}
+                height={24}
                 priority
-                className="h-[80px] w-[72px] dark:hidden"
+                className="h-6 w-[22px] dark:hidden"
               />
               <Image
                 src="/images/kanpro-mark-dark.svg"
                 alt=""
-                width={72}
-                height={80}
+                width={22}
+                height={24}
                 priority
-                className="hidden h-[80px] w-[72px] dark:block"
+                className="hidden h-6 w-[22px] dark:block"
               />
-            </div>
-            <span className="text-[28px] font-bold leading-[39px] tracking-normal text-foreground">
-              Kanpro
-            </span>
+              <span className="text-lg font-bold leading-none tracking-tight text-foreground">
+                K&apos;anPro
+              </span>
+            </Link>
           </div>
 
-          {/* Presentación */}
-          <header className="mt-[41px] md:mt-0 flex flex-col items-start gap-2 w-full">
-            <h1 className="text-[28px] md:text-[32px] font-bold leading-[39px] md:leading-[40px] tracking-normal text-foreground">
-              Crea tu cuenta
-            </h1>
-            <p className="text-[16px] font-normal leading-[22px] md:leading-[24px] text-muted-foreground">
-              {isHireServices ? (
-                "Explora y contrata profesionales independientes. Podrás activar tu perfil laboral después."
-              ) : (
-                <>
-                  Tu próximo empleo y tu vida laboral,
-                  <br className="md:hidden" /> en un solo lugar.
-                </>
-              )}
-            </p>
-          </header>
+          {/* Título sin subtítulo */}
+          <h1 className="text-[26px] md:text-[28px] font-bold leading-tight tracking-tight text-foreground">
+            Crea tu cuenta
+          </h1>
 
-          {/* Formulario de credenciales */}
+          {/* Formulario con aire bien repartido */}
           <form
             onSubmit={handleSubmit}
-            className="mt-[21px] md:mt-8 flex flex-col w-full"
+            className="mt-6 flex-1 flex flex-col gap-5 w-full"
             noValidate
           >
-            <div className="flex flex-col gap-6 w-full">
-              {/* Selector de intención: buscar empleo vs contratar servicios */}
-              <fieldset className="flex flex-col gap-2 w-full">
-                <legend className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground mb-1">
-                  ¿Cómo quieres usar Kanpro?
-                </legend>
-                <div
-                  role="radiogroup"
-                  aria-label="Tipo de uso en Kanpro"
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full"
-                >
-                  {INTENT_OPTIONS.map((option) => {
-                    const isSelected = selectedIntent === option.value;
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        onClick={() => setIntent(option.value)}
+            {/* Opciones apiladas con descripción (en pantallas bajas, 2 columnas) */}
+            <fieldset className="flex flex-col gap-2 w-full">
+              <legend className="text-sm font-medium leading-5 text-foreground mb-1">
+                ¿Qué quieres hacer?
+              </legend>
+              <div
+                role="radiogroup"
+                aria-label="¿Qué quieres hacer en K'anPro?"
+                className="grid grid-cols-1 [@media(max-height:700px)]:grid-cols-2 gap-2.5 w-full"
+              >
+                {INTENT_OPTIONS.map((option) => {
+                  const isSelected = selectedIntent === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      disabled={isBusy}
+                      onClick={() => setIntent(option.value)}
+                      className={cn(
+                        "relative flex items-center gap-3 min-h-[64px] w-full rounded-xl border px-3.5 py-3 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+                        isSelected
+                          ? "border-primary bg-primary/5 text-foreground"
+                          : "border-input bg-background text-foreground active:bg-muted/50"
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
                         className={cn(
-                          "relative flex items-start gap-3 min-h-[64px] w-full rounded-[8px] border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "size-9 rounded-lg flex items-center justify-center shrink-0 transition-colors",
                           isSelected
-                            ? "border-primary bg-primary/5 text-foreground"
-                            : "border-input bg-background text-foreground hover:bg-muted/40"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted text-muted-foreground"
                         )}
                       >
+                        <HugeiconsIcon
+                          icon={option.icon}
+                          size={18}
+                          strokeWidth={1.85}
+                        />
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5 pr-6">
+                        <span className="text-sm font-semibold leading-5 text-foreground">
+                          {option.title}
+                        </span>
+                        <span className="text-xs leading-4 text-muted-foreground [@media(max-height:700px)]:hidden">
+                          {option.description}
+                        </span>
+                      </span>
+                      {isSelected && (
                         <span
                           aria-hidden="true"
-                          className={cn(
-                            "mt-0.5 size-9 rounded-[8px] flex items-center justify-center shrink-0 transition-colors",
-                            isSelected
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-muted text-muted-foreground"
-                          )}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-primary"
                         >
                           <HugeiconsIcon
-                            icon={option.icon}
+                            icon={Tick02Icon}
                             size={18}
-                            strokeWidth={1.75}
+                            strokeWidth={2.4}
                           />
                         </span>
-                        <span className="flex flex-col gap-0.5 pr-5">
-                          <span className="text-[14px] font-semibold leading-[19px] text-foreground">
-                            {option.title}
-                          </span>
-                          <span className="text-[12px] font-normal leading-[16px] text-muted-foreground">
-                            {option.description}
-                          </span>
-                        </span>
-                        {isSelected && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute right-3 top-3 text-primary"
-                          >
-                            <HugeiconsIcon
-                              icon={Tick02Icon}
-                              size={16}
-                              strokeWidth={2.25}
-                            />
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-
-              {/* Nombre y apellido (solo al contratar servicios sin INE) */}
-              {isHireServices && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-                  <div className="flex flex-col gap-2 w-full">
-                    <Label
-                      htmlFor="firstName"
-                      className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground"
-                    >
-                      Nombre
-                    </Label>
-                    <Input
-                      id="firstName"
-                      type="text"
-                      autoComplete="given-name"
-                      placeholder="Tu nombre"
-                      aria-invalid={Boolean(errors.firstName)}
-                      aria-describedby={
-                        errors.firstName ? "firstName-error" : undefined
-                      }
-                      className="h-[56px] w-full rounded-[8px] border border-input bg-background px-4 text-[14px] font-normal leading-[19px] text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
-                      {...register("firstName")}
-                    />
-                    {errors.firstName?.message && (
-                      <p
-                        id="firstName-error"
-                        role="alert"
-                        className="flex items-center gap-1.5 text-[12px] font-medium leading-[17px] text-error-foreground"
-                      >
-                        <AlertCircle
-                          className="size-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>{errors.firstName.message}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col gap-2 w-full">
-                    <Label
-                      htmlFor="lastName"
-                      className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground"
-                    >
-                      Apellido
-                    </Label>
-                    <Input
-                      id="lastName"
-                      type="text"
-                      autoComplete="family-name"
-                      placeholder="Tu apellido"
-                      aria-invalid={Boolean(errors.lastName)}
-                      aria-describedby={
-                        errors.lastName ? "lastName-error" : undefined
-                      }
-                      className="h-[56px] w-full rounded-[8px] border border-input bg-background px-4 text-[14px] font-normal leading-[19px] text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
-                      {...register("lastName")}
-                    />
-                    {errors.lastName?.message && (
-                      <p
-                        id="lastName-error"
-                        role="alert"
-                        className="flex items-center gap-1.5 text-[12px] font-medium leading-[17px] text-error-foreground"
-                      >
-                        <AlertCircle
-                          className="size-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>{errors.lastName.message}</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-              {/* Correo electrónico */}
-              <div className="flex flex-col gap-2 w-full">
-                <Label
-                  htmlFor="email"
-                  className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground"
-                >
-                  Correo electrónico
-                </Label>
-                <div className="relative w-full">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground flex items-center justify-center"
-                  >
-                    <HugeiconsIcon
-                      icon={Mail01Icon}
-                      size={20}
-                      strokeWidth={1.75}
-                    />
-                  </span>
-                  <Input
-                    id="email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="tu@correo.com"
-                    aria-invalid={Boolean(errors.email)}
-                    aria-describedby={errors.email ? "email-error" : undefined}
-                    className="h-[56px] w-full rounded-[8px] border border-input bg-background pl-[51px] pr-4 text-[14px] md:text-[14px] font-normal leading-[19px] text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
-                    {...register("email")}
-                  />
-                </div>
-                {errors.email?.message && (
-                  <p
-                    id="email-error"
-                    role="alert"
-                    className="flex items-center gap-1.5 text-[12px] font-medium leading-[17px] text-error-foreground"
-                  >
-                    <AlertCircle
-                      className="size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{errors.email.message}</span>
-                  </p>
-                )}
+                      )}
+                    </button>
+                  );
+                })}
               </div>
+            </fieldset>
 
-              {/* Contraseña */}
-              <div className="flex flex-col gap-2 w-full">
-                <Label
-                  htmlFor="password"
-                  className="text-[12px] md:text-[14px] font-medium leading-[17px] md:leading-[20px] text-foreground"
-                >
-                  Contraseña
-                </Label>
-                <div className="relative w-full">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground flex items-center justify-center"
+            {/* Nombre y apellido (solo al contratar servicios) */}
+            {isHireServices && (
+              <div className="grid grid-cols-2 gap-2.5 w-full">
+                <div className="flex flex-col gap-1.5 w-full">
+                  <Label
+                    htmlFor="firstName"
+                    className="text-sm font-medium leading-5 text-foreground"
                   >
-                    <HugeiconsIcon
-                      icon={LockPasswordIcon}
-                      size={20}
-                      strokeWidth={1.75}
-                    />
-                  </span>
+                    Nombre
+                  </Label>
                   <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="new-password"
-                    placeholder="Crea una contraseña"
-                    aria-invalid={Boolean(errors.password)}
+                    id="firstName"
+                    type="text"
+                    autoComplete="given-name"
+                    placeholder="Tu nombre"
+                    disabled={isBusy}
+                    aria-invalid={Boolean(errors.firstName)}
                     aria-describedby={
-                      errors.password
-                        ? "password-error password-requirements"
-                        : "password-requirements"
+                      errors.firstName ? "firstName-error" : undefined
                     }
-                    className="h-[56px] w-full rounded-[8px] border border-input bg-background pl-[51px] pr-[56px] text-[14px] md:text-[14px] font-normal leading-[19px] text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
-                    {...register("password")}
+                    className="h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                    {...register("firstName")}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={
-                      showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
-                    }
-                    aria-pressed={showPassword}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 size-[48px] inline-flex items-center justify-center rounded-[8px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors cursor-pointer"
-                  >
-                    <HugeiconsIcon
-                      icon={showPassword ? ViewOffSlashIcon : ViewIcon}
-                      size={20}
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  </button>
+                  {errors.firstName?.message && (
+                    <p
+                      id="firstName-error"
+                      role="alert"
+                      className="flex items-center gap-1 text-xs font-medium text-destructive"
+                    >
+                      <AlertCircle
+                        className="size-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{errors.firstName.message}</span>
+                    </p>
+                  )}
                 </div>
-                {errors.password?.message && (
-                  <p
-                    id="password-error"
-                    role="alert"
-                    className="flex items-center gap-1.5 text-[12px] font-medium leading-[17px] text-error-foreground"
+
+                <div className="flex flex-col gap-1.5 w-full">
+                  <Label
+                    htmlFor="lastName"
+                    className="text-sm font-medium leading-5 text-foreground"
                   >
-                    <AlertCircle
-                      className="size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{errors.password.message}</span>
-                  </p>
-                )}
+                    Apellido
+                  </Label>
+                  <Input
+                    id="lastName"
+                    type="text"
+                    autoComplete="family-name"
+                    placeholder="Tu apellido"
+                    disabled={isBusy}
+                    aria-invalid={Boolean(errors.lastName)}
+                    aria-describedby={
+                      errors.lastName ? "lastName-error" : undefined
+                    }
+                    className="h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                    {...register("lastName")}
+                  />
+                  {errors.lastName?.message && (
+                    <p
+                      id="lastName-error"
+                      role="alert"
+                      className="flex items-center gap-1 text-xs font-medium text-destructive"
+                    >
+                      <AlertCircle
+                        className="size-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{errors.lastName.message}</span>
+                    </p>
+                  )}
+                </div>
               </div>
+            )}
+
+            {/* Correo */}
+            <div className="flex flex-col gap-1.5 w-full">
+              <Label
+                htmlFor="email"
+                className="text-sm font-medium leading-5 text-foreground"
+              >
+                Correo
+              </Label>
+              <div className="relative w-full">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground flex items-center justify-center"
+                >
+                  <HugeiconsIcon
+                    icon={Mail01Icon}
+                    size={18}
+                    strokeWidth={1.75}
+                  />
+                </span>
+                <Input
+                  id="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="tu@correo.com"
+                  disabled={isBusy}
+                  aria-invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? "email-error" : undefined}
+                  className="h-12 w-full rounded-xl border border-input bg-background pl-11 pr-3.5 text-base font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                  {...register("email")}
+                />
+              </div>
+              {errors.email?.message && (
+                <p
+                  id="email-error"
+                  role="alert"
+                  className="flex items-center gap-1.5 text-xs font-medium text-destructive"
+                >
+                  <AlertCircle
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{errors.email.message}</span>
+                </p>
+              )}
             </div>
 
-            {/* Requisitos de contraseña */}
-            <ul
-              id="password-requirements"
-              aria-label="Requisitos de contraseña"
-              className="mt-[22px] md:mt-5 flex flex-col gap-2 w-full"
-            >
-              {passwordRequirements.map((req) => (
-                <li
-                  key={req.id}
-                  className="flex items-center gap-4 min-h-[20px]"
+            {/* Contraseña */}
+            <div className="flex flex-col gap-1.5 w-full">
+              <Label
+                htmlFor="password"
+                className="text-sm font-medium leading-5 text-foreground"
+              >
+                Contraseña
+              </Label>
+              <div className="relative w-full">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground flex items-center justify-center"
                 >
-                  {req.met ? (
-                    <HugeiconsIcon
-                      icon={Tick02Icon}
-                      size={14}
-                      strokeWidth={2.25}
-                      aria-hidden="true"
-                      className="shrink-0 text-success-foreground"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="size-[6px] rounded-full bg-muted-foreground shrink-0"
-                    />
-                  )}
-                  <span
-                    className={cn(
-                      "text-[14px] leading-[19px] transition-colors",
-                      req.met
-                        ? "font-medium text-success-foreground"
-                        : "font-normal text-muted-foreground"
-                    )}
-                  >
-                    <span className="sr-only">
-                      {req.met ? "Cumplido: " : "Pendiente: "}
-                    </span>
-                    {req.label}
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            {/* Acción principal */}
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="mt-9 md:mt-8 h-[56px] w-full rounded-[8px] bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center gap-4 text-[14px] font-semibold leading-normal cursor-pointer transition-colors"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2
-                    className="size-5 animate-spin text-primary-foreground"
-                    aria-hidden="true"
-                  />
-                  <span>Creando cuenta...</span>
-                </>
-              ) : (
-                <>
                   <HugeiconsIcon
-                    icon={ArrowRight01Icon}
+                    icon={LockPasswordIcon}
+                    size={18}
+                    strokeWidth={1.75}
+                  />
+                </span>
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Crea una contraseña"
+                  disabled={isBusy}
+                  aria-invalid={Boolean(errors.password)}
+                  aria-describedby={
+                    errors.password
+                      ? "password-error password-requirements"
+                      : "password-requirements"
+                  }
+                  className="h-12 w-full rounded-xl border border-input bg-background pl-11 pr-12 text-base font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                  {...register("password")}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                  }
+                  aria-pressed={showPassword}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 size-12 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors cursor-pointer"
+                >
+                  <HugeiconsIcon
+                    icon={showPassword ? ViewOffSlashIcon : ViewIcon}
                     size={20}
-                    strokeWidth={2}
+                    strokeWidth={1.75}
                     aria-hidden="true"
                   />
-                  <span>{isHireServices ? "Crear cuenta" : "Continuar"}</span>
-                </>
+                </button>
+              </div>
+              {errors.password?.message && (
+                <p
+                  id="password-error"
+                  role="alert"
+                  className="flex items-center gap-1.5 text-xs font-medium text-destructive"
+                >
+                  <AlertCircle
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{errors.password.message}</span>
+                </p>
               )}
-            </Button>
 
-            {/* Acceso existente */}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 min-h-[48px] w-full">
-              <span className="text-[14px] font-normal leading-[19px] text-muted-foreground">
-                ¿Ya tienes una cuenta?
+              {/* Requisitos en una sola fila */}
+              <ul
+                id="password-requirements"
+                aria-label="Requisitos de contraseña"
+                className="pt-1 flex flex-wrap items-center gap-x-4 gap-y-1"
+              >
+                {passwordRequirements.map((req) => (
+                  <li
+                    key={req.id}
+                    className="inline-flex items-center gap-1.5 text-xs leading-4"
+                  >
+                    {req.met ? (
+                      <HugeiconsIcon
+                        icon={Tick02Icon}
+                        size={13}
+                        strokeWidth={2.5}
+                        aria-hidden="true"
+                        className="shrink-0 text-emerald-600 dark:text-emerald-400"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="size-2.5 rounded-full border border-muted-foreground/60 shrink-0"
+                      />
+                    )}
+                    <span
+                      className={cn(
+                        "transition-colors",
+                        req.met
+                          ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                          : "font-normal text-muted-foreground"
+                      )}
+                    >
+                      <span className="sr-only">
+                        {req.met ? "Cumplido: " : "Pendiente: "}
+                      </span>
+                      {req.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Acciones: Continuar + separador o + Google + Términos */}
+            <div className="flex flex-col gap-3.5 pt-1">
+              <Button
+                type="submit"
+                disabled={isBusy}
+                className="h-12 w-full rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground flex items-center justify-center gap-2 text-[15px] font-semibold cursor-pointer transition-colors"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2
+                      className="size-4 animate-spin text-primary-foreground"
+                      aria-hidden="true"
+                    />
+                    <span>Creando cuenta…</span>
+                  </>
+                ) : (
+                  <span>Continuar</span>
+                )}
+              </Button>
+
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-border" />
+                <span className="text-xs font-medium text-muted-foreground">
+                  o
+                </span>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isBusy}
+                onClick={handleGoogleSignUp}
+                className="h-12 w-full rounded-xl border-input bg-card hover:bg-muted/50 text-foreground flex items-center justify-center gap-2.5 text-[15px] font-medium cursor-pointer transition-colors"
+              >
+                {isGoogleLoading ? (
+                  <Loader2
+                    className="size-4 animate-spin text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="size-5 shrink-0"
+                  >
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.955 1.19 15.245 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                    />
+                  </svg>
+                )}
+                <span>
+                  {isGoogleLoading
+                    ? "Conectando con Google…"
+                    : "Continuar con Google"}
+                </span>
+              </Button>
+
+              <p className="text-center text-xs leading-4 text-muted-foreground pt-0.5">
+                Al continuar aceptas los{" "}
+                <Link
+                  href="/terms"
+                  className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+                >
+                  Términos
+                </Link>{" "}
+                y el{" "}
+                <Link
+                  href="/privacy"
+                  className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+                >
+                  Aviso de privacidad
+                </Link>
+                .
+              </p>
+            </div>
+
+            {/* Anclado al fondo en pantallas altas; desplazable con teclado abierto */}
+            <div className="mt-auto pt-6 flex items-center justify-center gap-1.5 min-h-12 w-full">
+              <span className="text-sm text-muted-foreground">
+                ¿Ya tienes cuenta?
               </span>
               <Link
                 href="/login"
-                className="inline-flex items-center justify-center min-h-[48px] px-1 text-[14px] font-semibold leading-normal text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-[6px] transition-colors"
+                className="inline-flex items-center justify-center min-h-12 px-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md transition-colors"
               >
-                Iniciar sesión
+                Entra
               </Link>
             </div>
           </form>
@@ -534,29 +596,27 @@ export function CandidateRegisterForm({
       </main>
 
       {/* Pie de página para tablet y escritorio */}
-      <footer className="hidden md:flex w-full min-h-[64px] items-center justify-between gap-4 px-8 lg:px-12 py-4 text-[13px] leading-[18px] shrink-0">
-        <p className="text-muted-foreground font-normal">
-          © 2026 Kanpro. México.
-        </p>
+      <footer className="hidden md:flex w-full min-h-[60px] items-center justify-between gap-4 px-8 lg:px-12 py-4 text-xs shrink-0">
+        <p className="text-muted-foreground">© 2026 K&apos;anPro. México.</p>
         <nav
           aria-label="Enlaces legales y soporte"
           className="flex items-center gap-6 font-medium text-link"
         >
           <Link
             href="/privacy"
-            className="inline-flex items-center min-h-[48px] hover:underline underline-offset-4 transition-colors"
+            className="inline-flex items-center min-h-10 hover:underline underline-offset-4 transition-colors"
           >
             Aviso de privacidad
           </Link>
           <Link
             href="/terms"
-            className="inline-flex items-center min-h-[48px] hover:underline underline-offset-4 transition-colors"
+            className="inline-flex items-center min-h-10 hover:underline underline-offset-4 transition-colors"
           >
             Términos
           </Link>
           <Link
             href="/contact"
-            className="inline-flex items-center min-h-[48px] hover:underline underline-offset-4 transition-colors"
+            className="inline-flex items-center min-h-10 hover:underline underline-offset-4 transition-colors"
           >
             Soporte
           </Link>

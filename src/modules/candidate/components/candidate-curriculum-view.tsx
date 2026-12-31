@@ -382,7 +382,7 @@ export function CandidateCurriculumView() {
 
   return (
     <div className="mx-auto flex w-full max-w-[680px] flex-col gap-6 pb-8">
-      <header className="flex flex-col gap-2">
+      <header className="sticky top-0 z-20 -mx-4 -mt-3 px-4 pt-3 pb-2 bg-background/95 backdrop-blur-md md:static md:mx-0 md:mt-0 md:p-0 md:bg-transparent flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <button
             type="button"

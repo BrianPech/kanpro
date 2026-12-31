@@ -284,10 +284,7 @@ export const authService = {
       validatedData.intent === "hire_services"
         ? `${validatedData.firstName ?? ""} ${validatedData.lastName ?? ""}`.trim()
         : undefined;
-    const redirectAfterAuth =
-      validatedData.intent === "hire_services"
-        ? "/dashboard/candidate"
-        : "/register/candidate/ine";
+    const redirectAfterAuth = "/dashboard/candidate";
 
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: validatedData.email,
@@ -488,7 +485,8 @@ export const authService = {
   async signInWithOAuth(
     provider: "google" | "linkedin_oidc",
     role?: UserRole,
-    redirectTo?: string
+    redirectTo?: string,
+    intent?: "job_seeker" | "hire_services"
   ): Promise<void> {
     const supabase = createClient();
     const origin =
@@ -496,9 +494,11 @@ export const authService = {
         ? window.location.origin
         : process.env.NEXT_PUBLIC_APP_URL || "";
 
-    const callbackUrl = `${origin}/auth/callback?role=${role || "candidate"}${
-      redirectTo ? `&redirectTo=${encodeURIComponent(redirectTo)}` : ""
-    }`;
+    const params = new URLSearchParams({ role: role || "candidate" });
+    if (redirectTo) params.set("redirectTo", redirectTo);
+    if (intent) params.set("intent", intent);
+
+    const callbackUrl = `${origin}/auth/callback?${params.toString()}`;
 
     const { error } = await supabase.auth.signInWithOAuth({
       provider,

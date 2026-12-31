@@ -89,7 +89,7 @@ export const VACANCY_PRESETS: VacancyPreset[] = [
     shift_schedule: "Vespertino (Tarde)",
     salary_min: 10000,
     salary_max: 15000,
-    payment_frequency: "semanal",
+    payment_frequency: "mensual",
     benefits: [
       "Prestaciones de Ley (IMSS, Infonavit, Aguinaldo)",
       "Propinas diarias / semanales",
