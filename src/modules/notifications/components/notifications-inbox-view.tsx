@@ -2,10 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowLeft01Icon,
   Briefcase01Icon,
   Calendar03Icon,
   Cancel01Icon,
@@ -27,19 +26,66 @@ import type { Notification } from "../services/notification-service";
 
 interface NotificationsInboxViewProps {
   userId: string;
+  audience?: "candidate" | "company";
+}
+
+function getDateGroupLabel(isoString: string, nowMs: number): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "Anteriores";
+
+  const now = new Date(nowMs);
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startItem = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate()
+  );
+  const diffDays = Math.round(
+    (startToday.getTime() - startItem.getTime()) / (1000 * 60 * 60 * 24)
+  );
+
+  if (diffDays <= 0) return "Hoy";
+  if (diffDays === 1) return "Ayer";
+  return date.toLocaleDateString("es-MX", {
+    day: "numeric",
+    month: "short",
+  });
 }
 
 export function NotificationsInboxView({
   userId,
+  audience,
 }: NotificationsInboxViewProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const { notifications, loading, unreadCount, markAsRead, markAllAsRead } =
     useNotifications(userId);
+  const isCompany =
+    audience === "company" || pathname.startsWith("/dashboard/company");
 
   const [filter, setFilter] = React.useState<"all" | "unread">("all");
   const [selectedNotice, setSelectedNotice] =
     React.useState<Notification | null>(null);
   const [nowMs] = React.useState(() => Date.now());
+
+  // Sincroniza conteos con la topbar móvil y escucha "Marcar todas como leídas"
+  React.useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("notifications-state-change", {
+        detail: { total: notifications.length, unreadCount },
+      })
+    );
+  }, [notifications.length, unreadCount]);
+
+  React.useEffect(() => {
+    const handleMarkAll = () => {
+      void markAllAsRead();
+    };
+    window.addEventListener("notifications-mark-all-read", handleMarkAll);
+    return () => {
+      window.removeEventListener("notifications-mark-all-read", handleMarkAll);
+    };
+  }, [markAllAsRead]);
 
   const filteredNotifications = React.useMemo(() => {
     if (filter === "unread") {
@@ -47,6 +93,20 @@ export function NotificationsInboxView({
     }
     return notifications;
   }, [notifications, filter]);
+
+  const groupedNotifications = React.useMemo(() => {
+    const groups: { label: string; items: Notification[] }[] = [];
+    for (const item of filteredNotifications) {
+      const label = getDateGroupLabel(item.created_at, nowMs);
+      const lastGroup = groups[groups.length - 1];
+      if (lastGroup && lastGroup.label === label) {
+        lastGroup.items.push(item);
+      } else {
+        groups.push({ label, items: [item] });
+      }
+    }
+    return groups;
+  }, [filteredNotifications, nowMs]);
 
   const getNotificationMeta = (item: Notification) => {
     switch (item.type) {
@@ -107,11 +167,11 @@ export function NotificationsInboxView({
       const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
       const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
-      if (diffMins < 1) return "Hace un momento";
-      if (diffMins < 60) return `Hace ${diffMins} min`;
-      if (diffHours < 24) return `Hace ${diffHours} h`;
+      if (diffMins < 1) return "Ahora";
+      if (diffMins < 60) return `${diffMins} m`;
+      if (diffHours < 24) return `${diffHours} h`;
       if (diffDays === 1) return "Ayer";
-      if (diffDays < 7) return `Hace ${diffDays} días`;
+      if (diffDays < 7) return `${diffDays} d`;
       return date.toLocaleDateString("es-MX", {
         month: "short",
         day: "numeric",
@@ -125,213 +185,251 @@ export function NotificationsInboxView({
     if (!item.is_read) {
       void markAsRead(item.id);
     }
-    if (item.type === "application_status") {
-      router.push("/dashboard/candidate/applications");
+
+    const basePath = isCompany ? "/dashboard/company" : "/dashboard/candidate";
+
+    if (item.type === "application_status" || item.type?.startsWith("application")) {
+      router.push(`${basePath}/applications`);
       return;
     }
     if (item.type === "vacancy" || item.type === "job_alert") {
-      router.push("/dashboard/candidate");
+      router.push(isCompany ? "/dashboard/company/vacancies" : "/dashboard/candidate");
       return;
     }
     if (item.type?.startsWith("contract")) {
-      router.push("/dashboard/candidate/contracts");
+      router.push(`${basePath}/contracts`);
       return;
     }
     if (item.type?.startsWith("payroll")) {
-      router.push("/dashboard/candidate/payroll");
+      router.push(`${basePath}/payroll`);
       return;
     }
     if (item.type?.startsWith("leave")) {
-      router.push("/dashboard/candidate/leaves");
+      router.push(`${basePath}/leaves`);
       return;
     }
     if (item.type?.startsWith("incident")) {
-      router.push("/dashboard/candidate/incidents");
+      router.push(`${basePath}/incidents`);
       return;
     }
     setSelectedNotice(item);
   };
 
+  const hasAnyNotifications = notifications.length > 0;
+
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5 pb-10">
-      {/* Presentación + acciones contextuales (en móvil evita duplicar el título de la Top App Bar) */}
-      <header className="flex items-center justify-between gap-3">
+    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4 pb-10">
+      {/* Encabezado: en empresa móvil vive en la topbar (‹ Notificaciones ✓ ⚙) */}
+      <header
+        className={cn(
+          "items-center justify-between gap-3",
+          isCompany ? "hidden md:flex" : "flex"
+        )}
+      >
         <div className="space-y-0.5 min-w-0">
-          <h1 className="hidden md:block text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Notificaciones
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            {unreadCount > 0
-              ? `${unreadCount} sin leer · Avisos de tu cuenta y empresa.`
-              : "Estás al día · Sin avisos pendientes."}
-          </p>
+          {unreadCount > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {unreadCount} sin leer
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => void markAllAsRead()}
-            disabled={unreadCount === 0}
-            aria-label="Marcar todas como leídas"
-            className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <HugeiconsIcon
-              icon={CheckmarkCircle02Icon}
-              size={22}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </button>
-          <Link
-            href="/dashboard/candidate/profile/preferences"
-            aria-label="Preferencias de alertas"
-            className="inline-flex size-12 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <HugeiconsIcon
-              icon={Settings01Icon}
-              size={22}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </Link>
+          {hasAnyNotifications && unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void markAllAsRead()}
+              aria-label="Marcar todas como leídas"
+              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <HugeiconsIcon
+                icon={CheckmarkCircle02Icon}
+                size={20}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          )}
+          {isCompany ? (
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("open-company-notification-settings")
+                )
+              }
+              aria-label="Preferencias de notificaciones"
+              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <HugeiconsIcon
+                icon={Settings01Icon}
+                size={20}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          ) : (
+            <Link
+              href="/dashboard/candidate/profile/preferences"
+              aria-label="Preferencias de alertas"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <HugeiconsIcon
+                icon={Settings01Icon}
+                size={20}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </Link>
+          )}
         </div>
       </header>
 
-      {/* M3 Segmented Button (unificado con Contratos y Permisos) */}
-      <div
-        role="tablist"
-        aria-label="Filtrar notificaciones"
-        className="grid grid-cols-2 gap-1 p-1 rounded-full bg-muted/50 border border-border"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === "all"}
-          onClick={() => setFilter("all")}
-          className={cn(
-            "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            filter === "all"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          )}
+      {/* Filtro compacto: solo se muestra cuando existe al menos una notificación */}
+      {!loading && hasAnyNotifications && (
+        <div
+          role="tablist"
+          aria-label="Filtrar notificaciones"
+          className="grid grid-cols-2 gap-1 p-0.5 rounded-full bg-muted/50 border border-border"
         >
-          <span>Todas</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === "all"}
+            onClick={() => setFilter("all")}
+            className={cn(
+              "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              filter === "all"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <span>Todas</span>
+          </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === "unread"}
-          onClick={() => setFilter("unread")}
-          className={cn(
-            "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            filter === "unread"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <span>Sin leer</span>
-          {unreadCount > 0 && (
-            <span
-              className={cn(
-                "text-[11px] font-bold px-1.5 py-0.5 rounded-full leading-none",
-                filter === "unread"
-                  ? "bg-primary-foreground/20 text-primary-foreground"
-                  : "bg-background text-muted-foreground"
-              )}
-            >
-              {unreadCount}
-            </span>
-          )}
-        </button>
-      </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === "unread"}
+            onClick={() => setFilter("unread")}
+            className={cn(
+              "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              filter === "unread"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <span>Sin leer</span>
+            {unreadCount > 0 && (
+              <span
+                className={cn(
+                  "text-[11px] font-bold px-1.5 py-0.5 rounded-full leading-none tabular-nums",
+                  filter === "unread"
+                    ? "bg-primary-foreground/20 text-primary-foreground"
+                    : "bg-background text-muted-foreground"
+                )}
+              >
+                {unreadCount}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
 
-      {/* Lista de avisos */}
-      <div className="flex flex-col gap-4">
+      {/* Lista agrupada por fecha o estado vacío centrado sin tarjeta */}
+      <div className="flex flex-col gap-5">
         {loading ? (
-          <div aria-busy="true" className="flex flex-col gap-4">
+          <div aria-busy="true" className="flex flex-col gap-3">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div
                 key={idx}
-                className="flex items-start gap-4 rounded-[16px] border border-border bg-background p-4"
+                className="flex items-start gap-3 rounded-2xl border border-border bg-background p-3.5"
               >
-                <Skeleton className="size-6 shrink-0 rounded-full" />
+                <Skeleton className="mt-1.5 size-2 shrink-0 rounded-full" />
                 <div className="flex flex-1 flex-col gap-2">
-                  <Skeleton className="h-5 w-2/3 rounded" />
-                  <Skeleton className="h-4 w-full rounded" />
-                  <Skeleton className="h-3.5 w-1/2 rounded" />
+                  <Skeleton className="h-4 w-2/3 rounded" />
+                  <Skeleton className="h-3.5 w-full rounded" />
                 </div>
               </div>
             ))}
           </div>
-        ) : filteredNotifications.length > 0 ? (
-          filteredNotifications.map((item) => {
-            const meta = getNotificationMeta(item);
-            const isUnread = !item.is_read;
+        ) : groupedNotifications.length > 0 ? (
+          groupedNotifications.map((group) => (
+            <section key={group.label} className="flex flex-col gap-1.5">
+              <h2 className="px-1 text-xs font-semibold text-muted-foreground">
+                {group.label}
+              </h2>
+              <div className="flex flex-col divide-y divide-border/60 rounded-2xl border border-border/70 bg-card overflow-hidden">
+                {group.items.map((item) => {
+                  const isUnread = !item.is_read;
 
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleOpenNotification(item)}
-                className={cn(
-                  "flex w-full cursor-pointer items-start gap-4 rounded-[16px] border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  isUnread
-                    ? "border-primary bg-muted hover:bg-muted/80"
-                    : "border-input bg-background hover:bg-muted/30"
-                )}
-              >
-                <HugeiconsIcon
-                  icon={meta.icon}
-                  size={24}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                  className={cn(
-                    "mt-0.5 shrink-0",
-                    isUnread ? "text-primary" : "text-foreground"
-                  )}
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-2 break-words">
-                  <p className="text-[16px] font-semibold leading-[22px] text-foreground">
-                    {item.title}
-                  </p>
-                  <p className="text-[14px] font-normal leading-[19px] text-foreground">
-                    {item.description}
-                  </p>
-                  <div className="flex items-center justify-between gap-2 text-[12px] font-medium leading-[17px]">
-                    <span className="text-foreground">
-                      {meta.tag} · {formatTime(item.created_at)}
-                    </span>
-                    <span
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleOpenNotification(item)}
                       className={cn(
-                        "shrink-0 whitespace-nowrap",
-                        isUnread ? "text-primary" : "text-foreground"
+                        "flex w-full min-h-[64px] cursor-pointer items-start gap-3 px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        isUnread
+                          ? "bg-primary/[0.06] active:bg-primary/10"
+                          : "bg-transparent active:bg-muted/60"
                       )}
                     >
-                      {isUnread ? "Sin leer" : "Leída"}
-                    </span>
-                  </div>
-                </div>
-              </button>
-            );
-          })
+                      <span
+                        aria-label={isUnread ? "Sin leer" : "Leída"}
+                        className={cn(
+                          "mt-1.5 size-2 shrink-0 rounded-full",
+                          isUnread
+                            ? "bg-primary"
+                            : "border border-muted-foreground/45 bg-transparent"
+                        )}
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5 break-words">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p
+                            className={cn(
+                              "text-sm leading-5 text-foreground truncate",
+                              isUnread ? "font-semibold" : "font-medium"
+                            )}
+                          >
+                            {item.title}
+                          </p>
+                          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                            {formatTime(item.created_at)}
+                          </span>
+                        </div>
+                        <p className="text-xs leading-4 text-muted-foreground line-clamp-2">
+                          {item.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))
         ) : (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-[16px] border border-border bg-background px-6 py-10 text-center">
+          <div className="flex min-h-[52dvh] flex-col items-center justify-center gap-2.5 px-6 py-12 text-center">
             <HugeiconsIcon
               icon={Notification02Icon}
               size={32}
-              strokeWidth={1.75}
+              strokeWidth={1.6}
               aria-hidden="true"
-              className="text-muted-foreground"
+              className="text-muted-foreground/70"
             />
-            <h2 className="text-[16px] font-semibold text-foreground">
-              {filter === "unread"
-                ? "No tienes notificaciones sin leer"
-                : "Aún no tienes notificaciones"}
+            <h2 className="text-base font-semibold text-foreground">
+              {filter === "unread" && hasAnyNotifications
+                ? "Sin notificaciones sin leer"
+                : "Sin notificaciones"}
             </h2>
-            <p className="max-w-[320px] text-[14px] leading-[19px] text-muted-foreground">
-              {filter === "unread"
-                ? "Estás al día con tus avisos y alertas."
-                : "Te avisaremos cuando haya novedades en tus postulaciones o nuevas vacantes."}
+            <p className="max-w-[300px] text-sm leading-5 text-muted-foreground">
+              {filter === "unread" && hasAnyNotifications
+                ? "Ya revisaste todos tus avisos."
+                : isCompany
+                  ? "Te avisaremos de postulaciones, solicitudes y contratos por vencer."
+                  : "Te avisaremos cuando haya novedades en tus postulaciones o nuevas vacantes."}
             </p>
           </div>
         )}
@@ -379,24 +477,28 @@ export function NotificationsInboxView({
                 <p className="text-[16px] leading-[22px] text-foreground">
                   {selectedNotice.description}
                 </p>
-                <p className="text-[14px] leading-[19px] text-muted-foreground">
-                  Explora las vacantes, guarda las que te interesen y revisa tus
-                  procesos desde Postulaciones.
-                </p>
+                {!isCompany && (
+                  <p className="text-[14px] leading-[19px] text-muted-foreground">
+                    Explora las vacantes, guarda las que te interesen y revisa
+                    tus procesos desde Postulaciones.
+                  </p>
+                )}
               </div>
 
               <Link
-                href="/dashboard/candidate"
+                href={isCompany ? "/dashboard/company" : "/dashboard/candidate"}
                 onClick={() => setSelectedNotice(null)}
-                className="mt-2 inline-flex min-h-[56px] w-full items-center justify-center gap-3 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="mt-2 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <HugeiconsIcon
-                  icon={Search01Icon}
-                  size={20}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-                <span>Explorar vacantes</span>
+                {!isCompany && (
+                  <HugeiconsIcon
+                    icon={Search01Icon}
+                    size={20}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{isCompany ? "Ir al inicio" : "Explorar vacantes"}</span>
               </Link>
             </>
           )}

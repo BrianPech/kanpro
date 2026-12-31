@@ -103,6 +103,7 @@ import {
 import { CompanyStatusBadge } from "./shared/company-status-badge";
 import { AttentionBanner } from "./shared/attention-banner";
 import { MobilePayrollView } from "./payroll/mobile-payroll-view";
+import { CompanyPacOnboardingCard } from "./company-pac-onboarding-card";
 
 interface PayrollViewProps {
   payrollSummary?: PayrollPeriodSummary;
@@ -1202,6 +1203,12 @@ export function PayrollView({
               <HugeiconsIcon icon={Analytics01Icon} size={18} strokeWidth={1.8} className="shrink-0" />
               <span>Pólizas y Cumplimiento</span>
             </TabsTrigger>
+            <TabsTrigger
+              value="configuracion"
+              className="flex-none min-h-11 sm:min-h-10 rounded-none border-none px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground data-active:font-semibold group-data-horizontal/tabs:after:bottom-0 after:h-[2px] after:bg-foreground gap-2"
+            >
+              <span>Configuración</span>
+            </TabsTrigger>
           </TabsList>
         </div>
 
@@ -1275,6 +1282,17 @@ export function PayrollView({
             periodName={periodName}
             periodEndDate={endDate}
             fiscalBundle={fiscalBundle}
+          />
+        </TabsContent>
+
+        <TabsContent value="configuracion" className="mt-0">
+          <CompanyPacOnboardingCard
+            legalName={companyFiscal?.legalName || companyName || ""}
+            companyName={companyName || ""}
+            fiscalRegimeCode="601"
+            fiscalZip={
+              companyFiscal?.fiscalAddress?.match(/\b\d{5}\b/)?.[0] || ""
+            }
           />
         </TabsContent>
       </Tabs>

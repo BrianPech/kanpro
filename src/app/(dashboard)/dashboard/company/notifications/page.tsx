@@ -15,5 +15,5 @@ export default async function CompanyNotificationsPage() {
     redirect("/login");
   }
 
-  return <NotificationsInboxView userId={user.id} />;
+  return <NotificationsInboxView userId={user.id} audience="company" />;
 }

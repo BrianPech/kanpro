@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Avatar,
@@ -103,6 +104,54 @@ export function CompanyTopbarUser({
   };
 
   const initials = getInitials(userData.name);
+
+  // En la topbar móvil el avatar lleva directo al perfil del usuario
+  if (!isSidebar) {
+    return (
+      <Link
+        href="/dashboard/company/account"
+        aria-label={`Mi perfil: ${userData.name}`}
+        className={cn(
+          showName
+            ? "flex items-center gap-2 rounded-[12px] pr-2 hover:bg-accent transition-colors cursor-pointer shrink-0 select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            : "relative inline-flex size-12 md:size-9 items-center justify-center rounded-full active:bg-muted focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none transition-colors cursor-pointer shrink-0 select-none",
+          className
+        )}
+      >
+        <Avatar
+          className={
+            showName
+              ? "size-[44px] rounded-[12px] shrink-0 after:hidden"
+              : "size-8 rounded-full ring-1.5 ring-border/80 after:hidden"
+          }
+        >
+          {userData.avatar && (
+            <AvatarImage
+              src={userData.avatar}
+              alt=""
+              className={
+                showName ? "rounded-[12px] object-cover" : "object-cover"
+              }
+            />
+          )}
+          <AvatarFallback
+            className={
+              showName
+                ? "rounded-[12px] bg-sidebar-accent text-link font-bold text-[15px]"
+                : "bg-primary/10 text-primary font-extrabold text-[11px]"
+            }
+          >
+            {initials}
+          </AvatarFallback>
+        </Avatar>
+        {showName && (
+          <span className="hidden sm:inline text-[14px] font-medium leading-[19px] text-foreground whitespace-nowrap">
+            {userData.name}
+          </span>
+        )}
+      </Link>
+    );
+  }
 
   return (
     <>

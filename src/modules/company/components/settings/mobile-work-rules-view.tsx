@@ -201,7 +201,7 @@ export function MobileWorkRulesView({
           >
             <SelectTrigger
               aria-label="Seleccionar plantilla de reglas"
-              className="h-9 w-auto border-0 shadow-none bg-transparent px-1 gap-1.5 text-sm font-normal text-muted-foreground focus-visible:ring-0 cursor-pointer"
+              className="h-12 data-[size=default]:h-12 w-auto border-0 shadow-none bg-transparent px-1 gap-1.5 text-sm font-normal text-muted-foreground focus-visible:ring-0 cursor-pointer"
             >
               <SelectValue>{activePresetLabel}</SelectValue>
             </SelectTrigger>

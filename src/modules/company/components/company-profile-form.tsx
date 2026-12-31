@@ -726,10 +726,12 @@ export function CompanyProfileForm({
             ) : (
               <Link
                 href="/dashboard/company/verification"
-                className="inline-flex items-center gap-1.5 rounded-full bg-warning text-warning-foreground px-3 py-1 text-xs font-medium hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex min-h-12 items-center justify-center px-2 -my-2 rounded-full hover:opacity-90 active:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span>Sin verificar</span>
-                <ExternalLink aria-hidden="true" className="size-3" />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-warning text-warning-foreground px-3 py-1 text-xs font-medium">
+                  <span>Sin verificar</span>
+                  <ExternalLink aria-hidden="true" className="size-3" />
+                </span>
               </Link>
             )}
           </div>

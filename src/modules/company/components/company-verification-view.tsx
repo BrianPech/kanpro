@@ -2,7 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ExternalLink, FileText, Trash2 } from "@/components/ui/icons";
+import {
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  Trash2,
+  Upload,
+} from "@/components/ui/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +39,12 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import type {
   CompanyDocType,
   CompanyVerificationData,
@@ -44,7 +58,6 @@ import {
 } from "../actions/verification";
 import { optimizeImageForStorage } from "@/lib/storage/optimize-upload";
 import { SAT_ISSUER_FISCAL_REGIMES } from "../utils/sat-payroll-catalogs";
-import { CompanyPacOnboardingCard } from "./company-pac-onboarding-card";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +66,10 @@ interface CompanyVerificationViewProps {
   initialData: CompanyVerificationData;
 }
 
-type VerificationTab = "empresa" | "contacto" | "documentos" | "cfdi";
+type VerificationTab = "empresa" | "contacto" | "documentos";
+type MobileVerificationStep = "fiscal" | "rep" | "docs" | null;
+
+const GENERIC_RFCS = new Set(["XAXX010101000", "XEXX010101000"]);
 
 const INDUSTRY_OPTIONS = [
   "Hotelería y turismo",
@@ -88,7 +104,11 @@ const DOC_ITEMS: Array<{
 const CONTROL_CLASS =
   "h-9 w-full rounded-lg border-input bg-background px-3 text-sm font-normal shadow-none";
 
+const MOBILE_CONTROL_CLASS =
+  "h-12 data-[size=default]:h-12 w-full rounded-xl border-input bg-card px-3.5 text-base font-normal shadow-none";
+
 const LABEL_CLASS = "text-xs font-medium text-foreground";
+const MOBILE_LABEL_CLASS = "text-sm font-medium text-foreground";
 
 export function CompanyVerificationView({
   userId,
@@ -138,6 +158,17 @@ export function CompanyVerificationView({
   >(initialData.documents);
 
   const [activeTab, setActiveTab] = React.useState<VerificationTab>("empresa");
+  const [mobileStep, setMobileStep] =
+    React.useState<MobileVerificationStep>(null);
+  const [isActionsSheetOpen, setIsActionsSheetOpen] = React.useState(false);
+  const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = React.useState(false);
+  const [mobileUploadDoc, setMobileUploadDoc] = React.useState<{
+    docType: CompanyDocType;
+    title: string;
+  } | null>(null);
+  const mobileFileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const mobileCameraInputRef = React.useRef<HTMLInputElement | null>(null);
+
   const [isSaving, setIsSaving] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [uploadingDocType, setUploadingDocType] =
@@ -159,58 +190,109 @@ export function CompanyVerificationView({
     fileName: string;
   } | null>(null);
 
+  React.useEffect(() => {
+    const handleOpenActions = () => setIsActionsSheetOpen(true);
+    window.addEventListener(
+      "open-verification-actions-menu",
+      handleOpenActions
+    );
+    return () => {
+      window.removeEventListener(
+        "open-verification-actions-menu",
+        handleOpenActions
+      );
+    };
+  }, []);
+
   const isPendingReview = verificationStatus === "pending";
   const isApproved = verificationStatus === "approved";
   const isLocked = isPendingReview || isApproved;
   const isReadOnly = isLocked;
 
+  const cleanedRfc = rfc.trim().toUpperCase();
+  const isGenericRfc = GENERIC_RFCS.has(cleanedRfc);
+
   const isRfcValid = React.useMemo(() => {
-    const cleaned = rfc.trim().toUpperCase();
+    if (!cleanedRfc || isGenericRfc) return false;
     if (fiscalRegime === "persona_moral") {
       return (
-        cleaned.length === 12 && /^[A-Z&Ñ]{3}\d{6}[A-Z0-9]{3}$/.test(cleaned)
+        cleanedRfc.length === 12 &&
+        /^[A-Z&Ñ]{3}\d{6}[A-Z0-9]{3}$/.test(cleanedRfc)
       );
     }
-    return cleaned.length === 13 && /^[A-Z&Ñ]{4}\d{6}[A-Z0-9]{3}$/.test(cleaned);
-  }, [rfc, fiscalRegime]);
+    return (
+      cleanedRfc.length === 13 &&
+      /^[A-Z&Ñ]{4}\d{6}[A-Z0-9]{3}$/.test(cleanedRfc)
+    );
+  }, [cleanedRfc, isGenericRfc, fiscalRegime]);
 
-  const itemsChecklist = [
-    { label: "Razón social", isComplete: !!legalName.trim() },
-    { label: "Acta constitutiva", isComplete: !!documents.acta_constitutiva },
+  const rfcErrorMessage = React.useMemo(() => {
+    if (!cleanedRfc || isRfcValid) return null;
+    if (isGenericRfc) return "Ingresa el RFC de tu empresa";
+    return fiscalRegime === "persona_moral"
+      ? "Formato de RFC inválido para persona moral (12 caracteres)."
+      : "Formato de RFC inválido para persona física (13 caracteres).";
+  }, [cleanedRfc, isRfcValid, isGenericRfc, fiscalRegime]);
+
+  const fiscalChecklist = [
     { label: "RFC", isComplete: isRfcValid },
-    {
-      label: "Constancia fiscal",
-      isComplete: !!documents.constancia_situacion_fiscal,
-    },
-    { label: "Domicilio fiscal", isComplete: !!fiscalAddress.trim() },
+    { label: "Razón social", isComplete: !!legalName.trim() },
     { label: "Nombre comercial", isComplete: !!companyName.trim() },
     { label: "Actividad económica", isComplete: !!industry.trim() },
-    { label: "Representante legal", isComplete: !!legalRepName.trim() },
-    { label: "Identificación oficial", isComplete: !!documents.legal_rep_id },
-    { label: "Poder notarial", isComplete: !!documents.legal_power },
-    { label: "Correo corporativo", isComplete: !!corporateEmail.trim() },
-    { label: "Teléfono", isComplete: !!contactPhone.trim() },
-    { label: "Consentimiento", isComplete: termsAccepted },
+    { label: "Domicilio fiscal", isComplete: !!fiscalAddress.trim() },
   ];
+
+  const repChecklist = [
+    { label: "Representante legal", isComplete: !!legalRepName.trim() },
+    { label: "Teléfono", isComplete: !!contactPhone.trim() },
+    { label: "Correo corporativo", isComplete: !!corporateEmail.trim() },
+  ];
+
+  const docsChecklist = DOC_ITEMS.map(({ docType, title }) => ({
+    label: title,
+    isComplete: Boolean(documents[docType]),
+  }));
+
+  const itemsChecklist = [...fiscalChecklist, ...repChecklist, ...docsChecklist];
 
   const completedCount = itemsChecklist.filter((item) => item.isComplete).length;
   const totalCount = itemsChecklist.length;
   const progressPercent = Math.round((completedCount / totalCount) * 100);
   const missingCount = totalCount - completedCount;
 
-  const companyDataComplete =
-    !!legalName.trim() &&
-    isRfcValid &&
-    !!fiscalAddress.trim() &&
-    !!companyName.trim() &&
-    !!industry.trim();
+  const fiscalMissingCount = fiscalChecklist.filter((i) => !i.isComplete).length;
+  const repMissingCount = repChecklist.filter((i) => !i.isComplete).length;
+  const uploadedDocsCount = docsChecklist.filter((i) => i.isComplete).length;
+  const docsMissingCount = DOC_ITEMS.length - uploadedDocsCount;
 
-  const contactDataComplete =
-    !!legalRepName.trim() && !!corporateEmail.trim() && !!contactPhone.trim();
+  const companyDataComplete = fiscalMissingCount === 0;
+  const contactDataComplete = repMissingCount === 0;
 
-  const uploadedDocsCount = DOC_ITEMS.filter(({ docType }) =>
-    Boolean(documents[docType])
-  ).length;
+  const missingSummaryText = React.useMemo(() => {
+    const parts: string[] = [];
+    if (fiscalMissingCount > 0) {
+      parts.push(
+        ...fiscalChecklist.filter((i) => !i.isComplete).map((i) => i.label)
+      );
+    }
+    if (repMissingCount > 0) {
+      parts.push(
+        ...repChecklist.filter((i) => !i.isComplete).map((i) => i.label)
+      );
+    }
+    if (docsMissingCount > 0) {
+      parts.push(
+        docsMissingCount === 1
+          ? "1 documento"
+          : `${docsMissingCount} documentos`
+      );
+    }
+    if (parts.length === 0) return "";
+    const preview = parts.slice(0, 3).join(", ");
+    return parts.length > 3
+      ? `Falta: ${preview} y ${parts.length - 3} más.`
+      : `Falta: ${preview}.`;
+  }, [fiscalMissingCount, repMissingCount, docsMissingCount, fiscalChecklist, repChecklist]);
 
   const openUploadModal = (docType: CompanyDocType, title: string) => {
     setPendingUploadFile(null);
@@ -366,7 +448,14 @@ export function CompanyVerificationView({
     submitForReview,
   });
 
-  const handleSaveDraft = async () => {
+  const handleSaveDraft = async (): Promise<boolean> => {
+    if (isGenericRfc) {
+      toast.error("RFC inválido", {
+        description: "Ingresa el RFC de tu empresa",
+      });
+      return false;
+    }
+
     setIsSaving(true);
     try {
       const res = await saveCompanyVerificationAction(buildPayload(false));
@@ -375,10 +464,8 @@ export function CompanyVerificationView({
         throw new Error(res.error);
       }
 
-      toast.success("Avance guardado en borrador", {
-        description:
-          "Puedes continuar completando tu expediente en cualquier momento.",
-      });
+      toast.success("Avance guardado en borrador");
+      return true;
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -387,35 +474,45 @@ export function CompanyVerificationView({
       toast.error("Error al guardar borrador", {
         description: msg,
       });
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleSubmitVerification = async () => {
+  const handleRequestSubmit = () => {
     if (completedCount < totalCount) {
-      const missingItems = itemsChecklist
-        .filter((item) => !item.isComplete)
-        .map((item) => item.label);
-
       toast.error("Requisitos incompletos", {
-        description: `Debes completar los ${totalCount} requisitos. Pendientes: ${missingItems.slice(0, 3).join(", ")}${missingItems.length > 3 ? "..." : ""}`,
+        description: missingSummaryText,
       });
+      return;
+    }
+    setTermsAccepted(false);
+    setIsSubmitConfirmOpen(true);
+  };
+
+  const handleConfirmSubmitVerification = async () => {
+    if (!termsAccepted) {
+      toast.error("Confirma la autenticidad de tus datos para enviar");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const res = await saveCompanyVerificationAction(buildPayload(true));
+      const res = await saveCompanyVerificationAction({
+        ...buildPayload(true),
+        terms_accepted: true,
+      });
 
       if (!res.success) {
         throw new Error(res.error);
       }
 
+      setIsSubmitConfirmOpen(false);
       setVerificationStatus("pending");
       toast.success("¡Expediente enviado a revisión!", {
         description:
-          "El equipo legal de K'anPro revisará tus documentos corporativos. Te notificaremos una vez validados.",
+          "El equipo legal de K'anPro revisará tus documentos. Te notificaremos al validar.",
       });
     } catch (err: unknown) {
       const msg =
@@ -450,8 +547,782 @@ export function CompanyVerificationView({
         ? "Expediente listo para enviar"
         : "Completa los requisitos pendientes";
 
+  const formatStepStatus = (missing: number) => {
+    if (missing === 0) return "Completo";
+    return missing === 1 ? "Falta 1" : `Faltan ${missing}`;
+  };
+
   return (
-    <div className="flex flex-col gap-5 w-full pb-12 font-sans">
+    <div className="w-full font-sans">
+      {/* ==================== VISTA MÓVIL (ÍNDICE DE PASOS) ==================== */}
+      <div className="md:hidden flex flex-col gap-5 pb-32">
+        {/* Estado y barra de progreso (sin título grande ni instrucciones) */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-foreground tabular-nums">
+              {statusPill.label} · {completedCount} de {totalCount}
+            </span>
+          </div>
+          <div
+            className="h-1.5 w-full rounded-full bg-muted overflow-hidden"
+            role="progressbar"
+            aria-valuenow={isApproved ? 100 : progressPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Progreso de verificación"
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-300"
+              style={{ width: `${isApproved ? 100 : progressPercent}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Lista de pasos */}
+        <div className="flex flex-col divide-y divide-border/70 rounded-2xl border border-border bg-card overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setMobileStep("fiscal")}
+            className="flex w-full min-h-[60px] items-center justify-between gap-3 px-4 py-3 text-left active:bg-muted transition-colors cursor-pointer"
+          >
+            <span className="text-sm font-semibold text-foreground">
+              Datos fiscales
+            </span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={cn(
+                  "text-xs font-medium tabular-nums",
+                  fiscalMissingCount === 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-muted-foreground"
+                )}
+              >
+                {formatStepStatus(fiscalMissingCount)}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileStep("rep")}
+            className="flex w-full min-h-[60px] items-center justify-between gap-3 px-4 py-3 text-left active:bg-muted transition-colors cursor-pointer"
+          >
+            <span className="text-sm font-semibold text-foreground">
+              Representante
+            </span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={cn(
+                  "text-xs font-medium tabular-nums",
+                  repMissingCount === 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-muted-foreground"
+                )}
+              >
+                {formatStepStatus(repMissingCount)}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileStep("docs")}
+            className="flex w-full min-h-[60px] items-center justify-between gap-3 px-4 py-3 text-left active:bg-muted transition-colors cursor-pointer"
+          >
+            <span className="text-sm font-semibold text-foreground">
+              Documentos
+            </span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={cn(
+                  "text-xs font-medium tabular-nums",
+                  uploadedDocsCount === DOC_ITEMS.length
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-muted-foreground"
+                )}
+              >
+                {uploadedDocsCount} de {DOC_ITEMS.length}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+            </span>
+          </button>
+        </div>
+
+        {/* Botón fijo inferior: Enviar a revisión */}
+        {!isLocked && (
+          <div className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-md px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] flex flex-col gap-2">
+            <Button
+              type="button"
+              disabled={isSubmitting || isSaving || missingCount > 0}
+              onClick={handleRequestSubmit}
+              className="w-full h-12 rounded-xl text-[15px] font-semibold cursor-pointer disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+            >
+              {isSubmitting ? "Enviando..." : "Enviar a revisión"}
+            </Button>
+            {missingCount > 0 && (
+              <p className="text-center text-xs leading-4 text-muted-foreground">
+                {missingSummaryText}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ==================== SUBPANTALLAS MÓVILES ==================== */}
+      {mobileStep !== null && (
+        <div className="md:hidden fixed inset-0 z-[60] bg-background flex flex-col">
+          <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center gap-1 border-b border-border/60 bg-background/95 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)]">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setMobileStep(null)}
+              aria-label="Regresar a Verificación"
+              className="-ml-2 size-12 shrink-0 rounded-full text-foreground active:bg-muted cursor-pointer"
+            >
+              <ChevronLeft aria-hidden="true" className="size-5" />
+            </Button>
+            <h2 className="text-lg font-semibold leading-6 text-foreground truncate">
+              {mobileStep === "fiscal"
+                ? "Datos fiscales"
+                : mobileStep === "rep"
+                  ? "Representante"
+                  : "Documentos"}
+            </h2>
+          </header>
+
+          <div className="flex-1 overflow-y-auto px-4 pt-5 pb-28">
+            {mobileStep === "fiscal" && (
+              <div className="flex flex-col gap-4">
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="m_verif_fiscal_regime"
+                    className={MOBILE_LABEL_CLASS}
+                  >
+                    Tipo de persona
+                  </Label>
+                  <Select
+                    value={fiscalRegime}
+                    disabled={isReadOnly}
+                    onValueChange={(val) =>
+                      setFiscalRegime(val as "persona_moral" | "persona_fisica")
+                    }
+                  >
+                    <SelectTrigger
+                      id="m_verif_fiscal_regime"
+                      className={MOBILE_CONTROL_CLASS}
+                    >
+                      <SelectValue>
+                        {fiscalRegime === "persona_moral"
+                          ? "Persona moral"
+                          : "Persona física"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="z-[70]">
+                      <SelectItem value="persona_moral">Persona moral</SelectItem>
+                      <SelectItem value="persona_fisica">
+                        Persona física
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="m_verif_rfc" className={MOBILE_LABEL_CLASS}>
+                      RFC
+                    </Label>
+                    {!isRfcValid && (
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <Input
+                    id="m_verif_rfc"
+                    disabled={isReadOnly}
+                    value={rfc}
+                    onChange={(e) => setRfc(e.target.value.toUpperCase())}
+                    maxLength={fiscalRegime === "persona_moral" ? 12 : 13}
+                    placeholder={
+                      fiscalRegime === "persona_moral"
+                        ? "ABC123456T1A"
+                        : "ABCD123456T1A"
+                    }
+                    className={cn(
+                      MOBILE_CONTROL_CLASS,
+                      "font-mono uppercase",
+                      !isRfcValid &&
+                        (rfcErrorMessage
+                          ? "border-destructive"
+                          : "border-amber-500/70")
+                    )}
+                  />
+                  {rfcErrorMessage && (
+                    <p className="text-xs text-destructive">{rfcErrorMessage}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      htmlFor="m_verif_legal_name"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Razón social
+                    </Label>
+                    {!legalName.trim() && (
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <Input
+                    id="m_verif_legal_name"
+                    disabled={isReadOnly}
+                    value={legalName}
+                    onChange={(e) => setLegalName(e.target.value)}
+                    placeholder="Ej. Hoteles del Sureste S.A. de C.V."
+                    className={cn(
+                      MOBILE_CONTROL_CLASS,
+                      !legalName.trim() && "border-amber-500/70"
+                    )}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      htmlFor="m_verif_company_name"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Nombre comercial
+                    </Label>
+                    {!companyName.trim() && (
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <Input
+                    id="m_verif_company_name"
+                    disabled={isReadOnly}
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Ej. Hotel Tierra Maya"
+                    className={cn(
+                      MOBILE_CONTROL_CLASS,
+                      !companyName.trim() && "border-amber-500/70"
+                    )}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      htmlFor="m_verif_industry"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Actividad económica
+                    </Label>
+                    {!industry.trim() && (
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <Select
+                    value={industry}
+                    disabled={isReadOnly}
+                    onValueChange={(val) => setIndustry(val || "")}
+                  >
+                    <SelectTrigger
+                      id="m_verif_industry"
+                      className={cn(
+                        MOBILE_CONTROL_CLASS,
+                        !industry.trim() && "border-amber-500/70"
+                      )}
+                    >
+                      <SelectValue placeholder="Selecciona un giro" />
+                    </SelectTrigger>
+                    <SelectContent className="z-[70]">
+                      {INDUSTRY_OPTIONS.map((opt) => (
+                        <SelectItem key={opt} value={opt}>
+                          {opt}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      htmlFor="m_verif_fiscal_address"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Domicilio fiscal
+                    </Label>
+                    {!fiscalAddress.trim() && (
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <Input
+                    id="m_verif_fiscal_address"
+                    disabled={isReadOnly}
+                    value={fiscalAddress}
+                    onChange={(e) => setFiscalAddress(e.target.value)}
+                    placeholder="Calle, número, colonia, ciudad"
+                    className={cn(
+                      MOBILE_CONTROL_CLASS,
+                      !fiscalAddress.trim() && "border-amber-500/70"
+                    )}
+                  />
+                </div>
+
+                <div className="border-t border-border/60 pt-4 mt-1 flex flex-col gap-4">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Datos SAT e IMSS (opcionales para nómina)
+                  </span>
+
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="m_verif_fiscal_regime_code"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Régimen fiscal SAT
+                    </Label>
+                    <Select
+                      value={fiscalRegimeCode}
+                      disabled={isReadOnly}
+                      onValueChange={(val) => setFiscalRegimeCode(val || "601")}
+                    >
+                      <SelectTrigger
+                        id="m_verif_fiscal_regime_code"
+                        className={MOBILE_CONTROL_CLASS}
+                      >
+                        <SelectValue placeholder="Selecciona régimen SAT" />
+                      </SelectTrigger>
+                      <SelectContent className="z-[70]">
+                        {SAT_ISSUER_FISCAL_REGIMES.map((opt) => (
+                          <SelectItem key={opt.code} value={opt.code}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="m_verif_fiscal_zip"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Código postal fiscal
+                    </Label>
+                    <Input
+                      id="m_verif_fiscal_zip"
+                      disabled={isReadOnly}
+                      inputMode="numeric"
+                      maxLength={5}
+                      value={fiscalZip}
+                      onChange={(e) =>
+                        setFiscalZip(
+                          e.target.value.replace(/\D/g, "").slice(0, 5)
+                        )
+                      }
+                      placeholder="77500"
+                      className={cn(MOBILE_CONTROL_CLASS, "font-mono")}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="m_verif_imss_patronal"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Registro Patronal IMSS
+                    </Label>
+                    <Input
+                      id="m_verif_imss_patronal"
+                      disabled={isReadOnly}
+                      maxLength={30}
+                      value={imssPatronalRegistry}
+                      onChange={(e) =>
+                        setImssPatronalRegistry(e.target.value.toUpperCase())
+                      }
+                      placeholder="Ej. A7025105103"
+                      className={cn(
+                        MOBILE_CONTROL_CLASS,
+                        "font-mono uppercase"
+                      )}
+                    />
+                  </div>
+
+                  {fiscalRegime === "persona_fisica" && (
+                    <div className="space-y-1.5">
+                      <Label
+                        htmlFor="m_verif_employer_curp"
+                        className={MOBILE_LABEL_CLASS}
+                      >
+                        CURP del patrón
+                      </Label>
+                      <Input
+                        id="m_verif_employer_curp"
+                        disabled={isReadOnly}
+                        maxLength={18}
+                        value={employerCurp}
+                        onChange={(e) =>
+                          setEmployerCurp(
+                            e.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z0-9]/g, "")
+                              .slice(0, 18)
+                          )
+                        }
+                        placeholder="18 caracteres"
+                        className={cn(
+                          MOBILE_CONTROL_CLASS,
+                          "font-mono uppercase"
+                        )}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {mobileStep === "rep" && (
+              <div className="flex flex-col gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      htmlFor="m_verif_rep_name"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Nombre del representante legal
+                    </Label>
+                    {!legalRepName.trim() && (
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <Input
+                    id="m_verif_rep_name"
+                    disabled={isReadOnly}
+                    value={legalRepName}
+                    onChange={(e) => setLegalRepName(e.target.value)}
+                    placeholder="Nombre y apellidos"
+                    className={cn(
+                      MOBILE_CONTROL_CLASS,
+                      !legalRepName.trim() && "border-amber-500/70"
+                    )}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      htmlFor="m_verif_phone"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Teléfono de contacto
+                    </Label>
+                    {!contactPhone.trim() && (
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <Input
+                    id="m_verif_phone"
+                    type="tel"
+                    disabled={isReadOnly}
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="+52 999 000 0123"
+                    className={cn(
+                      MOBILE_CONTROL_CLASS,
+                      !contactPhone.trim() && "border-amber-500/70"
+                    )}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      htmlFor="m_verif_email"
+                      className={MOBILE_LABEL_CLASS}
+                    >
+                      Correo corporativo
+                    </Label>
+                    {!corporateEmail.trim() && (
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <Input
+                    id="m_verif_email"
+                    type="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    disabled={isReadOnly}
+                    value={corporateEmail}
+                    onChange={(e) => setCorporateEmail(e.target.value)}
+                    placeholder="rh@empresa.com"
+                    className={cn(
+                      MOBILE_CONTROL_CLASS,
+                      !corporateEmail.trim() && "border-amber-500/70"
+                    )}
+                  />
+                </div>
+              </div>
+            )}
+
+            {mobileStep === "docs" && (
+              <div className="flex flex-col gap-3">
+                {DOC_ITEMS.map(({ docType, title }) => {
+                  const doc = documents[docType];
+                  const isUploading = uploadingDocType === docType;
+
+                  return (
+                    <div
+                      key={docType}
+                      className={cn(
+                        "rounded-2xl border bg-card p-4 flex flex-col gap-3",
+                        doc ? "border-border" : "border-amber-500/50"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-sm font-semibold leading-5 text-foreground">
+                            {title}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {doc ? doc.file_name : "PDF, JPG o PNG · máx. 10 MB"}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                            doc
+                              ? "bg-success text-success-foreground"
+                              : "bg-warning text-warning-foreground"
+                          )}
+                        >
+                          {doc ? "Subido" : "Pendiente"}
+                        </span>
+                      </div>
+
+                      {doc ? (
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isLoadingPreview}
+                            onClick={() => handlePreviewDoc(docType, title, doc)}
+                            className="h-11 rounded-xl text-sm font-medium cursor-pointer"
+                          >
+                            Ver
+                          </Button>
+                          {!isReadOnly && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={isUploading}
+                              onClick={() =>
+                                setMobileUploadDoc({ docType, title })
+                              }
+                              className="h-11 rounded-xl text-sm font-medium cursor-pointer"
+                            >
+                              {isUploading ? "Subiendo..." : "Reemplazar"}
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={isReadOnly || isUploading}
+                          onClick={() => setMobileUploadDoc({ docType, title })}
+                          className="w-full h-11 rounded-xl text-sm font-semibold cursor-pointer gap-2"
+                        >
+                          <Upload aria-hidden="true" className="size-4" />
+                          <span>{isUploading ? "Subiendo..." : "Subir"}</span>
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {!isReadOnly && (
+            <div className="fixed bottom-0 inset-x-0 z-10 border-t border-border/60 bg-background/95 backdrop-blur-md px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
+              <Button
+                type="button"
+                disabled={isSaving || uploadingDocType !== null}
+                onClick={async () => {
+                  if (mobileStep === "docs") {
+                    setMobileStep(null);
+                    return;
+                  }
+                  const ok = await handleSaveDraft();
+                  if (ok) setMobileStep(null);
+                }}
+                className="w-full h-12 rounded-xl text-[15px] font-semibold cursor-pointer"
+              >
+                {isSaving
+                  ? "Guardando..."
+                  : mobileStep === "docs"
+                    ? "Listo"
+                    : "Guardar"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Inputs ocultos para cámara y archivo en móvil */}
+      <input
+        ref={mobileFileInputRef}
+        type="file"
+        accept=".pdf,.png,.jpg,.jpeg"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const target = mobileUploadDoc;
+          e.target.value = "";
+          setMobileUploadDoc(null);
+          if (file && target) {
+            void handleFileUpload(target.docType, file);
+          }
+        }}
+      />
+      <input
+        ref={mobileCameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const target = mobileUploadDoc;
+          e.target.value = "";
+          setMobileUploadDoc(null);
+          if (file && target) {
+            void handleFileUpload(target.docType, file);
+          }
+        }}
+      />
+
+      {/* Sheet móvil: elegir archivo o cámara para documento */}
+      <Sheet
+        open={mobileUploadDoc !== null}
+        onOpenChange={(open) => !open && setMobileUploadDoc(null)}
+      >
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="md:hidden z-[75] rounded-t-3xl px-4 pt-3 pb-[calc(20px+env(safe-area-inset-bottom,0px))]"
+        >
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted-foreground/30"
+          />
+          <SheetHeader className="text-left px-2 pb-2">
+            <SheetTitle className="text-base font-semibold text-foreground">
+              {mobileUploadDoc?.title}
+            </SheetTitle>
+          </SheetHeader>
+          <div className="flex flex-col divide-y divide-border/60">
+            <button
+              type="button"
+              onClick={() => mobileCameraInputRef.current?.click()}
+              className="flex min-h-[52px] items-center gap-3 px-2 text-left text-sm font-medium text-foreground active:bg-muted rounded-xl cursor-pointer"
+            >
+              <Camera
+                aria-hidden="true"
+                className="size-5 text-muted-foreground"
+              />
+              <span>Tomar foto con cámara</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => mobileFileInputRef.current?.click()}
+              className="flex min-h-[52px] items-center gap-3 px-2 text-left text-sm font-medium text-foreground active:bg-muted rounded-xl cursor-pointer"
+            >
+              <Upload
+                aria-hidden="true"
+                className="size-5 text-muted-foreground"
+              />
+              <span>Elegir archivo (PDF, JPG o PNG)</span>
+            </button>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Sheet móvil: menú ⋯ de Verificación */}
+      <Sheet open={isActionsSheetOpen} onOpenChange={setIsActionsSheetOpen}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="md:hidden z-[70] rounded-t-3xl px-4 pt-3 pb-[calc(20px+env(safe-area-inset-bottom,0px))]"
+        >
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted-foreground/30"
+          />
+          <SheetHeader className="text-left px-2 pb-2">
+            <SheetTitle className="text-base font-semibold text-foreground">
+              Opciones
+            </SheetTitle>
+          </SheetHeader>
+          <div className="flex flex-col divide-y divide-border/60">
+            {!isLocked && (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => {
+                  setIsActionsSheetOpen(false);
+                  void handleSaveDraft();
+                }}
+                className="flex min-h-[52px] items-center gap-3 px-2 text-left text-sm font-medium text-foreground active:bg-muted rounded-xl cursor-pointer"
+              >
+                <span>{isSaving ? "Guardando..." : "Guardar borrador"}</span>
+              </button>
+            )}
+            <div className="px-2 py-3 text-xs text-muted-foreground">
+              {isApproved
+                ? "Tu empresa cuenta con el sello de verificación."
+                : isPendingReview
+                  ? "Expediente en revisión. Te avisaremos al validar."
+                  : missingCount === 0
+                    ? "Todos los requisitos están listos para enviar."
+                    : missingSummaryText}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* ==================== VISTA ESCRITORIO ==================== */}
+      <div className="hidden md:flex flex-col gap-5 w-full pb-12">
       {/* Header limpio con acciones principales arriba */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
@@ -489,7 +1360,7 @@ export function CompanyVerificationView({
             <Button
               type="button"
               disabled={isSubmitting || isSaving || completedCount < totalCount}
-              onClick={handleSubmitVerification}
+              onClick={handleRequestSubmit}
               className="rounded-lg cursor-pointer"
             >
               {isSubmitting ? "Enviando..." : "Enviar a revisión"}
@@ -544,8 +1415,7 @@ export function CompanyVerificationView({
             if (
               val === "empresa" ||
               val === "contacto" ||
-              val === "documentos" ||
-              val === "cfdi"
+              val === "documentos"
             ) {
               setActiveTab(val);
             }
@@ -604,13 +1474,6 @@ export function CompanyVerificationView({
               >
                 {uploadedDocsCount}/{DOC_ITEMS.length}
               </span>
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="cfdi"
-              className="flex-none rounded-none px-1 pb-2.5 pt-1 text-sm cursor-pointer"
-            >
-              Timbrado CFDI 4.0
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -674,13 +1537,9 @@ export function CompanyVerificationView({
                       }
                       className={cn(CONTROL_CLASS, "font-mono uppercase")}
                     />
-                    {rfc.trim() !== "" && !isRfcValid && (
+                    {rfcErrorMessage && (
                       <p className="text-xs text-destructive">
-                        Formato de RFC inválido para{" "}
-                        {fiscalRegime === "persona_moral"
-                          ? "persona moral (12 caracteres)"
-                          : "persona física (13 caracteres)"}
-                        .
+                        {rfcErrorMessage}
                       </p>
                     )}
                   </div>
@@ -1008,60 +1867,91 @@ export function CompanyVerificationView({
             </div>
           </div>
         )}
-
-        {/* Tab 4: Facturapi Multi-RFC */}
-        {activeTab === "cfdi" && (
-          <CompanyPacOnboardingCard
-            legalName={legalName}
-            companyName={companyName}
-            fiscalRegimeCode={fiscalRegimeCode}
-            fiscalZip={fiscalZip}
-          />
-        )}
       </div>
 
-      {/* Revisión y consentimiento plano (sin card, siempre accesible) */}
-      <div className="border-t border-border/60 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-2.5">
-          <Checkbox
-            id="verification-terms"
-            checked={termsAccepted}
-            disabled={isReadOnly}
-            onCheckedChange={(checked) => setTermsAccepted(Boolean(checked))}
-            className="mt-0.5 sm:mt-0"
-          />
-          <label
-            htmlFor="verification-terms"
-            className="text-xs sm:text-sm font-normal text-foreground cursor-pointer select-none"
-          >
-            Confirmo que los datos y documentos son auténticos y acepto los{" "}
-            <Link
-              href="/terms"
-              className="text-primary font-medium hover:underline"
-            >
-              Términos
-            </Link>{" "}
-            y el{" "}
-            <Link
-              href="/privacy"
-              className="text-primary font-medium hover:underline"
-            >
-              Aviso de privacidad
-            </Link>
-            .
-          </label>
-        </div>
-
-        <p className="text-xs text-muted-foreground shrink-0">
+      {/* Resumen de requisitos en escritorio */}
+      <div className="border-t border-border/60 pt-4 flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
           {isPendingReview
             ? "Expediente en revisión."
             : isApproved
               ? "Expediente aprobado."
               : missingCount === 0
-                ? `Los ${totalCount} requisitos están completos.`
-                : `Faltan ${missingCount} requisitos por completar.`}
+                ? `Los ${totalCount} requisitos están completos. Pulsa "Enviar a revisión" para confirmar.`
+                : missingSummaryText}
         </p>
       </div>
+      </div>
+
+      {/* Confirmación de autenticidad al enviar (sin venir marcada) */}
+      <Dialog
+        open={isSubmitConfirmOpen}
+        onOpenChange={(open) => {
+          setIsSubmitConfirmOpen(open);
+          if (!open) setTermsAccepted(false);
+        }}
+      >
+        <DialogContent className="z-[80] sm:max-w-[440px] rounded-2xl p-6 gap-5">
+          <DialogHeader className="text-left gap-1.5">
+            <DialogTitle className="text-lg font-semibold text-foreground">
+              Enviar expediente a revisión
+            </DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground">
+              Mientras esté en revisión no podrás editar los datos ni cambiar
+              los documentos.
+            </DialogDescription>
+          </DialogHeader>
+
+          <label
+            htmlFor="verification-confirm-terms"
+            className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-3.5 cursor-pointer select-none"
+          >
+            <Checkbox
+              id="verification-confirm-terms"
+              checked={termsAccepted}
+              onCheckedChange={(checked) => setTermsAccepted(Boolean(checked))}
+              className="mt-0.5"
+            />
+            <span className="text-sm leading-5 text-foreground">
+              Confirmo que los datos y documentos son auténticos y acepto los{" "}
+              <Link
+                href="/terms"
+                className="text-primary font-medium hover:underline"
+              >
+                Términos
+              </Link>{" "}
+              y el{" "}
+              <Link
+                href="/privacy"
+                className="text-primary font-medium hover:underline"
+              >
+                Aviso de privacidad
+              </Link>
+              .
+            </span>
+          </label>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSubmitting}
+              onClick={() => setIsSubmitConfirmOpen(false)}
+              className="h-11 sm:h-10 rounded-xl sm:rounded-lg cursor-pointer"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={!termsAccepted || isSubmitting}
+              onClick={handleConfirmSubmitVerification}
+              className="h-11 sm:h-10 rounded-xl sm:rounded-lg font-semibold cursor-pointer"
+            >
+              {isSubmitting ? "Enviando..." : "Confirmar y enviar"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Adjuntar documento */}
       <Dialog

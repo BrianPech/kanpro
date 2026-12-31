@@ -36,14 +36,36 @@ export function CompanyBottomNav({
   const pathname = usePathname();
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
+  const [settingsSection, setSettingsSection] = React.useState<
+    string | undefined
+  >(undefined);
 
-  // En el detalle de vacante móvil se fija el botón principal abajo sin barra inferior
+  React.useEffect(() => {
+    const handleOpenNotificationSettings = () => {
+      setSettingsSection("notifications");
+      setIsSettingsOpen(true);
+    };
+    window.addEventListener(
+      "open-company-notification-settings",
+      handleOpenNotificationSettings
+    );
+    return () => {
+      window.removeEventListener(
+        "open-company-notification-settings",
+        handleOpenNotificationSettings
+      );
+    };
+  }, []);
+
+  // En detalle de vacante, verificación y registro de nueva empresa móvil se oculta la barra inferior
   const isVacancyDetailPage =
     pathname.startsWith("/dashboard/company/vacancies/") &&
     pathname !== "/dashboard/company/vacancies/new" &&
     !pathname.endsWith("/edit");
+  const isVerificationPage = pathname === "/dashboard/company/verification";
+  const isNewCompanyPage = pathname === "/dashboard/company/new";
 
-  if (isVacancyDetailPage) {
+  if (isVacancyDetailPage || isVerificationPage || isNewCompanyPage) {
     return null;
   }
 
@@ -52,25 +74,27 @@ export function CompanyBottomNav({
     pathname.startsWith("/dashboard/company/applications");
   const isEmployeesActive = pathname.startsWith("/dashboard/company/employees");
   const isAttendanceActive = pathname.startsWith("/dashboard/company/attendance");
+  const isNotificationsPage = pathname === "/dashboard/company/notifications";
   const attendanceLockBadge = getLockedModuleBadge(
     "/dashboard/company/attendance",
     enabledModules
   );
 
-  // Si el usuario está en otra ruta secundaria del portal de empresa
+  // Si el usuario está en otra ruta secundaria del portal de empresa (excepto Notificaciones)
   const isOtherRouteActive =
     pathname.startsWith("/dashboard/company") &&
     !isHomeActive &&
     !isApplicationsActive &&
     !isEmployeesActive &&
-    !isAttendanceActive;
+    !isAttendanceActive &&
+    !isNotificationsPage;
 
   const isMenuSelected = isDrawerOpen || isOtherRouteActive;
 
   return (
     <>
       {/* Píldora flotante M3: 5 destinos de primer nivel de uso diario */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-50 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pointer-events-none">
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pointer-events-none">
         <nav
           aria-label="Navegación principal móvil de la empresa"
           className="pointer-events-auto h-[68px] max-w-[420px] mx-auto px-1.5 rounded-full border border-border bg-card/95 backdrop-blur-md shadow-lg grid grid-cols-5 items-center select-none"
@@ -261,7 +285,10 @@ export function CompanyBottomNav({
       <CompanyBottomNavDrawer
         open={isDrawerOpen}
         onOpenChange={setIsDrawerOpen}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSettings={() => {
+          setSettingsSection(undefined);
+          setIsSettingsOpen(true);
+        }}
         enabledModules={enabledModules}
         usageMode={usageMode}
         companyName={companyName}
@@ -273,6 +300,7 @@ export function CompanyBottomNav({
       <CompanySettingsModal
         open={isSettingsOpen}
         onOpenChange={setIsSettingsOpen}
+        defaultSection={settingsSection}
       />
     </>
   );

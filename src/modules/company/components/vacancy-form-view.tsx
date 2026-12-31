@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { VacancyWizardContainer } from "./wizard/vacancy-wizard-container";
+import { formatDescriptionText } from "./vacancy-detail-view";
 import { type VacancyWizardValues } from "../schemas/vacancy-wizard.schema";
 import type { VacancyRow } from "../repositories/vacancies.repository";
 import type { VacancyWizardCompanyPrefill } from "../services/company-vacancies";
@@ -46,7 +47,7 @@ function mapVacancyToWizardValues(
     salary_max: vacancy.salary_max ?? null,
     payment_frequency: normalizePaymentFrequency(vacancy.payment_frequency),
     benefits: Array.isArray(vacancy.benefits) ? vacancy.benefits : [],
-    description: vacancy.description || "",
+    description: formatDescriptionText(vacancy.description),
     experience_required:
       vacancy.experience_required || "Sin experiencia previa",
     education_level: vacancy.education_level || "Indistinto",

@@ -500,7 +500,7 @@ export function RegisterEmployeeModal({
                   type="button"
                   onClick={() => setActiveTab("register")}
                   className={cn(
-                    "h-[40px] rounded-[7px] text-[14px] leading-[20px] flex items-center justify-center transition-colors cursor-pointer",
+                    "min-h-12 sm:min-h-[40px] rounded-[7px] text-[14px] leading-[20px] flex items-center justify-center transition-colors cursor-pointer",
                     activeTab === "register"
                       ? "bg-sidebar-accent text-link font-semibold"
                       : "text-muted-foreground hover:text-foreground font-medium"
@@ -512,7 +512,7 @@ export function RegisterEmployeeModal({
                   type="button"
                   onClick={() => setActiveTab("invite")}
                   className={cn(
-                    "h-[40px] rounded-[7px] text-[14px] leading-[20px] flex items-center justify-center transition-colors cursor-pointer",
+                    "min-h-12 sm:min-h-[40px] rounded-[7px] text-[14px] leading-[20px] flex items-center justify-center transition-colors cursor-pointer",
                     activeTab === "invite"
                       ? "bg-sidebar-accent text-link font-semibold"
                       : "text-muted-foreground hover:text-foreground font-medium"
@@ -628,7 +628,7 @@ export function RegisterEmployeeModal({
                         >
                           <SelectTrigger
                             id="employee_frequency"
-                            className="h-[44px] w-full rounded-[8px] border border-input bg-card px-[12px] text-[14px] font-normal text-foreground cursor-pointer"
+                            className="h-12 data-[size=default]:h-12 sm:h-[44px] sm:data-[size=default]:h-[44px] w-full rounded-[8px] border border-input bg-card px-[12px] text-base sm:text-[14px] font-normal text-foreground cursor-pointer"
                           >
                             <SelectValue>
                               {formatPaymentFrequencyLabel(paymentFrequency)}
@@ -678,7 +678,7 @@ export function RegisterEmployeeModal({
                       >
                         <SelectTrigger
                           id="employee_dept"
-                          className="h-[44px] w-full rounded-[8px] border border-input bg-card px-[12px] text-[14px] font-normal text-foreground cursor-pointer"
+                          className="h-12 data-[size=default]:h-12 sm:h-[44px] sm:data-[size=default]:h-[44px] w-full rounded-[8px] border border-input bg-card px-[12px] text-base sm:text-[14px] font-normal text-foreground cursor-pointer"
                         >
                           <SelectValue
                             placeholder={
@@ -839,7 +839,7 @@ export function RegisterEmployeeModal({
                           >
                             <SelectTrigger
                               id="emp_sat_state"
-                              className="h-[40px] w-full rounded-[8px] border border-input bg-card px-[12px] text-[13px]"
+                              className="h-12 data-[size=default]:h-12 sm:h-[40px] sm:data-[size=default]:h-[40px] w-full rounded-[8px] border border-input bg-card px-[12px] text-base sm:text-[13px]"
                             >
                               <SelectValue placeholder="Selecciona estado" />
                             </SelectTrigger>
@@ -890,12 +890,12 @@ export function RegisterEmployeeModal({
                               value={password}
                               onChange={(e) => setPassword(e.target.value)}
                               disabled={isSubmitting}
-                              className="h-[44px] w-full rounded-[8px] border border-input bg-card pl-[12px] pr-[36px] text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                              className="h-12 sm:h-[44px] w-full rounded-[8px] border border-input bg-card pl-[12px] pr-12 text-base sm:text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
                             />
                             <button
                               type="button"
                               onClick={() => setShowPassword(!showPassword)}
-                              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                              className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex size-12 sm:size-10 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
                               aria-label={
                                 showPassword ? "Ocultar contraseña" : "Ver contraseña"
                               }
@@ -924,14 +924,14 @@ export function RegisterEmployeeModal({
                               value={confirmPassword}
                               onChange={(e) => setConfirmPassword(e.target.value)}
                               disabled={isSubmitting}
-                              className="h-[44px] w-full rounded-[8px] border border-input bg-card pl-[12px] pr-[36px] text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                              className="h-12 sm:h-[44px] w-full rounded-[8px] border border-input bg-card pl-[12px] pr-12 text-base sm:text-[14px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
                             />
                             <button
                               type="button"
                               onClick={() =>
                                 setShowConfirmPassword(!showConfirmPassword)
                               }
-                              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                              className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex size-12 sm:size-10 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
                               aria-label={
                                 showConfirmPassword
                                   ? "Ocultar confirmación"

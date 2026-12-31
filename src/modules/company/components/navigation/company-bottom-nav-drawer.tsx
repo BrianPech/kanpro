@@ -104,9 +104,9 @@ export function CompanyBottomNavDrawer({
       showSwipeHandle
       swipeDirection="down"
     >
-      <DrawerContent className="[--drawer-inset:0px] max-h-[85vh] h-auto rounded-t-[28px] rounded-b-none border-x-0 border-b-0 border-t border-border/70 bg-card text-card-foreground shadow-2xl overflow-hidden flex flex-col">
+      <DrawerContent className="[--drawer-inset:0px] max-h-[90dvh] h-auto rounded-t-[28px] rounded-b-none border-x-0 border-b-0 border-t border-border/70 bg-card text-card-foreground shadow-2xl overflow-hidden flex flex-col">
         {/* Cabecera limpia */}
-        <DrawerHeader className="px-5 pt-2 pb-2 flex flex-row items-center justify-between shrink-0">
+        <DrawerHeader className="px-5 pt-1 pb-1.5 flex flex-row items-center justify-between shrink-0">
           <DrawerTitle className="text-lg font-semibold text-foreground">
             Más
           </DrawerTitle>
@@ -126,7 +126,7 @@ export function CompanyBottomNavDrawer({
         </DrawerHeader>
 
         {/* Contenido compacto */}
-        <div className="overflow-y-auto overscroll-contain px-4 pt-1 space-y-4 pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))]">
+        <div className="overflow-y-auto overscroll-contain px-4 pt-1 space-y-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
           {/* Tarjeta de empresa (Perfil + estado de verificación) */}
           <Link
             href="/dashboard/company/profile"

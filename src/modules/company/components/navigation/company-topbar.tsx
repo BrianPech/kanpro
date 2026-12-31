@@ -3,14 +3,47 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, Bell, ChevronLeft, ChevronRight, MoreHorizontal } from "@/components/ui/icons";
+import {
+  ArrowLeft,
+  Bell,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  MoreHorizontal,
+  Plus,
+  Settings,
+} from "@/components/ui/icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { QrCodeIcon } from "@hugeicons/core-free-icons";
+import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { NotificationBell } from "@/modules/notifications/components/notification-bell";
+import { switchCompanyAction } from "@/modules/company/actions/tenant-actions";
 import { CompanyTopbarUser } from "./company-topbar-user";
+import { CreateCompanyModal } from "./create-company-modal";
 import type { UserCompanyItem } from "@/modules/company/services/company-tenant.service";
+
+const COMPANY_ROLE_LABELS: Record<string, string> = {
+  owner: "Propietario",
+  admin: "Administrador",
+  recruiter: "Reclutador",
+  viewer: "Lector",
+};
+
+function getCompanyInitial(name: string): string {
+  const trimmed = name.trim();
+  return (trimmed[0] || "E").toUpperCase();
+}
 
 const companyRouteNames: Record<string, string> = {
   "/dashboard/company": "Inicio",
@@ -57,6 +90,35 @@ export function DashboardTopbar({
   const pathname = usePathname();
   const router = useRouter();
   const [userId, setUserId] = React.useState<string | null>(null);
+  const [isCompanySheetOpen, setIsCompanySheetOpen] = React.useState(false);
+  const [isCreateCompanyOpen, setIsCreateCompanyOpen] = React.useState(false);
+  const [switchingCompanyId, setSwitchingCompanyId] = React.useState<
+    string | null
+  >(null);
+  const [notifSummary, setNotifSummary] = React.useState({
+    total: 0,
+    unreadCount: 0,
+  });
+
+  React.useEffect(() => {
+    const handleNotifState = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ total?: number; unreadCount?: number }>
+      ).detail;
+      if (!detail) return;
+      setNotifSummary({
+        total: detail.total ?? 0,
+        unreadCount: detail.unreadCount ?? 0,
+      });
+    };
+    window.addEventListener("notifications-state-change", handleNotifState);
+    return () => {
+      window.removeEventListener(
+        "notifications-state-change",
+        handleNotifState
+      );
+    };
+  }, []);
 
   React.useEffect(() => {
     const supabase = createClient();
@@ -87,21 +149,47 @@ export function DashboardTopbar({
   const isIncidentsPage = pathname === "/dashboard/company/incidents";
   const isContractsPage = pathname === "/dashboard/company/contracts";
   const isLeavesPage = pathname === "/dashboard/company/leaves";
-  const activeCompanyName =
-    companies?.find((c) => c.companyId === activeCompanyId)?.companyName ||
-    companies?.[0]?.companyName ||
-    "Inicio";
-  const mobileTitle = isHomePage
-    ? activeCompanyName
-    : isAccountPage
-      ? "Perfil"
-      : isApplicationsPage
-        ? "Postulaciones"
-        : isEmployeesPage
-          ? "Empleados"
-          : isAttendancePage
-            ? "Asistencia"
-            : null;
+  const isNotificationsPage = pathname === "/dashboard/company/notifications";
+  const isVerificationPage = pathname === "/dashboard/company/verification";
+  const activeCompany =
+    companies?.find((c) => c.companyId === activeCompanyId) ||
+    companies?.[0] ||
+    null;
+  const activeCompanyName = activeCompany?.companyName || "Inicio";
+  const mobileTitle = isAccountPage
+    ? "Perfil"
+    : isApplicationsPage
+      ? "Postulaciones"
+      : isEmployeesPage
+        ? "Empleados"
+        : isAttendancePage
+          ? "Asistencia"
+          : null;
+
+  const handleMobileSwitchCompany = async (companyId: string) => {
+    if (switchingCompanyId) return;
+    if (companyId === activeCompany?.companyId) {
+      setIsCompanySheetOpen(false);
+      return;
+    }
+
+    setSwitchingCompanyId(companyId);
+    try {
+      const result = await switchCompanyAction({ companyId });
+      if (result.success) {
+        setIsCompanySheetOpen(false);
+        window.location.assign("/dashboard/company");
+      } else {
+        toast.error("No se pudo cambiar de empresa", {
+          description: result.error,
+        });
+        setSwitchingCompanyId(null);
+      }
+    } catch {
+      toast.error("Error inesperado al cambiar de empresa");
+      setSwitchingCompanyId(null);
+    }
+  };
   const mobileBackTitle = isProfilePage
     ? "Perfil de empresa"
     : isVacanciesPage
@@ -118,13 +206,34 @@ export function DashboardTopbar({
                 ? "Contratos"
                 : isLeavesPage
                   ? "Ausencias"
-                  : null;
+                  : isNotificationsPage
+                    ? "Notificaciones"
+                    : isVerificationPage
+                      ? "Verificación"
+                      : null;
   const currentTitle =
     companyRouteNames[pathname] ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
 
   return (
+    <>
     <header className="sticky top-0 z-30 flex min-h-14 md:min-h-12 shrink-0 items-center justify-between gap-2 md:border-b md:border-border/50 bg-background/95 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)] md:px-5">
+      {isHomePage && (
+        <button
+          type="button"
+          onClick={() => setIsCompanySheetOpen(true)}
+          aria-label={`Cambiar empresa. Activa: ${activeCompanyName}`}
+          aria-expanded={isCompanySheetOpen}
+          className="md:hidden -ml-1.5 inline-flex min-h-12 max-w-[calc(100vw-136px)] items-center gap-1 rounded-xl px-1.5 text-lg font-semibold leading-6 text-foreground active:bg-muted transition-colors cursor-pointer min-w-0"
+        >
+          <span className="truncate">{activeCompanyName}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
+        </button>
+      )}
+
       {mobileTitle && (
         <span className="md:hidden text-lg font-semibold leading-6 text-foreground truncate">
           {mobileTitle}
@@ -149,7 +258,7 @@ export function DashboardTopbar({
             }
             className="-ml-2 size-12 shrink-0 rounded-full text-foreground hover:bg-accent cursor-pointer"
           >
-            {isVacancyDetailPage ? (
+            {isVacancyDetailPage || isNotificationsPage || isVerificationPage ? (
               <ChevronLeft aria-hidden="true" className="size-5" />
             ) : (
               <ArrowLeft aria-hidden="true" className="size-5" />
@@ -209,27 +318,71 @@ export function DashboardTopbar({
           </Button>
         )}
 
-        {userId ? (
-          <NotificationBell
-            userId={userId}
-            inboxHref="/dashboard/company/notifications"
-          />
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Notificaciones"
-            className="relative size-12 md:size-9 rounded-[8px] text-foreground hover:bg-accent cursor-pointer"
-          >
-            <Bell className="size-[18px]" />
-          </Button>
+        <div
+          className={
+            isNotificationsPage || isVerificationPage
+              ? "hidden md:flex"
+              : "flex"
+          }
+        >
+          {userId ? (
+            <NotificationBell
+              userId={userId}
+              inboxHref="/dashboard/company/notifications"
+            />
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Notificaciones"
+              className="relative size-12 md:size-9 rounded-[8px] text-foreground hover:bg-accent cursor-pointer"
+            >
+              <Bell className="size-[18px]" />
+            </Button>
+          )}
+        </div>
+
+        {isNotificationsPage && (
+          <div className="md:hidden flex items-center gap-0.5 -mr-2">
+            {notifSummary.total > 0 && notifSummary.unreadCount > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("notifications-mark-all-read")
+                  )
+                }
+                aria-label="Marcar todas como leídas"
+                className="size-12 rounded-full text-foreground active:bg-muted cursor-pointer"
+              >
+                <Check aria-hidden="true" className="size-5" />
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("open-company-notification-settings")
+                )
+              }
+              aria-label="Preferencias de notificaciones"
+              className="size-12 rounded-full text-foreground active:bg-muted cursor-pointer"
+            >
+              <Settings aria-hidden="true" className="size-5" />
+            </Button>
+          </div>
         )}
 
         {(isPayrollPage ||
           isIncidentsPage ||
           isContractsPage ||
           isLeavesPage ||
-          isVacancyDetailPage) && (
+          isVacancyDetailPage ||
+          isVerificationPage) && (
           <Button
             type="button"
             variant="ghost"
@@ -245,7 +398,9 @@ export function DashboardTopbar({
                         ? "open-contracts-actions-menu"
                         : isLeavesPage
                           ? "open-leaves-actions-menu"
-                          : "open-vacancy-detail-actions-menu"
+                          : isVerificationPage
+                            ? "open-verification-actions-menu"
+                            : "open-vacancy-detail-actions-menu"
                 )
               )
             }
@@ -258,7 +413,9 @@ export function DashboardTopbar({
                     ? "Más acciones de contratos"
                     : isLeavesPage
                       ? "Más acciones de ausencias"
-                      : "Más acciones de la vacante"
+                      : isVerificationPage
+                        ? "Más acciones de verificación"
+                        : "Más acciones de la vacante"
             }
             className="md:hidden -mr-2 size-12 rounded-full text-foreground active:bg-muted cursor-pointer"
           >
@@ -280,6 +437,101 @@ export function DashboardTopbar({
         )}
       </div>
     </header>
+
+    {/* Panel inferior móvil: selector de empresa */}
+    <Sheet open={isCompanySheetOpen} onOpenChange={setIsCompanySheetOpen}>
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        className="md:hidden rounded-t-3xl px-4 pt-3 pb-[calc(20px+env(safe-area-inset-bottom,0px))]"
+      >
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted-foreground/30"
+        />
+        <SheetHeader className="text-left px-2 pb-2">
+          <SheetTitle className="text-base font-semibold text-foreground">
+            Tus empresas
+          </SheetTitle>
+        </SheetHeader>
+
+        <div className="flex flex-col gap-1 max-h-[55dvh] overflow-y-auto">
+          {(companies ?? []).map((comp) => {
+            const isSelected = comp.companyId === activeCompany?.companyId;
+            const isSwitching = switchingCompanyId === comp.companyId;
+            const roleLabel =
+              COMPANY_ROLE_LABELS[comp.role || "owner"] || "Propietario";
+
+            return (
+              <button
+                key={comp.companyId}
+                type="button"
+                disabled={switchingCompanyId !== null}
+                onClick={() => void handleMobileSwitchCompany(comp.companyId)}
+                className="flex w-full min-h-[60px] items-center gap-3 rounded-xl px-2 py-2.5 text-left active:bg-muted transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Avatar className="size-10 rounded-xl border border-border/70 shrink-0 after:hidden">
+                  {comp.logoUrl ? (
+                    <AvatarImage
+                      src={comp.logoUrl}
+                      alt=""
+                      className="rounded-xl object-cover"
+                    />
+                  ) : null}
+                  <AvatarFallback className="rounded-xl bg-primary/10 text-primary text-sm font-semibold">
+                    {getCompanyInitial(comp.companyName)}
+                  </AvatarFallback>
+                </Avatar>
+
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-sm font-semibold leading-5 text-foreground">
+                    {comp.companyName}
+                  </span>
+                  <span className="truncate text-xs leading-4 text-muted-foreground">
+                    {roleLabel}
+                  </span>
+                </div>
+
+                {isSwitching ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-5 shrink-0 animate-spin text-primary"
+                  />
+                ) : isSelected ? (
+                  <Check
+                    aria-label="Empresa activa"
+                    className="size-5 shrink-0 text-primary"
+                  />
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-2 border-t border-border/70 pt-2">
+          <button
+            type="button"
+            disabled={switchingCompanyId !== null}
+            onClick={() => {
+              setIsCompanySheetOpen(false);
+              setIsCreateCompanyOpen(true);
+            }}
+            className="flex w-full min-h-[52px] items-center gap-3 rounded-xl px-2 text-left text-sm font-semibold text-primary active:bg-muted transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-dashed border-primary/40 bg-primary/5">
+              <Plus aria-hidden="true" className="size-5" />
+            </span>
+            <span>Agregar empresa</span>
+          </button>
+        </div>
+      </SheetContent>
+    </Sheet>
+
+    <CreateCompanyModal
+      open={isCreateCompanyOpen}
+      onOpenChange={setIsCreateCompanyOpen}
+    />
+    </>
   );
 }
 

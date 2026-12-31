@@ -82,8 +82,8 @@ export function CompanyPacOnboardingCard({
         return;
       }
       setConfig(res.data);
-      toast.success("Organización Facturapi Multi-RFC lista", {
-        description: `ID: ${res.data.facturapiOrganizationId} (Ambiente Test activo).`,
+      toast.success("Configuración de timbrado lista", {
+        description: "Ambiente de pruebas activo. Ahora puedes cargar tu CSD.",
       });
     } finally {
       setIsProvisioning(false);
@@ -115,10 +115,10 @@ export function CompanyPacOnboardingCard({
       setCerFile(null);
       setKeyFile(null);
       setCsdPassword("");
-      toast.success("Certificado CSD cargado en Facturapi", {
+      toast.success("Certificado CSD cargado", {
         description:
           res.data.csdStatus === "verified"
-            ? "Tu organización ya está verificada y lista para producción."
+            ? "Tu empresa ya está verificada y lista para producción."
             : "Ahora firma la Carta Manifiesto y sincroniza el estatus.",
       });
     } finally {
@@ -135,7 +135,7 @@ export function CompanyPacOnboardingCard({
         return;
       }
       setConfig(res.data);
-      toast.success("Estatus sincronizado con Facturapi", {
+      toast.success("Estatus de timbrado actualizado", {
         description: CSD_STATUS_LABELS[res.data.csdStatus],
       });
     } finally {
@@ -169,16 +169,16 @@ export function CompanyPacOnboardingCard({
           <div className="flex items-center gap-2 flex-wrap">
             <ShieldCheck className="size-4 text-primary" />
             <h2 className="text-[15px] font-semibold text-foreground">
-              Timbrado CFDI 4.0 — Facturapi Multi-RFC
+              Timbrado de nómina
             </h2>
             {config?.facturapiOrganizationId && (
               <Badge variant={config.environment === "live" ? "default" : "secondary"}>
-                {config.environment === "live" ? "Producción (Live)" : "Pruebas (Test)"}
+                {config.environment === "live" ? "Producción" : "Pruebas"}
               </Badge>
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Configura tu propia organización emisora, sube tu CSD (.cer/.key) y firma la Carta Manifiesto para timbrar nómina con el RFC de esta empresa.
+            Activa el timbrado fiscal de tu empresa, sube tu Certificado de Sello Digital (.cer y .key) y firma la Carta Manifiesto. Los archivos se procesan en el servidor sin exponer llaves.
           </p>
         </div>
 
@@ -203,14 +203,14 @@ export function CompanyPacOnboardingCard({
             className="gap-1.5 shrink-0"
           >
             {isProvisioning ? <Loader2 className="size-3.5 animate-spin" /> : <ShieldCheck className="size-3.5" />}
-            <span>Crear organización Facturapi</span>
+            <span>Activar timbrado de nómina</span>
           </Button>
         )}
       </div>
 
       {!fiscalZip && !config?.facturapiOrganizationId && (
         <p className="text-xs text-muted-foreground rounded-lg border border-dashed border-border p-3">
-          Guarda primero el <strong>Código postal fiscal</strong> y el <strong>Régimen fiscal SAT</strong> de tu empresa arriba para habilitar el alta de la organización en Facturapi.
+          Guarda primero el <strong>Código postal fiscal</strong> y el <strong>Régimen fiscal SAT</strong> en Verificación de empresa para habilitar el timbrado de nómina.
         </p>
       )}
 
@@ -218,7 +218,7 @@ export function CompanyPacOnboardingCard({
         <div className="space-y-4 pt-2 border-t border-border/60">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div className="rounded-xl border border-border/60 bg-muted/30 p-3 space-y-0.5">
-              <span className="text-muted-foreground block">Organización Facturapi</span>
+              <span className="text-muted-foreground block">Identificador de emisor</span>
               <span className="font-mono font-medium text-foreground break-all">
                 {config.facturapiOrganizationId}
               </span>
@@ -291,7 +291,7 @@ export function CompanyPacOnboardingCard({
                 rel="noopener noreferrer"
                 className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
               >
-                <span>2. Firmar Carta Manifiesto en Facturapi</span>
+                <span>2. Firmar Carta Manifiesto</span>
                 <ExternalLink className="size-3" />
               </a>
 

@@ -344,7 +344,7 @@ export function CompanyAccountForm({
               type="button"
               variant="outline"
               onClick={handleStartEditing}
-              className="h-10 w-full rounded-xl border-primary/25 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary cursor-pointer"
+              className="h-12 md:h-10 w-full rounded-xl border-primary/25 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary cursor-pointer"
             >
               <Pencil aria-hidden="true" className="size-4 shrink-0" />
               <span>Editar perfil</span>

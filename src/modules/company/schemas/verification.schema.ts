@@ -12,11 +12,19 @@ export const companyVerificationDocTypeSchema = z.enum(
   { message: "Tipo de documento fiscal inválido." }
 );
 
+const GENERIC_RFCS = new Set(["XAXX010101000", "XEXX010101000"]);
+
 export const saveCompanyVerificationSchema = z.object({
   companyId: z.string().uuid("ID de empresa inválido.").optional(),
   legal_name: z.string().optional(),
   company_name: z.string().optional(),
-  rfc: z.string().optional(),
+  rfc: z
+    .string()
+    .optional()
+    .refine(
+      (val) => !val || !GENERIC_RFCS.has(val.trim().toUpperCase()),
+      { message: "Ingresa el RFC de tu empresa" }
+    ),
   fiscal_address: z.string().optional(),
   fiscal_regime_code: z
     .string()

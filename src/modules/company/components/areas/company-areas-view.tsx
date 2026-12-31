@@ -508,7 +508,7 @@ export function CompanyAreasView({
         <Button
           type="button"
           onClick={() => setIsCreateOpen(true)}
-          className="rounded-lg self-start sm:self-auto"
+          className="min-h-12 sm:min-h-9 w-full sm:w-auto rounded-xl sm:rounded-lg self-start sm:self-auto"
         >
           <Plus aria-hidden="true" className="size-4" />
           <span>Nueva área</span>
@@ -535,7 +535,7 @@ export function CompanyAreasView({
               size="sm"
               disabled={isAddingPreset === suggestion}
               onClick={() => handleAddPreset(suggestion)}
-              className="rounded-lg text-xs font-medium"
+              className="min-h-12 sm:min-h-8 px-3.5 sm:px-2.5 rounded-xl sm:rounded-lg text-xs font-medium"
             >
               <Plus aria-hidden="true" className="size-3.5 text-muted-foreground" />
               <span>{suggestion}</span>

@@ -1246,7 +1246,7 @@ export function ApplicationsInbox({
                       variant="outline"
                       size="sm"
                       onClick={handleClearFilters}
-                      className="rounded-lg"
+                      className="min-h-12 sm:min-h-8 px-4 sm:px-3 rounded-xl sm:rounded-lg"
                     >
                       <RotateCcw className="size-3.5" />
                       <span>Restablecer filtros</span>
@@ -1257,7 +1257,7 @@ export function ApplicationsInbox({
                     size="sm"
                     nativeButton={false}
                     render={<Link href="/dashboard/company/vacancies" />}
-                    className="rounded-lg"
+                    className="min-h-12 sm:min-h-8 px-4 sm:px-3 rounded-xl sm:rounded-lg"
                   >
                     <Briefcase className="size-3.5" />
                     <span>Ver vacantes</span>

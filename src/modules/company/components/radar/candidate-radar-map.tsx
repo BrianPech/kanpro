@@ -138,15 +138,19 @@ export function CandidateRadarMap({
                   type="button"
                   aria-pressed={isSelected}
                   aria-label={`${cluster.city}: ${cluster.count} perfil(es)`}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap border-2 border-background shadow-md transition-transform hover:scale-105 cursor-pointer",
-                    isSelected
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-foreground text-background"
-                  )}
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center px-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
                 >
-                  <span>{cluster.count}</span>
-                  <span className="font-medium opacity-90">{cluster.city}</span>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap border-2 border-background shadow-md transition-transform hover:scale-105",
+                      isSelected
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-foreground text-background"
+                    )}
+                  >
+                    <span>{cluster.count}</span>
+                    <span className="font-medium opacity-90">{cluster.city}</span>
+                  </span>
                 </button>
               </MarkerContent>
             </MapMarker>
