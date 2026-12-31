@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, Bell, ChevronRight, MoreHorizontal } from "@/components/ui/icons";
+import { ArrowLeft, Bell, ChevronLeft, ChevronRight, MoreHorizontal } from "@/components/ui/icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { QrCodeIcon } from "@hugeicons/core-free-icons";
 import { createClient } from "@/lib/supabase/client";
@@ -78,6 +78,10 @@ export function DashboardTopbar({
   const isAttendancePage = pathname === "/dashboard/company/attendance";
   const isProfilePage = pathname === "/dashboard/company/profile";
   const isVacanciesPage = pathname === "/dashboard/company/vacancies";
+  const isVacancyDetailPage =
+    pathname.startsWith("/dashboard/company/vacancies/") &&
+    pathname !== "/dashboard/company/vacancies/new" &&
+    !pathname.endsWith("/edit");
   const isRulesPage = pathname === "/dashboard/company/rules";
   const isPayrollPage = pathname === "/dashboard/company/payroll";
   const isIncidentsPage = pathname === "/dashboard/company/incidents";
@@ -102,17 +106,19 @@ export function DashboardTopbar({
     ? "Perfil de empresa"
     : isVacanciesPage
       ? "Vacantes"
-      : isRulesPage
-        ? "Reglas de la empresa"
-        : isPayrollPage
-          ? "Nómina"
-          : isIncidentsPage
-            ? "Incidencias"
-            : isContractsPage
-              ? "Contratos"
-              : isLeavesPage
-                ? "Ausencias"
-                : null;
+      : isVacancyDetailPage
+        ? "Vacante"
+        : isRulesPage
+          ? "Reglas de la empresa"
+          : isPayrollPage
+            ? "Nómina"
+            : isIncidentsPage
+              ? "Incidencias"
+              : isContractsPage
+                ? "Contratos"
+                : isLeavesPage
+                  ? "Ausencias"
+                  : null;
   const currentTitle =
     companyRouteNames[pathname] ||
     (pathname.includes("/vacancies/") ? "Detalle de vacante" : "Inicio");
@@ -131,11 +137,23 @@ export function DashboardTopbar({
             type="button"
             variant="ghost"
             size="icon"
-            onClick={() => router.back()}
-            aria-label="Regresar"
+            onClick={() => {
+              if (isVacancyDetailPage) {
+                router.push("/dashboard/company/vacancies");
+                return;
+              }
+              router.back();
+            }}
+            aria-label={
+              isVacancyDetailPage ? "Volver a Vacantes" : "Regresar"
+            }
             className="-ml-2 size-12 shrink-0 rounded-full text-foreground hover:bg-accent cursor-pointer"
           >
-            <ArrowLeft aria-hidden="true" className="size-5" />
+            {isVacancyDetailPage ? (
+              <ChevronLeft aria-hidden="true" className="size-5" />
+            ) : (
+              <ArrowLeft aria-hidden="true" className="size-5" />
+            )}
           </Button>
           <span className="text-lg font-semibold leading-6 text-foreground truncate">
             {mobileBackTitle}
@@ -207,7 +225,11 @@ export function DashboardTopbar({
           </Button>
         )}
 
-        {(isPayrollPage || isIncidentsPage || isContractsPage || isLeavesPage) && (
+        {(isPayrollPage ||
+          isIncidentsPage ||
+          isContractsPage ||
+          isLeavesPage ||
+          isVacancyDetailPage) && (
           <Button
             type="button"
             variant="ghost"
@@ -221,7 +243,9 @@ export function DashboardTopbar({
                       ? "open-incidents-actions-menu"
                       : isContractsPage
                         ? "open-contracts-actions-menu"
-                        : "open-leaves-actions-menu"
+                        : isLeavesPage
+                          ? "open-leaves-actions-menu"
+                          : "open-vacancy-detail-actions-menu"
                 )
               )
             }
@@ -232,7 +256,9 @@ export function DashboardTopbar({
                   ? "Más acciones de incidencias"
                   : isContractsPage
                     ? "Más acciones de contratos"
-                    : "Más acciones de ausencias"
+                    : isLeavesPage
+                      ? "Más acciones de ausencias"
+                      : "Más acciones de la vacante"
             }
             className="md:hidden -mr-2 size-12 rounded-full text-foreground active:bg-muted cursor-pointer"
           >

@@ -37,6 +37,16 @@ export function CompanyBottomNav({
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
 
+  // En el detalle de vacante móvil se fija el botón principal abajo sin barra inferior
+  const isVacancyDetailPage =
+    pathname.startsWith("/dashboard/company/vacancies/") &&
+    pathname !== "/dashboard/company/vacancies/new" &&
+    !pathname.endsWith("/edit");
+
+  if (isVacancyDetailPage) {
+    return null;
+  }
+
   const isHomeActive = pathname === "/dashboard/company";
   const isApplicationsActive =
     pathname.startsWith("/dashboard/company/applications");
