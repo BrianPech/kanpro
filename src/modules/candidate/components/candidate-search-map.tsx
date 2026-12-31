@@ -1,8 +1,11 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { LocateFixed } from "lucide-react";
-import { ChevronUp } from "@/components/ui/icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Bookmark02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { ChevronRight, ChevronUp } from "@/components/ui/icons";
 import {
   Map as MapcnMap,
   MapMarker,
@@ -12,14 +15,27 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Drawer,
+  DrawerClose,
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { GEO_CONFIG, haversineDistanceKm, type GeoCoordinate } from "@/config/geo";
 import { cn } from "@/lib/utils";
+import { CompanyPublicProfile } from "@/modules/company/components/company-public-profile";
 import type { VacancyItem } from "../services/candidate-dashboard";
-import { VacancyCardFeed } from "./candidate-dashboard-view";
+import {
+  resolveModalityChip,
+  VacancyCardFeed,
+} from "./candidate-dashboard-view";
+
+const MAP_SELECTED_COMPANY_KEY = "kanpro_map_selected_company";
 
 export const MANUAL_ZONE_OPTIONS: Array<{
   label: string;
@@ -34,11 +50,14 @@ export const MANUAL_ZONE_OPTIONS: Array<{
 ];
 
 const RADIUS_CHIPS = [2, 5, 10, 20] as const;
+const MULTI_VACANCY_SNAP_POINTS = [0.5, 0.9];
+const SUMMARY_SNAP_POINTS = [0.55, 0.92];
 
 interface MapCompanyCluster {
   key: string;
   companyName: string;
   companyLogo: string | null;
+  city: string;
   lat: number;
   lng: number;
   distanceKm: number;
@@ -50,6 +69,23 @@ function getInitials(name: string): string {
   if (parts.length === 0) return "EM";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function formatDistanceLabel(km: number): string {
+  if (km < 0.1) return "A menos de 100 m";
+  if (km < 1) {
+    const meters = Math.max(100, Math.round((km * 1000) / 50) * 50);
+    return `A ${meters} m`;
+  }
+  return `A ${km.toFixed(1)} km`;
+}
+
+function shortEmploymentLabel(raw?: string | null): string {
+  const lower = (raw || "").toLowerCase();
+  if (lower.includes("completo")) return "Completo";
+  if (lower.includes("medio")) return "Medio tiempo";
+  if (lower.includes("hora")) return "Por horas";
+  return raw?.trim() || "Completo";
 }
 
 function createCircleGeoJSON(center: GeoCoordinate, radiusKm: number) {
@@ -79,9 +115,11 @@ function createCircleGeoJSON(center: GeoCoordinate, radiusKm: number) {
 function MapRadiusOverlay({
   center,
   radiusKm,
+  selectedPin,
 }: {
   center: GeoCoordinate;
   radiusKm: number;
+  selectedPin: { lat: number; lng: number } | null;
 }) {
   const { map, isLoaded } = useMap();
 
@@ -122,23 +160,34 @@ function MapRadiusOverlay({
       });
     }
 
-    // Ajustar el zoom exactamente al radio visible entre los controles superior e inferior
-    const latRad = (center.lat * Math.PI) / 180;
-    const dLat = radiusKm / 110.574;
-    const dLng = radiusKm / (111.32 * Math.cos(latRad));
+    if (!selectedPin) {
+      const latRad = (center.lat * Math.PI) / 180;
+      const dLat = radiusKm / 110.574;
+      const dLng = radiusKm / (111.32 * Math.cos(latRad));
 
-    map.fitBounds(
-      [
-        [center.lng - dLng, center.lat - dLat],
-        [center.lng + dLng, center.lat + dLat],
-      ],
-      {
-        padding: { top: 130, bottom: 210, left: 28, right: 28 },
-        duration: 450,
-        maxZoom: 15,
-      }
-    );
-  }, [map, isLoaded, center.lat, center.lng, radiusKm]);
+      map.fitBounds(
+        [
+          [center.lng - dLng, center.lat - dLat],
+          [center.lng + dLng, center.lat + dLat],
+        ],
+        {
+          padding: { top: 130, bottom: 210, left: 28, right: 28 },
+          duration: 450,
+          maxZoom: 15,
+        }
+      );
+    }
+  }, [map, isLoaded, center.lat, center.lng, radiusKm, selectedPin]);
+
+  // Centra el pin seleccionado en la mitad visible superior del mapa
+  React.useEffect(() => {
+    if (!map || !isLoaded || !selectedPin) return;
+    map.easeTo({
+      center: [selectedPin.lng, selectedPin.lat],
+      padding: { top: 115, bottom: 340, left: 24, right: 24 },
+      duration: 380,
+    });
+  }, [map, isLoaded, selectedPin]);
 
   return null;
 }
@@ -167,9 +216,13 @@ export function CandidateSearchMap({
 
   const [center, setCenter] = React.useState<GeoCoordinate>(matchedZone.coords);
   const [radiusKm, setRadiusKm] = React.useState<number>(10);
-  const [selectedCluster, setSelectedCluster] =
-    React.useState<MapCompanyCluster | null>(null);
+  const [selectedClusterKey, setSelectedClusterKey] = React.useState<
+    string | null
+  >(null);
   const [isSummaryDrawerOpen, setIsSummaryDrawerOpen] = React.useState(false);
+  const [profileCluster, setProfileCluster] =
+    React.useState<MapCompanyCluster | null>(null);
+  const restoredFromSessionRef = React.useRef(false);
 
   // Sincroniza el centro cuando el usuario cambia el chip de zona
   React.useEffect(() => {
@@ -220,6 +273,7 @@ export function CandidateSearchMap({
           key: compKey,
           companyName: vac.companyName,
           companyLogo: vac.companyLogo,
+          city: vac.city || selectedZone || "Mérida",
           lat: vac.lat,
           lng: vac.lng,
           distanceKm: dist,
@@ -228,7 +282,6 @@ export function CandidateSearchMap({
       }
     }
 
-    // Evita que dos empresas con la misma coordenada aproximada queden superpuestas en un solo pin
     const coordGroups = new Map<string, MapCompanyCluster[]>();
     for (const item of byCompany.values()) {
       const coordKey = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`;
@@ -255,19 +308,56 @@ export function CandidateSearchMap({
     }
 
     return spread.sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [vacancies, center, radiusKm]);
+  }, [vacancies, center, radiusKm, selectedZone]);
+
+  // Restaurar la hoja abierta si el candidato regresa del detalle de una vacante
+  React.useEffect(() => {
+    if (restoredFromSessionRef.current || clusters.length === 0) return;
+    restoredFromSessionRef.current = true;
+    try {
+      const savedKey = sessionStorage.getItem(MAP_SELECTED_COMPANY_KEY);
+      if (savedKey && clusters.some((c) => c.key === savedKey)) {
+        setSelectedClusterKey(savedKey);
+      }
+    } catch {
+      // ignore
+    }
+  }, [clusters]);
+
+  const handleSelectCluster = (key: string | null) => {
+    setSelectedClusterKey(key);
+    try {
+      if (key) {
+        sessionStorage.setItem(MAP_SELECTED_COMPANY_KEY, key);
+      } else {
+        sessionStorage.removeItem(MAP_SELECTED_COMPANY_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const selectedCluster = React.useMemo(
+    () => clusters.find((c) => c.key === selectedClusterKey) ?? null,
+    [clusters, selectedClusterKey]
+  );
+
+  const selectedPin = React.useMemo(
+    () =>
+      selectedCluster
+        ? { lat: selectedCluster.lat, lng: selectedCluster.lng }
+        : null,
+    [selectedCluster]
+  );
 
   const totalMatchingVacancies = React.useMemo(
     () => clusters.reduce((sum, c) => sum + c.vacancies.length, 0),
     [clusters]
   );
 
-  // Al cambiar zona manualmente desde el chip, limpiar selección previa
-  React.useEffect(() => {
-    setSelectedCluster(null);
-  }, [selectedZone, radiusKm]);
+  const hasMultipleSelectedVacancies =
+    (selectedCluster?.vacancies.length ?? 0) > 1;
 
-  // Evita linter warning si onSelectZone se reserva para uso futuro
   void onSelectZone;
 
   return (
@@ -278,7 +368,11 @@ export function CandidateSearchMap({
         zoom={11.5}
         attributionControl={{ compact: true }}
       >
-        <MapRadiusOverlay center={center} radiusKm={radiusKm} />
+        <MapRadiusOverlay
+          center={center}
+          radiusKm={radiusKm}
+          selectedPin={selectedPin}
+        />
 
         {/* Punto de referencia (azul) en el centro del radio */}
         <MapMarker longitude={center.lng} latitude={center.lat}>
@@ -304,7 +398,7 @@ export function CandidateSearchMap({
                   type="button"
                   onClick={() => {
                     setIsSummaryDrawerOpen(false);
-                    setSelectedCluster(cluster);
+                    handleSelectCluster(cluster.key);
                   }}
                   aria-label={`${cluster.companyName}: ${cluster.vacancies.length} vacante(s)`}
                   className="inline-flex min-h-12 min-w-12 items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
@@ -342,7 +436,6 @@ export function CandidateSearchMap({
       {/* Controles inferiores compactos: chips de radio + [◎] + barra de resumen deslizable */}
       <div className="absolute inset-x-4 bottom-[calc(88px+env(safe-area-inset-bottom,0px))] md:bottom-4 z-10 flex flex-col gap-2 pointer-events-none">
         <div className="flex items-center justify-between gap-2">
-          {/* Chips de radio */}
           <div
             role="radiogroup"
             aria-label="Radio de búsqueda"
@@ -370,7 +463,6 @@ export function CandidateSearchMap({
             })}
           </div>
 
-          {/* Botón recentrar en ubicación actual */}
           <button
             type="button"
             onClick={requestLocation}
@@ -381,11 +473,10 @@ export function CandidateSearchMap({
           </button>
         </div>
 
-        {/* Barra de resumen tocable que abre el drawer con empresas ordenadas por distancia */}
         <button
           type="button"
           onClick={() => {
-            setSelectedCluster(null);
+            handleSelectCluster(null);
             setIsSummaryDrawerOpen(true);
           }}
           className="pointer-events-auto flex w-full min-h-12 items-center justify-between gap-2 rounded-2xl border border-border bg-card/95 backdrop-blur-md px-4 py-2.5 shadow-lg active:bg-muted transition-colors cursor-pointer"
@@ -404,55 +495,179 @@ export function CandidateSearchMap({
         </button>
       </div>
 
-      {/* Drawer de una empresa seleccionada desde pin */}
+      {/* Bottom sheet de empresa seleccionada: altura ajustada al contenido (1 vacante) o deslizable (varias), overlay suave */}
       <Drawer
+        key={hasMultipleSelectedVacancies ? "company-multi" : "company-single"}
         open={selectedCluster !== null}
-        onOpenChange={(open) => !open && setSelectedCluster(null)}
+        onOpenChange={(open) => !open && handleSelectCluster(null)}
         showSwipeHandle
         swipeDirection="down"
-        snapPoints={[0.5, 0.92]}
+        snapPoints={
+          hasMultipleSelectedVacancies ? MULTI_VACANCY_SNAP_POINTS : undefined
+        }
       >
-        <DrawerContent className="[--drawer-inset:0px] max-h-[92dvh] rounded-t-3xl rounded-b-none border-x-0 border-b-0 border-t border-border bg-card">
+        <DrawerContent
+          overlayClassName="bg-black/15 supports-backdrop-filter:backdrop-blur-none"
+          className={cn(
+            "[--drawer-inset:0px] rounded-t-3xl rounded-b-none border-x-0 border-b-0 border-t border-border bg-card shadow-2xl",
+            hasMultipleSelectedVacancies
+              ? "max-h-[90dvh]"
+              : "h-auto max-h-[52dvh]"
+          )}
+        >
           {selectedCluster && (
             <>
-              <DrawerHeader className="px-4 pt-1 pb-3 text-left">
-                <div className="flex items-center gap-3">
-                  <Avatar className="size-10 rounded-xl border border-border/60 shrink-0 after:hidden">
-                    {selectedCluster.companyLogo ? (
-                      <AvatarImage
-                        src={selectedCluster.companyLogo}
-                        alt=""
-                        className="rounded-xl object-cover"
-                      />
-                    ) : null}
-                    <AvatarFallback className="rounded-xl bg-primary/10 text-primary text-xs font-semibold">
-                      {getInitials(selectedCluster.companyName)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1">
-                    <DrawerTitle className="text-base font-semibold text-foreground truncate">
-                      {selectedCluster.companyName}
-                    </DrawerTitle>
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      A {selectedCluster.distanceKm.toFixed(1)} km ·{" "}
-                      {selectedCluster.vacancies.length}{" "}
-                      {selectedCluster.vacancies.length === 1
-                        ? "vacante"
-                        : "vacantes"}
-                    </p>
+              {/* Encabezado alineado a la izquierda junto al logo + ✕ */}
+              <DrawerHeader className="px-4 pt-1 pb-3 !text-left">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <Avatar className="size-10 rounded-xl border border-border/60 shrink-0 mt-0.5 after:hidden">
+                      {selectedCluster.companyLogo ? (
+                        <AvatarImage
+                          src={selectedCluster.companyLogo}
+                          alt=""
+                          className="rounded-xl object-cover"
+                        />
+                      ) : null}
+                      <AvatarFallback className="rounded-xl bg-primary/10 text-primary text-xs font-semibold">
+                        {getInitials(selectedCluster.companyName)}
+                      </AvatarFallback>
+                    </Avatar>
+
+                    <div className="min-w-0 flex-1 flex flex-col gap-0.5 text-left">
+                      <DrawerTitle className="text-base font-semibold leading-5 text-foreground truncate">
+                        {selectedCluster.companyName}
+                      </DrawerTitle>
+                      <p className="text-xs leading-4 text-muted-foreground">
+                        {formatDistanceLabel(selectedCluster.distanceKm)}
+                      </p>
+                      <div className="flex items-center gap-2 pt-1 text-xs font-semibold text-primary">
+                        <button
+                          type="button"
+                          onClick={() => setProfileCluster(selectedCluster)}
+                          className="hover:underline active:opacity-70 cursor-pointer py-0.5"
+                        >
+                          Ver perfil
+                        </button>
+                        <span
+                          aria-hidden="true"
+                          className="text-muted-foreground"
+                        >
+                          ·
+                        </span>
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${selectedCluster.lat},${selectedCluster.lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:underline active:opacity-70 py-0.5"
+                        >
+                          Cómo llegar
+                        </a>
+                      </div>
+                    </div>
                   </div>
+
+                  <DrawerClose
+                    render={
+                      <button
+                        type="button"
+                        aria-label="Cerrar"
+                        className="-mr-2 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground active:bg-muted cursor-pointer"
+                      />
+                    }
+                  >
+                    <HugeiconsIcon
+                      icon={Cancel01Icon}
+                      size={18}
+                      strokeWidth={1.85}
+                      aria-hidden="true"
+                    />
+                  </DrawerClose>
                 </div>
               </DrawerHeader>
 
-              <div className="flex-1 overflow-y-auto px-4 pb-[calc(24px+env(safe-area-inset-bottom,0px))] flex flex-col gap-2.5">
-                {selectedCluster.vacancies.map((vacancy) => (
-                  <VacancyCardFeed
-                    key={vacancy.id}
-                    vacancy={vacancy}
-                    isSaved={savedIds.has(vacancy.id)}
-                    onToggleSave={onToggleSave}
-                  />
-                ))}
+              {/* Vacantes de la empresa sin repetir nombre/logo ni dirección, separadas por divisores */}
+              <div className="flex-1 overflow-y-auto px-4 pb-[calc(20px+env(safe-area-inset-bottom,0px))]">
+                <p className="pb-1.5 text-xs font-medium text-muted-foreground tabular-nums">
+                  {selectedCluster.vacancies.length}{" "}
+                  {selectedCluster.vacancies.length === 1
+                    ? "vacante"
+                    : "vacantes"}
+                </p>
+
+                <div className="divide-y divide-border/70 border-t border-border/70">
+                  {selectedCluster.vacancies.map((vac) => {
+                    const isSaved = savedIds.has(vac.id);
+                    const employmentChip = shortEmploymentLabel(
+                      vac.employmentType
+                    );
+                    const modalityChip = resolveModalityChip(vac);
+
+                    return (
+                      <div
+                        key={vac.id}
+                        className="relative py-3 flex flex-col gap-1.5 active:bg-muted/40 transition-colors"
+                      >
+                        <div className="flex items-start justify-between gap-2 pr-10">
+                          <Link
+                            href={`/dashboard/candidate/vacancies/${vac.id}`}
+                            className="after:absolute after:inset-0 text-[15px] font-semibold leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                          >
+                            {vac.title}
+                          </Link>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onToggleSave(vac.id);
+                          }}
+                          aria-pressed={isSaved}
+                          aria-label={
+                            isSaved
+                              ? `Quitar ${vac.title} de guardados`
+                              : `Guardar ${vac.title}`
+                          }
+                          className={cn(
+                            "absolute right-0 top-1 z-10 inline-flex size-11 items-center justify-center rounded-xl transition-colors cursor-pointer",
+                            isSaved
+                              ? "text-primary"
+                              : "text-muted-foreground active:bg-muted"
+                          )}
+                        >
+                          <HugeiconsIcon
+                            icon={Bookmark02Icon}
+                            size={18}
+                            strokeWidth={1.85}
+                            aria-hidden="true"
+                            className={cn(isSaved && "fill-current")}
+                          />
+                        </button>
+
+                        <p className="text-sm font-semibold leading-5 text-foreground tabular-nums">
+                          {vac.formattedSalary}
+                        </p>
+
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
+                              {employmentChip}
+                            </span>
+                            <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
+                              {modalityChip}
+                            </span>
+                          </div>
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="size-4 shrink-0 text-muted-foreground"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </>
           )}
@@ -465,10 +680,13 @@ export function CandidateSearchMap({
         onOpenChange={setIsSummaryDrawerOpen}
         showSwipeHandle
         swipeDirection="down"
-        snapPoints={[0.55, 0.92]}
+        snapPoints={SUMMARY_SNAP_POINTS}
       >
-        <DrawerContent className="[--drawer-inset:0px] max-h-[92dvh] rounded-t-3xl rounded-b-none border-x-0 border-b-0 border-t border-border bg-card">
-          <DrawerHeader className="px-4 pt-1 pb-3 text-left">
+        <DrawerContent
+          overlayClassName="bg-black/20 supports-backdrop-filter:backdrop-blur-none"
+          className="[--drawer-inset:0px] max-h-[92dvh] rounded-t-3xl rounded-b-none border-x-0 border-b-0 border-t border-border bg-card"
+        >
+          <DrawerHeader className="px-4 pt-1 pb-3 !text-left">
             <DrawerTitle className="text-base font-semibold text-foreground tabular-nums">
               {clusters.length}{" "}
               {clusters.length === 1 ? "empresa" : "empresas"} en {radiusKm} km
@@ -488,7 +706,7 @@ export function CandidateSearchMap({
                       {cluster.companyName}
                     </span>
                     <span className="text-xs text-muted-foreground tabular-nums shrink-0">
-                      A {cluster.distanceKm.toFixed(1)} km
+                      {formatDistanceLabel(cluster.distanceKm)}
                     </span>
                   </div>
                   <div className="flex flex-col gap-2">
@@ -507,6 +725,61 @@ export function CandidateSearchMap({
           </div>
         </DrawerContent>
       </Drawer>
+
+      {/* Sheet de perfil público al tocar "Ver perfil" */}
+      <Sheet
+        open={profileCluster !== null}
+        onOpenChange={(open) => !open && setProfileCluster(null)}
+      >
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="z-[70] max-h-[88dvh] overflow-y-auto rounded-t-3xl px-4 pt-3 pb-[calc(24px+env(safe-area-inset-bottom,0px))]"
+        >
+          {profileCluster && (
+            <>
+              <div className="flex items-center justify-between gap-2 pb-2">
+                <SheetTitle className="text-base font-semibold text-foreground truncate">
+                  {profileCluster.companyName}
+                </SheetTitle>
+                <SheetClose
+                  render={
+                    <button
+                      type="button"
+                      aria-label="Cerrar perfil"
+                      className="-mr-2 inline-flex size-12 items-center justify-center rounded-full text-foreground active:bg-muted cursor-pointer"
+                    />
+                  }
+                >
+                  <HugeiconsIcon
+                    icon={Cancel01Icon}
+                    size={20}
+                    strokeWidth={1.85}
+                    aria-hidden="true"
+                  />
+                </SheetClose>
+              </div>
+              <CompanyPublicProfile
+                companyName={profileCluster.companyName}
+                logoUrl={profileCluster.companyLogo}
+                city={profileCluster.city}
+                latitude={profileCluster.lat}
+                longitude={profileCluster.lng}
+                vacancies={profileCluster.vacancies.map((v) => ({
+                  id: v.id,
+                  title: v.title,
+                  salaryMin: v.salary_min,
+                  salaryMax: v.salary_max,
+                  paymentFrequency: v.paymentFrequency,
+                  location: v.location,
+                }))}
+                vacancyHrefPrefix="/dashboard/candidate/vacancies"
+                isPreview={false}
+              />
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

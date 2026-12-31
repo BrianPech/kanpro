@@ -220,6 +220,17 @@ export interface VacancyCardFeedProps {
   onToggleSave: (vacancyId: string) => void;
 }
 
+export function resolveModalityChip(vacancy: VacancyItem): string {
+  const normTitle = normalizeText(vacancy.title || "");
+  const normMod = normalizeText(vacancy.modality || "");
+  if (normMod === "remoto" || normMod === "hibrido") {
+    return normMod === "remoto" ? "Remoto" : "Híbrido";
+  }
+  if (normTitle.includes("remoto")) return "Remoto";
+  if (normTitle.includes("hibrido")) return "Híbrido";
+  return vacancy.modality ? capitalizeLabel(vacancy.modality) : "Presencial";
+}
+
 export function VacancyCardFeed({
   vacancy,
   isSaved,
@@ -228,9 +239,7 @@ export function VacancyCardFeed({
   const initials = getCompanyInitials(vacancy.companyName);
   const zoneShort = getZoneShort(vacancy);
   const employmentChip = shortEmploymentLabel(vacancy.employmentType);
-  const modalityChip = vacancy.modality
-    ? capitalizeLabel(vacancy.modality)
-    : "Presencial";
+  const modalityChip = resolveModalityChip(vacancy);
 
   return (
     <article className="relative bg-card border border-border rounded-2xl px-3.5 py-3 flex flex-col gap-2 active:bg-muted/50 hover:border-primary/40 transition-colors">
