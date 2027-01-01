@@ -3,8 +3,11 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Aviso de Privacidad | K'anPro",
+  title: "Aviso de Privacidad",
   description: "Aviso de privacidad y protección de datos personales de K'anPro.",
+  alternates: {
+    canonical: "/privacy",
+  },
 };
 
 export default function PrivacyPage() {

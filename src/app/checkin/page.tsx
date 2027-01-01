@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   title: "Checador QR de Asistencia",
   description:
     "Registro oficial de asistencia y control de jornada para colaboradores en sucursales.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 interface CheckInPageProps {

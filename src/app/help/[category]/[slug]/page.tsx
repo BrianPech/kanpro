@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
   Clock,
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { ArticleFeedback, ShareArticleButton } from "@/components/help/article-feedback";
 import { getDocArticle, getAllDocSlugs, getHelpNavigation } from "@/lib/help/docs";
+import { getSiteUrl, serializeJsonLd } from "@/lib/seo";
 
 interface PageProps {
   params: Promise<{
@@ -41,13 +43,30 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   if (!doc) {
     return {
-      title: "Guía no encontrada | Centro de Ayuda K'anPro",
+      title: "Guía no encontrada — Centro de Ayuda",
+      robots: { index: false, follow: false },
     };
   }
 
+  const title = `${doc.metadata.title || slug} — Centro de Ayuda`;
+  const description =
+    doc.metadata.description || "Guía operativa oficial de la plataforma K'anPro.";
+  const canonicalPath = `/help/${category}/${slug}`;
+
   return {
-    title: `${doc.metadata.title || slug} | Centro de Ayuda K'anPro`,
-    description: doc.metadata.description || "Guía operativa oficial de la plataforma K'anPro.",
+    title,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      type: "article",
+      title,
+      description,
+      url: canonicalPath,
+      locale: "es_MX",
+      siteName: "K'anPro",
+    },
   };
 }
 
@@ -55,13 +74,76 @@ export default async function HelpArticleLayoutPage({ params }: PageProps) {
   const { category, slug } = await params;
   const doc = await getDocArticle(category, slug);
 
+  if (!doc) {
+    notFound();
+  }
+
   const isCompany = category.includes("empresa");
   const sectionName = isCompany ? "Para Empresas" : "Para Candidatos";
   const catalogKey = isCompany ? "empresas" : "candidatos";
   const relatedSections = getHelpNavigation(catalogKey);
 
+  const siteUrl = getSiteUrl();
+  const articleUrl = `${siteUrl}/help/${category}/${slug}`;
+  const articleJsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: "Inicio",
+            item: siteUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: "Centro de Ayuda",
+            item: `${siteUrl}/help`,
+          },
+          {
+            "@type": "ListItem",
+            position: 3,
+            name: sectionName,
+            item: `${siteUrl}/help/${catalogKey}`,
+          },
+          {
+            "@type": "ListItem",
+            position: 4,
+            name: doc.metadata.title || slug,
+            item: articleUrl,
+          },
+        ],
+      },
+      {
+        "@type": "Article",
+        headline: doc.metadata.title || slug,
+        description:
+          doc.metadata.description || "Guía operativa oficial de la plataforma K'anPro.",
+        inLanguage: "es-MX",
+        mainEntityOfPage: articleUrl,
+        author: {
+          "@type": "Organization",
+          name: "K'anPro",
+          url: siteUrl,
+        },
+        publisher: {
+          "@type": "Organization",
+          name: "K'anPro",
+          url: siteUrl,
+        },
+      },
+    ],
+  };
+
   return (
     <div className="w-full pb-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(articleJsonLd) }}
+      />
       {/* Top Breadcrumb Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border mb-8">
         <Breadcrumb>

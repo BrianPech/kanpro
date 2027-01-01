@@ -2,10 +2,40 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import type { UserRole } from '@/modules/auth/types/auth.types'
 
+const PUBLIC_PASSTHROUGH_EXACT = new Set([
+  '/',
+  '/contact',
+  '/privacy',
+  '/terms',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/manifest.webmanifest',
+  '/opengraph-image',
+  '/twitter-image',
+])
+
+function isPublicMarketingOrSeoPath(pathname: string): boolean {
+  return (
+    PUBLIC_PASSTHROUGH_EXACT.has(pathname) ||
+    pathname === '/help' ||
+    pathname.startsWith('/help/')
+  )
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   })
+
+  // Skip Supabase Auth round-trip for anonymous visitors and crawlers on public SEO/marketing routes
+  const pathname = request.nextUrl.pathname
+  const hasSupabaseSessionCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith('sb-'))
+
+  if (isPublicMarketingOrSeoPath(pathname) && !hasSupabaseSessionCookie) {
+    return supabaseResponse
+  }
 
   // Defensive Check: Avoid throwing a 500 error if environment variables are not set (e.g. in Vercel)
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -65,8 +95,6 @@ export async function updateSession(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-
-  const pathname = request.nextUrl.pathname
 
   // Safe pass-through routes to avoid infinite redirect loops
   const isExemptRoute =

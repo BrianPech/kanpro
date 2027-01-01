@@ -1,9 +1,15 @@
-"use client";
-
+import type { Metadata } from "next";
 import React from "react";
 import Link from "next/link";
 import { ModeToggle } from "@/components/shared/mode-toggle";
 import { KanproIsotype } from "@/components/ui/icons";
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default function AuthLayout({
   children,

@@ -125,8 +125,8 @@ export function Footer({ showCta = false }: FooterProps = {}) {
                     </Link>
                   </li>
                   <li>
-                    <Link href="#tablon" className="hover:text-foreground transition-colors">
-                      Tablón en Vivo
+                    <Link href="#features" className="hover:text-foreground transition-colors">
+                      Plataforma Integral
                     </Link>
                   </li>
                   <li>
@@ -135,12 +135,12 @@ export function Footer({ showCta = false }: FooterProps = {}) {
                     </Link>
                   </li>
                   <li>
-                    <Link href="#empresas" className="hover:text-foreground transition-colors">
+                    <Link href="/help/empresas/whatsapp-1clic" className="hover:text-foreground transition-colors">
                       Integración WhatsApp
                     </Link>
                   </li>
                   <li>
-                    <Link href="#verificacion" className="hover:text-foreground transition-colors">
+                    <Link href="/help/empresas/auditoria-sat" className="hover:text-foreground transition-colors">
                       Auditoría SAT 13 Puntos
                     </Link>
                   </li>
@@ -164,13 +164,13 @@ export function Footer({ showCta = false }: FooterProps = {}) {
                     </Link>
                   </li>
                   <li>
-                    <Link href="#como-funciona" className="hover:text-foreground transition-colors">
+                    <Link href="/help/candidatos/postulacion-1clic" className="hover:text-foreground transition-colors">
                       Guía de Postulación
                     </Link>
                   </li>
                   <li>
-                    <Link href="#zonas" className="hover:text-foreground transition-colors">
-                      Corredores del Sureste
+                    <Link href="#despacho" className="hover:text-foreground transition-colors">
+                      Operación y Despacho
                     </Link>
                   </li>
                   <li>

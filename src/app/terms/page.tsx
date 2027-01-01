@@ -3,8 +3,11 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Términos y Condiciones | K'anPro",
+  title: "Términos y Condiciones",
   description: "Términos y condiciones de uso de la plataforma K'anPro.",
+  alternates: {
+    canonical: "/terms",
+  },
 };
 
 export default function TermsPage() {

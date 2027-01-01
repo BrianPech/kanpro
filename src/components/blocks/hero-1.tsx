@@ -235,9 +235,9 @@ function DashboardBrowserPreview() {
             {/* Encabezado del panel */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold tracking-tight text-foreground sm:text-lg">
+                <p className="text-base font-bold tracking-tight text-foreground sm:text-lg">
                   Panel de Grupo Riviera
-                </h2>
+                </p>
                 <p className="text-[11px] text-muted-foreground sm:text-xs">
                   Resumen de personal y operación · Semana actual
                 </p>
@@ -291,9 +291,9 @@ function DashboardBrowserPreview() {
               {/* Tabla de postulaciones recientes */}
               <div className="overflow-hidden rounded-xl border border-border bg-card p-3.5 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-foreground sm:text-[13px]">
+                  <p className="text-xs font-semibold text-foreground sm:text-[13px]">
                     Postulaciones recientes
-                  </h3>
+                  </p>
                   <span className="text-[11px] font-medium text-primary">Ver todas</span>
                 </div>
 
@@ -383,15 +383,10 @@ export function Hero1({
       <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Bloque Editorial Centrado */}
         <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
-          <motion.h1
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: TRANSITION_EASE }}
-            className="font-sans text-4xl font-bold tracking-[-0.03em] text-foreground leading-[1.1] text-balance sm:text-5xl lg:text-[56px]"
-          >
+          <h1 className="font-sans text-4xl font-bold tracking-[-0.03em] text-foreground leading-[1.1] text-balance sm:text-5xl lg:text-[56px]">
             <span className="block">{title}</span>
             {titleSecondLine && <span className="block">{titleSecondLine}</span>}
-          </motion.h1>
+          </h1>
 
           <motion.p
             initial={{ opacity: 0, y: 16 }}

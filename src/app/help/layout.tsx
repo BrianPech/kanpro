@@ -6,7 +6,7 @@ import { getHelpNavigation } from "@/lib/help/docs-server";
 import { DocsShell } from "@/components/help/docs-shell";
 
 export const metadata: Metadata = {
-  title: "Centro de Ayuda y Documentación Oficial | K'anPro",
+  title: "Centro de Ayuda y Documentación Oficial",
   description:
     "Guías operativas, cumplimiento fiscal SAT de 13 puntos, atracción de talento local y manuales de empleo formal para Mérida, Cancún y toda la Península de Yucatán.",
 };
