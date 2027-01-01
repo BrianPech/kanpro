@@ -5,49 +5,63 @@ describe("resolveOpsToolbarConfig", () => {
   it("resolves root screens with large titles and expected right actions", () => {
     expect(resolveOpsToolbarConfig("/ops")).toEqual({
       variant: "root",
-      title: "Inicio",
+      titleKey: "home",
       rightAction: "avatar",
     });
 
     expect(resolveOpsToolbarConfig("/ops/companies")).toEqual({
       variant: "root",
-      title: "Empresas",
+      titleKey: "companies",
       rightAction: "filter",
     });
 
     expect(resolveOpsToolbarConfig("/ops/users")).toEqual({
       variant: "root",
-      title: "Usuarios",
+      titleKey: "users",
       rightAction: "filter",
     });
 
     expect(resolveOpsToolbarConfig("/ops/moderation")).toEqual({
       variant: "root",
-      title: "Moderación",
+      titleKey: "moderation",
       rightAction: "filter",
     });
   });
 
-  it("resolves detail routes with back navigation, short title, and menu action", () => {
+  it("resolves detail and settings routes with back navigation and right actions", () => {
     expect(resolveOpsToolbarConfig("/ops/companies/123")).toEqual({
       variant: "detail",
-      title: "Empresa",
+      titleKey: "companyDetail",
       rightAction: "menu",
       backHref: "/ops/companies",
     });
 
     expect(resolveOpsToolbarConfig("/ops/users/abc")).toEqual({
       variant: "detail",
-      title: "Usuario",
+      titleKey: "userDetail",
       rightAction: "menu",
       backHref: "/ops/users",
     });
 
     expect(resolveOpsToolbarConfig("/ops/moderation/case-9")).toEqual({
       variant: "detail",
-      title: "Caso",
+      titleKey: "moderationDetail",
       rightAction: "menu",
       backHref: "/ops/moderation",
+    });
+
+    expect(resolveOpsToolbarConfig("/ops/settings")).toEqual({
+      variant: "detail",
+      titleKey: "settings",
+      rightAction: "none",
+      backHref: "/ops",
+    });
+
+    expect(resolveOpsToolbarConfig("/ops/settings/password")).toEqual({
+      variant: "detail",
+      titleKey: "password",
+      rightAction: "none",
+      backHref: "/ops/settings",
     });
   });
 });

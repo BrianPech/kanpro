@@ -1,0 +1,137 @@
+{
+  "ops": {
+    "nav": {
+      "ariaLabel": "Navegación principal de operaciones",
+      "home": "Inicio",
+      "companies": "Empresas",
+      "users": "Usuarios",
+      "moderation": "Moderación"
+    },
+    "toolbar": {
+      "home": "Inicio",
+      "companies": "Empresas",
+      "users": "Usuarios",
+      "moderation": "Moderación",
+      "settings": "Configuración",
+      "password": "Contraseña",
+      "companyDetail": "Empresa",
+      "userDetail": "Usuario",
+      "moderationDetail": "Caso",
+      "detail": "Detalle",
+      "back": "Regresar",
+      "filter": "Filtrar {section}",
+      "moreOptions": "Más opciones"
+    },
+    "pages": {
+      "home": {
+        "title": "K'anPro Ops",
+        "description": "Panel de administración en construcción."
+      },
+      "companies": {
+        "title": "Empresas",
+        "description": "Módulo de empresas en construcción."
+      },
+      "users": {
+        "title": "Usuarios",
+        "description": "Módulo de usuarios en construcción."
+      },
+      "moderation": {
+        "title": "Moderación",
+        "description": "Módulo de moderación en construcción."
+      }
+    },
+    "account": {
+      "title": "Cuenta",
+      "description": "Opciones personales de tu cuenta administrativa",
+      "openAria": "Abrir cuenta de operaciones",
+      "close": "Cerrar",
+      "role": "Administrador",
+      "editProfile": "Editar perfil",
+      "settings": "Configuración",
+      "help": "Ayuda",
+      "logout": "Cerrar sesión",
+      "logoutConfirmTitle": "¿Cerrar sesión?",
+      "logoutConfirmDescription": "Tendrás que volver a iniciar sesión para acceder al panel de operaciones.",
+      "cancel": "Cancelar"
+    },
+    "settings": {
+      "title": "Configuración",
+      "groups": {
+        "security": "Seguridad",
+        "preferences": "Preferencias",
+        "notifications": "Notificaciones",
+        "platform": "Plataforma",
+        "about": "Acerca de"
+      },
+      "security": {
+        "password": "Contraseña",
+        "twoFactor": "Verificación en dos pasos",
+        "sessions": "Sesiones activas"
+      },
+      "preferences": {
+        "theme": "Tema",
+        "language": "Idioma",
+        "themeSheetTitle": "Tema",
+        "themeSheetDescription": "Elige cómo se muestra el panel de operaciones.",
+        "languageSheetTitle": "Idioma",
+        "languageSheetDescription": "Selecciona el idioma del panel de operaciones.",
+        "themeOptions": {
+          "system": "Sistema",
+          "light": "Claro",
+          "dark": "Oscuro"
+        },
+        "languageOptions": {
+          "es": "Español",
+          "en": "English"
+        }
+      },
+      "notifications": {
+        "newReports": "Reportes nuevos",
+        "pendingCompanies": "Empresas por verificar",
+        "criticalErrors": "Errores críticos",
+        "usageAlerts": "Alertas de consumo"
+      },
+      "platform": {
+        "maintenance": "Modo mantenimiento",
+        "companyRegistration": "Registro de empresas",
+        "companyRegistrationDescription": "Abierto o cerrado",
+        "vacancyCategories": "Categorías de vacantes"
+      },
+      "about": {
+        "terms": "Términos",
+        "privacy": "Privacidad",
+        "version": "Versión"
+      }
+    },
+    "password": {
+      "title": "Contraseña",
+      "fields": {
+        "current": "Contraseña actual",
+        "new": "Nueva contraseña",
+        "confirm": "Confirmar nueva contraseña"
+      },
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña",
+      "forgotPassword": "¿Olvidaste tu contraseña?",
+      "requirements": {
+        "title": "Requisitos de la nueva contraseña",
+        "minLength": "Al menos 8 caracteres",
+        "mixedCase": "Mayúscula y minúscula",
+        "hasNumber": "Al menos un número",
+        "hasSpecial": "Al menos un símbolo"
+      },
+      "mismatchError": "Las contraseñas no coinciden",
+      "revokeOtherSessions": "Cerrar las demás sesiones",
+      "revokeOtherSessionsDescription": "Cierra la sesión en otros dispositivos al actualizar tu contraseña.",
+      "submit": "Actualizar",
+      "submitting": "Actualizando...",
+      "success": "Contraseña actualizada correctamente.",
+      "successWithRevoke": "Contraseña actualizada y demás sesiones cerradas.",
+      "errors": {
+        "invalidCurrent": "La contraseña actual es incorrecta",
+        "samePassword": "La nueva contraseña debe ser diferente a la actual.",
+        "updateFailed": "No se pudo actualizar la contraseña. Intenta de nuevo."
+      }
+    }
+  }
+}

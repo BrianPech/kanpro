@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { OpsBottomNav } from "@/modules/ops/components/navigation/ops-bottom-nav";
 import { OpsToolbar } from "@/modules/ops/components/navigation/ops-toolbar";
@@ -19,7 +21,11 @@ export default async function OpsLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { user, profile } = await requireAdmin();
+  const [{ user, profile }, locale, messages] = await Promise.all([
+    requireAdmin(),
+    getLocale(),
+    getMessages(),
+  ]);
 
   const userName =
     profile.full_name?.trim() ||
@@ -36,14 +42,16 @@ export default async function OpsLayout({
       : null);
 
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-background text-foreground pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
-      <OpsToolbar
-        userName={userName}
-        userEmail={userEmail}
-        userAvatarUrl={userAvatarUrl}
-      />
-      {children}
-      <OpsBottomNav />
-    </div>
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <div className="flex min-h-dvh w-full flex-col bg-background text-foreground pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
+        <OpsToolbar
+          userName={userName}
+          userEmail={userEmail}
+          userAvatarUrl={userAvatarUrl}
+        />
+        {children}
+        <OpsBottomNav />
+      </div>
+    </NextIntlClientProvider>
   );
 }

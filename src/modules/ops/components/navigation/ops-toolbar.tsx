@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
@@ -10,50 +11,83 @@ import {
 import { cn } from "@/lib/utils";
 import { OpsUserAvatar } from "./ops-user-avatar";
 
+export type OpsToolbarTitleKey =
+  | "home"
+  | "companies"
+  | "users"
+  | "moderation"
+  | "settings"
+  | "password"
+  | "companyDetail"
+  | "userDetail"
+  | "moderationDetail"
+  | "detail";
+
 export interface OpsToolbarConfig {
   variant: "root" | "detail";
-  title: string;
-  rightAction: "avatar" | "filter" | "menu";
+  titleKey: OpsToolbarTitleKey;
+  rightAction: "avatar" | "filter" | "menu" | "none";
   backHref?: string;
 }
 
 const ROOT_ROUTES: Record<string, OpsToolbarConfig> = {
   "/ops": {
     variant: "root",
-    title: "Inicio",
+    titleKey: "home",
     rightAction: "avatar",
   },
   "/ops/companies": {
     variant: "root",
-    title: "Empresas",
+    titleKey: "companies",
     rightAction: "filter",
   },
   "/ops/users": {
     variant: "root",
-    title: "Usuarios",
+    titleKey: "users",
     rightAction: "filter",
   },
   "/ops/moderation": {
     variant: "root",
-    title: "Moderación",
+    titleKey: "moderation",
     rightAction: "filter",
+  },
+  "/ops/settings": {
+    variant: "detail",
+    titleKey: "settings",
+    rightAction: "none",
+    backHref: "/ops",
+  },
+  "/ops/settings/password": {
+    variant: "detail",
+    titleKey: "password",
+    rightAction: "none",
+    backHref: "/ops/settings",
   },
 };
 
 const DETAIL_SECTIONS: ReadonlyArray<{
   prefix: string;
-  title: string;
+  titleKey: OpsToolbarTitleKey;
   backHref: string;
 }> = [
-  { prefix: "/ops/companies/", title: "Empresa", backHref: "/ops/companies" },
-  { prefix: "/ops/users/", title: "Usuario", backHref: "/ops/users" },
-  { prefix: "/ops/moderation/", title: "Caso", backHref: "/ops/moderation" },
+  {
+    prefix: "/ops/companies/",
+    titleKey: "companyDetail",
+    backHref: "/ops/companies",
+  },
+  { prefix: "/ops/users/", titleKey: "userDetail", backHref: "/ops/users" },
+  {
+    prefix: "/ops/moderation/",
+    titleKey: "moderationDetail",
+    backHref: "/ops/moderation",
+  },
 ];
 
 export function resolveOpsToolbarConfig(pathname: string): OpsToolbarConfig {
-  const normalized = pathname.endsWith("/") && pathname.length > 1
-    ? pathname.slice(0, -1)
-    : pathname;
+  const normalized =
+    pathname.endsWith("/") && pathname.length > 1
+      ? pathname.slice(0, -1)
+      : pathname;
 
   const rootMatch = ROOT_ROUTES[normalized];
   if (rootMatch) return rootMatch;
@@ -64,7 +98,7 @@ export function resolveOpsToolbarConfig(pathname: string): OpsToolbarConfig {
 
   return {
     variant: "detail",
-    title: detailMatch?.title ?? "Detalle",
+    titleKey: detailMatch?.titleKey ?? "detail",
     rightAction: "menu",
     backHref: detailMatch?.backHref ?? "/ops",
   };
@@ -83,7 +117,9 @@ export function OpsToolbar({
 }: OpsToolbarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const t = useTranslations("ops.toolbar");
   const config = resolveOpsToolbarConfig(pathname);
+  const title = t(config.titleKey);
 
   const handleBack = () => {
     if (typeof window !== "undefined" && window.history.length > 1) {
@@ -94,14 +130,14 @@ export function OpsToolbar({
   };
 
   return (
-    <header className="sticky top-0 z-30 w-full shrink-0 bg-background/95 backdrop-blur-md pt-[env(safe-area-inset-top,0px)] select-none">
+    <header className="sticky top-0 z-30 w-full shrink-0 bg-background pt-[env(safe-area-inset-top,0px)] select-none">
       <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-1">
           {config.variant === "detail" ? (
             <button
               type="button"
               onClick={handleBack}
-              aria-label="Regresar"
+              aria-label={t("back")}
               className="-ml-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               <HugeiconsIcon
@@ -121,7 +157,7 @@ export function OpsToolbar({
                 : "text-[17px] font-semibold leading-6 tracking-tight"
             )}
           >
-            {config.title}
+            {title}
           </span>
         </div>
 
@@ -138,7 +174,7 @@ export function OpsToolbar({
             // shortcut: sin drawer de filtros aún; conectar cuando existan listados reales
             <button
               type="button"
-              aria-label={`Filtrar ${config.title.toLowerCase()}`}
+              aria-label={t("filter", { section: title.toLowerCase() })}
               className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               <HugeiconsIcon
@@ -154,7 +190,7 @@ export function OpsToolbar({
             // shortcut: sin acciones de detalle aún; conectar con menú contextual por entidad
             <button
               type="button"
-              aria-label="Más opciones"
+              aria-label={t("moreOptions")}
               className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               <HugeiconsIcon

@@ -1,0 +1,137 @@
+{
+  "ops": {
+    "nav": {
+      "ariaLabel": "Operations primary navigation",
+      "home": "Home",
+      "companies": "Companies",
+      "users": "Users",
+      "moderation": "Moderation"
+    },
+    "toolbar": {
+      "home": "Home",
+      "companies": "Companies",
+      "users": "Users",
+      "moderation": "Moderation",
+      "settings": "Settings",
+      "password": "Password",
+      "companyDetail": "Company",
+      "userDetail": "User",
+      "moderationDetail": "Case",
+      "detail": "Detail",
+      "back": "Back",
+      "filter": "Filter {section}",
+      "moreOptions": "More options"
+    },
+    "pages": {
+      "home": {
+        "title": "K'anPro Ops",
+        "description": "Admin panel under construction."
+      },
+      "companies": {
+        "title": "Companies",
+        "description": "Companies module under construction."
+      },
+      "users": {
+        "title": "Users",
+        "description": "Users module under construction."
+      },
+      "moderation": {
+        "title": "Moderation",
+        "description": "Moderation module under construction."
+      }
+    },
+    "account": {
+      "title": "Account",
+      "description": "Personal options for your admin account",
+      "openAria": "Open operations account",
+      "close": "Close",
+      "role": "Administrator",
+      "editProfile": "Edit profile",
+      "settings": "Settings",
+      "help": "Help",
+      "logout": "Sign out",
+      "logoutConfirmTitle": "Sign out?",
+      "logoutConfirmDescription": "You will need to sign in again to access the operations panel.",
+      "cancel": "Cancel"
+    },
+    "settings": {
+      "title": "Settings",
+      "groups": {
+        "security": "Security",
+        "preferences": "Preferences",
+        "notifications": "Notifications",
+        "platform": "Platform",
+        "about": "About"
+      },
+      "security": {
+        "password": "Password",
+        "twoFactor": "Two-factor authentication",
+        "sessions": "Active sessions"
+      },
+      "preferences": {
+        "theme": "Theme",
+        "language": "Language",
+        "themeSheetTitle": "Theme",
+        "themeSheetDescription": "Choose how the operations panel looks.",
+        "languageSheetTitle": "Language",
+        "languageSheetDescription": "Choose the language for the operations panel.",
+        "themeOptions": {
+          "system": "System",
+          "light": "Light",
+          "dark": "Dark"
+        },
+        "languageOptions": {
+          "es": "Español",
+          "en": "English"
+        }
+      },
+      "notifications": {
+        "newReports": "New reports",
+        "pendingCompanies": "Companies pending verification",
+        "criticalErrors": "Critical errors",
+        "usageAlerts": "Usage alerts"
+      },
+      "platform": {
+        "maintenance": "Maintenance mode",
+        "companyRegistration": "Company registration",
+        "companyRegistrationDescription": "Open or closed",
+        "vacancyCategories": "Job categories"
+      },
+      "about": {
+        "terms": "Terms",
+        "privacy": "Privacy",
+        "version": "Version"
+      }
+    },
+    "password": {
+      "title": "Password",
+      "fields": {
+        "current": "Current password",
+        "new": "New password",
+        "confirm": "Confirm new password"
+      },
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "forgotPassword": "Forgot your password?",
+      "requirements": {
+        "title": "New password requirements",
+        "minLength": "At least 8 characters",
+        "mixedCase": "Uppercase and lowercase",
+        "hasNumber": "At least one number",
+        "hasSpecial": "At least one symbol"
+      },
+      "mismatchError": "Passwords do not match",
+      "revokeOtherSessions": "Sign out of other sessions",
+      "revokeOtherSessionsDescription": "Sign out on other devices when updating your password.",
+      "submit": "Update",
+      "submitting": "Updating...",
+      "success": "Password updated successfully.",
+      "successWithRevoke": "Password updated and other sessions signed out.",
+      "errors": {
+        "invalidCurrent": "Current password is incorrect",
+        "samePassword": "New password must be different from your current password.",
+        "updateFailed": "Could not update password. Please try again."
+      }
+    }
+  }
+}

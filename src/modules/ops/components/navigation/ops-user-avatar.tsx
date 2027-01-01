@@ -2,18 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
   ArrowRight01Icon,
   Cancel01Icon,
-  File01Icon,
   HelpCircleIcon,
   Logout01Icon,
-  Notification01Icon,
-  SecurityLockIcon,
-  Shield01Icon,
-  UserEdit01Icon,
+  Settings01Icon,
 } from "@hugeicons/core-free-icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -42,12 +39,11 @@ export interface OpsUserAvatarProps {
   avatarUrl?: string | null;
 }
 
-interface AccountRowProps {
+interface AccountLinkRowProps {
   icon: IconSvgElement;
   label: string;
-  description?: string;
-  href?: string;
-  onSelect?: () => void;
+  href: string;
+  onSelect: () => void;
 }
 
 function getInitials(name: string, email?: string | null): string {
@@ -58,15 +54,18 @@ function getInitials(name: string, email?: string | null): string {
   return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
 }
 
-function AccountRow({
+function AccountLinkRow({
   icon,
   label,
-  description,
   href,
   onSelect,
-}: AccountRowProps) {
-  const content = (
-    <>
+}: AccountLinkRowProps) {
+  return (
+    <Link
+      href={href}
+      onClick={onSelect}
+      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
         <HugeiconsIcon
           icon={icon}
@@ -75,15 +74,8 @@ function AccountRow({
           aria-hidden="true"
         />
       </span>
-      <span className="min-w-0 flex-1 text-left">
-        <span className="block text-sm font-medium text-foreground">
-          {label}
-        </span>
-        {description ? (
-          <span className="block text-xs text-muted-foreground leading-snug">
-            {description}
-          </span>
-        ) : null}
+      <span className="min-w-0 flex-1 text-left text-sm font-medium text-foreground">
+        {label}
       </span>
       <HugeiconsIcon
         icon={ArrowRight01Icon}
@@ -92,24 +84,7 @@ function AccountRow({
         className="shrink-0 text-muted-foreground"
         aria-hidden="true"
       />
-    </>
-  );
-
-  const rowClassName =
-    "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer";
-
-  if (href) {
-    return (
-      <Link href={href} onClick={onSelect} className={rowClassName}>
-        {content}
-      </Link>
-    );
-  }
-
-  return (
-    <button type="button" onClick={onSelect} className={rowClassName}>
-      {content}
-    </button>
+    </Link>
   );
 }
 
@@ -118,6 +93,7 @@ export function OpsUserAvatar({
   email,
   avatarUrl,
 }: OpsUserAvatarProps) {
+  const t = useTranslations("ops.account");
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [confirmLogoutOpen, setConfirmLogoutOpen] = React.useState(false);
   const initials = getInitials(name, email);
@@ -138,7 +114,7 @@ export function OpsUserAvatar({
           render={
             <button
               type="button"
-              aria-label="Abrir cuenta de operaciones"
+              aria-label={t("openAria")}
               className="inline-flex size-12 items-center justify-center rounded-full transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer shrink-0"
             />
           }
@@ -160,16 +136,16 @@ export function OpsUserAvatar({
         >
           <SheetHeader className="flex-row items-center justify-between gap-2 border-b border-border px-5 py-3">
             <SheetTitle className="text-base font-semibold text-foreground">
-              Cuenta
+              {t("title")}
             </SheetTitle>
             <SheetDescription className="sr-only">
-              Opciones personales de tu cuenta administrativa
+              {t("description")}
             </SheetDescription>
             <SheetClose
               render={
                 <button
                   type="button"
-                  aria-label="Cerrar"
+                  aria-label={t("close")}
                   className="-mr-2 inline-flex size-12 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                 />
               }
@@ -183,9 +159,15 @@ export function OpsUserAvatar({
             </SheetClose>
           </SheetHeader>
 
-          <div className="overflow-y-auto px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-5">
-            {/* Encabezado de usuario */}
-            <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-background/60 p-3.5">
+          <div className="overflow-y-auto px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-4">
+            {/* Encabezado interactivo para abrir Editar perfil */}
+            {/* shortcut: sin vista de editar perfil en ops aún; enlazar cuando se cree */}
+            <button
+              type="button"
+              onClick={() => setSheetOpen(false)}
+              aria-label={`${t("editProfile")}: ${name}`}
+              className="flex w-full items-center gap-3.5 rounded-2xl border border-border bg-background/60 p-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
               <Avatar className="size-12 rounded-full shrink-0">
                 {avatarUrl ? (
                   <AvatarImage
@@ -208,82 +190,33 @@ export function OpsUserAvatar({
                   </p>
                 ) : null}
                 <span className="mt-1 inline-flex items-center rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
-                  Administrador
+                  {t("role")}
                 </span>
               </div>
+              <HugeiconsIcon
+                icon={ArrowRight01Icon}
+                size={18}
+                strokeWidth={1.75}
+                className="shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </button>
+
+            {/* Acciones principales */}
+            <div className="space-y-0.5">
+              <AccountLinkRow
+                icon={Settings01Icon}
+                label={t("settings")}
+                href="/ops/settings"
+                onSelect={() => setSheetOpen(false)}
+              />
+              <AccountLinkRow
+                icon={HelpCircleIcon}
+                label={t("help")}
+                href="/help"
+                onSelect={() => setSheetOpen(false)}
+              />
             </div>
-
-            {/* Cuenta */}
-            <section aria-labelledby="ops-account-section">
-              <h2
-                id="ops-account-section"
-                className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-              >
-                Cuenta
-              </h2>
-              <div className="space-y-0.5">
-                {/* shortcut: sin rutas dedicadas de perfil/seguridad en ops todavía; enlazar al crearlas */}
-                <AccountRow
-                  icon={UserEdit01Icon}
-                  label="Editar perfil"
-                  onSelect={() => setSheetOpen(false)}
-                />
-                <AccountRow
-                  icon={SecurityLockIcon}
-                  label="Seguridad"
-                  description="Contraseña, verificación en dos pasos y sesiones activas"
-                  onSelect={() => setSheetOpen(false)}
-                />
-              </div>
-            </section>
-
-            {/* Preferencias */}
-            <section aria-labelledby="ops-preferences-section">
-              <h2
-                id="ops-preferences-section"
-                className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-              >
-                Preferencias
-              </h2>
-              <div className="space-y-0.5">
-                {/* shortcut: sin pantalla de preferencias de notificaciones en ops todavía; enlazar al crearla */}
-                <AccountRow
-                  icon={Notification01Icon}
-                  label="Notificaciones"
-                  onSelect={() => setSheetOpen(false)}
-                />
-              </div>
-            </section>
-
-            {/* Soporte */}
-            <section aria-labelledby="ops-support-section">
-              <h2
-                id="ops-support-section"
-                className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-              >
-                Soporte
-              </h2>
-              <div className="space-y-0.5">
-                <AccountRow
-                  icon={HelpCircleIcon}
-                  label="Ayuda"
-                  href="/help"
-                  onSelect={() => setSheetOpen(false)}
-                />
-                <AccountRow
-                  icon={File01Icon}
-                  label="Términos"
-                  href="/terms"
-                  onSelect={() => setSheetOpen(false)}
-                />
-                <AccountRow
-                  icon={Shield01Icon}
-                  label="Privacidad"
-                  href="/privacy"
-                  onSelect={() => setSheetOpen(false)}
-                />
-              </div>
-            </section>
 
             {/* Cerrar sesión */}
             <div className="border-t border-border pt-3">
@@ -300,7 +233,7 @@ export function OpsUserAvatar({
                     aria-hidden="true"
                   />
                 </span>
-                <span>Cerrar sesión</span>
+                <span>{t("logout")}</span>
               </button>
             </div>
           </div>
@@ -310,20 +243,21 @@ export function OpsUserAvatar({
       <AlertDialog open={confirmLogoutOpen} onOpenChange={setConfirmLogoutOpen}>
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Cerrar sesión?</AlertDialogTitle>
+            <AlertDialogTitle>{t("logoutConfirmTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Tendrás que volver a iniciar sesión para acceder al panel de
-              operaciones.
+              {t("logoutConfirmDescription")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="min-h-11">Cancelar</AlertDialogCancel>
+            <AlertDialogCancel className="min-h-11">
+              {t("cancel")}
+            </AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={handleConfirmLogout}
               className="min-h-11"
             >
-              Cerrar sesión
+              {t("logout")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

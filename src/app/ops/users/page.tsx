@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 
-export const metadata: Metadata = {
-  title: "Usuarios",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("ops.pages.users");
+  return { title: t("title") };
+}
 
-export default function OpsUsersPage() {
+export default async function OpsUsersPage() {
+  const t = await getTranslations("ops.pages.users");
+
   return (
     <main className="mx-auto flex w-full flex-1 max-w-5xl flex-col items-center justify-center px-6 text-center">
-      <h1 className="text-xl font-semibold tracking-tight">Usuarios</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Módulo de usuarios en construcción.
-      </p>
+      <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{t("description")}</p>
     </main>
   );
 }

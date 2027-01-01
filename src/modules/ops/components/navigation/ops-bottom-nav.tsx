@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Building03Icon,
@@ -14,28 +15,28 @@ import { cn } from "@/lib/utils";
 const OPS_NAV_ITEMS = [
   {
     id: "home",
-    label: "Inicio",
+    labelKey: "home",
     href: "/ops",
     icon: Home01Icon,
     exact: true,
   },
   {
     id: "companies",
-    label: "Empresas",
+    labelKey: "companies",
     href: "/ops/companies",
     icon: Building03Icon,
     exact: false,
   },
   {
     id: "users",
-    label: "Usuarios",
+    labelKey: "users",
     href: "/ops/users",
     icon: UserGroupIcon,
     exact: false,
   },
   {
     id: "moderation",
-    label: "Moderación",
+    labelKey: "moderation",
     href: "/ops/moderation",
     icon: Shield01Icon,
     exact: false,
@@ -44,11 +45,12 @@ const OPS_NAV_ITEMS = [
 
 export function OpsBottomNav() {
   const pathname = usePathname();
+  const t = useTranslations("ops.nav");
 
   return (
     <div className="fixed bottom-0 inset-x-0 z-40 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pointer-events-none">
       <nav
-        aria-label="Navegación principal de operaciones"
+        aria-label={t("ariaLabel")}
         className="pointer-events-auto h-[68px] w-full max-w-[420px] mx-auto px-2 rounded-full border border-border bg-card/95 backdrop-blur-md shadow-lg grid grid-cols-4 items-center select-none"
       >
         {OPS_NAV_ITEMS.map((item) => {
@@ -86,7 +88,7 @@ export function OpsBottomNav() {
                     : "font-medium text-muted-foreground"
                 )}
               >
-                {item.label}
+                {t(item.labelKey)}
               </span>
             </Link>
           );
