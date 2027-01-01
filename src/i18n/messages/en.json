@@ -17,6 +17,7 @@
       "twoFactor": "Two-step",
       "sessions": "Sessions",
       "maintenance": "Maintenance",
+      "companyRegistration": "Registration",
       "companyDetail": "Company",
       "userDetail": "User",
       "moderationDetail": "Case",
@@ -220,6 +221,25 @@
       "disabledSuccess": "Maintenance mode disabled.",
       "savedSuccess": "Maintenance settings saved.",
       "saveError": "Could not save maintenance settings."
+    },
+    "companyRegistration": {
+      "title": "Registration",
+      "allowNewLabel": "Allow new registrations",
+      "existingUnaffectedNote": "Existing registered companies are not affected.",
+      "requireVerificationLabel": "Require verification before publishing",
+      "requireVerificationDescription": "New companies must be verified before they can publish job postings.",
+      "closedMessageLabel": "Message when closed",
+      "closedMessagePlaceholder": "New company registration is temporarily closed. Please try again later.",
+      "saveButton": "Save changes",
+      "saving": "Saving...",
+      "confirmCloseTitle": "Close company registration?",
+      "confirmCloseDescription": "New companies will not be able to register until you reopen it. Existing registered companies will not be affected.",
+      "confirmCloseAction": "Close registration",
+      "cancel": "Cancel",
+      "openedSuccess": "Company registration opened.",
+      "closedSuccess": "Company registration closed.",
+      "savedSuccess": "Registration settings saved.",
+      "saveError": "Could not save registration settings."
     }
   }
 }

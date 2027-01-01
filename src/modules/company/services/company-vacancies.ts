@@ -20,6 +20,7 @@ import {
   buildExpressInsert,
   buildCloneInsert,
 } from "../factories/vacancy-payload.factory";
+import { parseCompanyRegistrationConfig } from "@/modules/ops/services/ops-platform-settings.service";
 
 export type { VacancyRow, VacancyInsert, VacancyUpdate };
 
@@ -71,6 +72,40 @@ export class CompanyVacanciesService {
   }
 
   /**
+   * Verifica si la plataforma exige que la empresa esté verificada antes de publicar vacantes.
+   */
+  public async checkCompanyPublishVerification(
+    companyId: string
+  ): Promise<void> {
+    const settingsTable = this.supabase.from("system_settings");
+    if (!settingsTable || typeof settingsTable.select !== "function") {
+      return;
+    }
+
+    const { data: settingRow } = await settingsTable
+      .select("value")
+      .eq("key", "company_registration")
+      .maybeSingle();
+
+    const config = parseCompanyRegistrationConfig(settingRow?.value);
+    if (!config.requireVerificationBeforePublish) {
+      return;
+    }
+
+    const { data: profile } = await this.supabase
+      .from("company_profiles")
+      .select("verification_status")
+      .eq("id", companyId)
+      .maybeSingle();
+
+    if (profile?.verification_status !== "approved") {
+      throw new Error(
+        "Tu empresa debe estar verificada antes de poder publicar vacantes."
+      );
+    }
+  }
+
+  /**
    * Verifica si la empresa puede activar una vacante adicional según su plan.
    */
   public async checkActiveVacancyLimit(companyId: string): Promise<void> {
@@ -105,6 +140,7 @@ export class CompanyVacanciesService {
     recruiterId: string = companyId
   ): Promise<VacancyRow> {
     if (data.is_active) {
+      await this.checkCompanyPublishVerification(companyId);
       await this.checkActiveVacancyLimit(companyId);
     }
 
@@ -129,6 +165,7 @@ export class CompanyVacanciesService {
         throw new Error("No se pudo actualizar la vacante.");
       }
       if (!currentVacancy.is_active) {
+        await this.checkCompanyPublishVerification(companyId);
         await this.checkActiveVacancyLimit(companyId);
       }
     }
@@ -144,6 +181,7 @@ export class CompanyVacanciesService {
     params: CreateExpressVacancyInput,
     recruiterId: string = companyId
   ): Promise<VacancyRow> {
+    await this.checkCompanyPublishVerification(companyId);
     await this.checkActiveVacancyLimit(companyId);
 
     const { data: companyProfile } = await this.supabase
@@ -199,6 +237,7 @@ export class CompanyVacanciesService {
     if (isActive) {
       const currentVacancy = await this.repository.getById(companyId, vacancyId);
       if (!currentVacancy?.is_active) {
+        await this.checkCompanyPublishVerification(companyId);
         await this.checkActiveVacancyLimit(companyId);
       }
     }

@@ -84,5 +84,14 @@ describe("resolveOpsToolbarConfig", () => {
       rightAction: "none",
       backHref: "/ops/settings",
     });
+
+    expect(
+      resolveOpsToolbarConfig("/ops/settings/company-registration")
+    ).toEqual({
+      variant: "detail",
+      titleKey: "companyRegistration",
+      rightAction: "none",
+      backHref: "/ops/settings",
+    });
   });
 });

@@ -348,6 +348,7 @@ export function OpsSettingsView({ platformSummary }: OpsSettingsViewProps) {
       value: platformSummary.companyRegistrationOpen
         ? t("platform.statusOpen")
         : t("platform.statusClosed"),
+      href: "/ops/settings/company-registration",
     },
     {
       id: "vacancy-categories",

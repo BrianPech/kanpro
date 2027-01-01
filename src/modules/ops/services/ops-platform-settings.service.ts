@@ -4,11 +4,21 @@ import {
   DEFAULT_MAINTENANCE_MESSAGE,
   type UpdateOpsMaintenanceInput,
 } from "../schemas/maintenance.schema";
+import {
+  DEFAULT_CLOSED_REGISTRATION_MESSAGE,
+  type UpdateOpsCompanyRegistrationInput,
+} from "../schemas/company-registration.schema";
 
 export interface OpsMaintenanceConfig {
   enabled: boolean;
   message: string;
   estimatedEnd: string | null;
+}
+
+export interface OpsCompanyRegistrationConfig {
+  open: boolean;
+  requireVerificationBeforePublish: boolean;
+  closedMessage: string;
 }
 
 export interface OpsPlatformSummary {
@@ -40,12 +50,32 @@ export function parseMaintenanceValue(raw: unknown): OpsMaintenanceConfig {
   return { enabled, message, estimatedEnd };
 }
 
-export function parseCompanyRegistrationOpen(raw: unknown): boolean {
+export function parseCompanyRegistrationConfig(
+  raw: unknown
+): OpsCompanyRegistrationConfig {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return true;
+    return {
+      open: true,
+      requireVerificationBeforePublish: true,
+      closedMessage: DEFAULT_CLOSED_REGISTRATION_MESSAGE,
+    };
   }
+
   const record = raw as Record<string, unknown>;
-  return record.open !== false;
+  const open = record.open !== false;
+  const requireVerificationBeforePublish =
+    record.requireVerificationBeforePublish !== false;
+  const closedMessage =
+    typeof record.closedMessage === "string" &&
+    record.closedMessage.trim().length > 0
+      ? record.closedMessage.trim()
+      : DEFAULT_CLOSED_REGISTRATION_MESSAGE;
+
+  return { open, requireVerificationBeforePublish, closedMessage };
+}
+
+export function parseCompanyRegistrationOpen(raw: unknown): boolean {
+  return parseCompanyRegistrationConfig(raw).open;
 }
 
 export async function getOpsPlatformSummary(
@@ -104,6 +134,57 @@ export async function saveOpsMaintenanceConfig(
       key: "maintenance",
       value: payload,
       description: "Configuración de modo mantenimiento de la plataforma",
+      updated_at: new Date().toISOString(),
+      updated_by: userId,
+    },
+    { onConflict: "key" }
+  );
+
+  if (error) {
+    return { ok: false, detail: error.message };
+  }
+
+  return { ok: true, data: normalized };
+}
+
+export async function getOpsCompanyRegistrationConfig(
+  supabase: SupabaseClient<Database>
+): Promise<OpsCompanyRegistrationConfig> {
+  const { data } = await supabase
+    .from("system_settings")
+    .select("value")
+    .eq("key", "company_registration")
+    .maybeSingle();
+
+  return parseCompanyRegistrationConfig(data?.value);
+}
+
+export async function saveOpsCompanyRegistrationConfig(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  input: UpdateOpsCompanyRegistrationInput
+): Promise<
+  | { ok: true; data: OpsCompanyRegistrationConfig }
+  | { ok: false; detail: string }
+> {
+  const normalized: OpsCompanyRegistrationConfig = {
+    open: input.open,
+    requireVerificationBeforePublish: input.requireVerificationBeforePublish,
+    closedMessage: input.closedMessage.trim(),
+  };
+
+  const payload: { [key: string]: Json } = {
+    open: normalized.open,
+    requireVerificationBeforePublish:
+      normalized.requireVerificationBeforePublish,
+    closedMessage: normalized.closedMessage,
+  };
+
+  const { error } = await supabase.from("system_settings").upsert(
+    {
+      key: "company_registration",
+      value: payload,
+      description: "Control de apertura del registro de nuevas empresas",
       updated_at: new Date().toISOString(),
       updated_by: userId,
     },

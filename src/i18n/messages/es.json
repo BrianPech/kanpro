@@ -17,6 +17,7 @@
       "twoFactor": "Dos pasos",
       "sessions": "Sesiones",
       "maintenance": "Mantenimiento",
+      "companyRegistration": "Registro",
       "companyDetail": "Empresa",
       "userDetail": "Usuario",
       "moderationDetail": "Caso",
@@ -220,6 +221,25 @@
       "disabledSuccess": "Modo mantenimiento desactivado.",
       "savedSuccess": "Cambios de mantenimiento guardados.",
       "saveError": "No se pudo guardar la configuración de mantenimiento."
+    },
+    "companyRegistration": {
+      "title": "Registro",
+      "allowNewLabel": "Permitir nuevos registros",
+      "existingUnaffectedNote": "Las empresas ya registradas no se ven afectadas.",
+      "requireVerificationLabel": "Requerir verificación antes de que puedan publicar",
+      "requireVerificationDescription": "Las empresas nuevas deberán ser verificadas antes de publicar vacantes.",
+      "closedMessageLabel": "Mensaje cuando está cerrado",
+      "closedMessagePlaceholder": "El registro de nuevas empresas se encuentra temporalmente cerrado. Intenta nuevamente más tarde.",
+      "saveButton": "Guardar cambios",
+      "saving": "Guardando...",
+      "confirmCloseTitle": "¿Cerrar registro de empresas?",
+      "confirmCloseDescription": "No se podrán registrar nuevas empresas hasta que lo vuelvas a abrir. Las empresas ya registradas no se verán afectadas.",
+      "confirmCloseAction": "Cerrar registro",
+      "cancel": "Cancelar",
+      "openedSuccess": "Registro de empresas abierto.",
+      "closedSuccess": "Registro de empresas cerrado.",
+      "savedSuccess": "Configuración de registro guardada.",
+      "saveError": "No se pudo guardar la configuración de registro."
     }
   }
 }
