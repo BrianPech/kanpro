@@ -277,6 +277,47 @@
         "updateFailed": "Could not update category.",
         "deleteFailed": "Could not delete category."
       }
+    },
+    "companies": {
+      "title": "Companies",
+      "searchPlaceholder": "Search by name, tax ID, or industry...",
+      "clearSearch": "Clear search",
+      "statusFilterAria": "Filter companies by status",
+      "segments": {
+        "all": "All",
+        "pending": "Pending",
+        "approved": "Verified",
+        "suspended": "Suspended",
+        "rejected": "Rejected"
+      },
+      "status": {
+        "pending": "Pending",
+        "approved": "Verified",
+        "suspended": "Suspended",
+        "rejected": "Rejected"
+      },
+      "activeVacancies": "{count, plural, =1 {1 job} other {# jobs}}",
+      "emptyTitle": "No companies",
+      "emptyDescription": "No companies match your current filters.",
+      "errorTitle": "Could not load companies",
+      "errorDescription": "Something went wrong while fetching the list. Please try again.",
+      "retry": "Retry",
+      "showingCount": "Showing {shown} of {total}",
+      "loadMore": "Load more",
+      "filterSheetTitle": "Sort & filter",
+      "filterSheetDescription": "Sort the list or filter by plan.",
+      "sortTitle": "Sort by",
+      "sortOptions": {
+        "newest": "Newest first",
+        "oldest": "Oldest first",
+        "name": "Name (A–Z)",
+        "vacancies": "Most active jobs"
+      },
+      "planTitle": "Plan",
+      "allPlans": "All plans",
+      "activeSummary": "{sort} · {plan}",
+      "resetFilters": "Reset",
+      "resetAllFilters": "Clear filters"
     }
   }
 }

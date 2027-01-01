@@ -277,6 +277,47 @@
         "updateFailed": "No se pudo actualizar la categoría.",
         "deleteFailed": "No se pudo eliminar la categoría."
       }
+    },
+    "companies": {
+      "title": "Empresas",
+      "searchPlaceholder": "Buscar por nombre, RFC o giro...",
+      "clearSearch": "Limpiar búsqueda",
+      "statusFilterAria": "Filtrar empresas por estado",
+      "segments": {
+        "all": "Todas",
+        "pending": "Pendientes",
+        "approved": "Verificadas",
+        "suspended": "Suspendidas",
+        "rejected": "Rechazadas"
+      },
+      "status": {
+        "pending": "Pendiente",
+        "approved": "Verificada",
+        "suspended": "Suspendida",
+        "rejected": "Rechazada"
+      },
+      "activeVacancies": "{count, plural, =1 {1 vacante} other {# vacantes}}",
+      "emptyTitle": "Sin empresas",
+      "emptyDescription": "No hay empresas que coincidan con los filtros actuales.",
+      "errorTitle": "No se pudieron cargar las empresas",
+      "errorDescription": "Ocurrió un problema al consultar el listado. Intenta de nuevo.",
+      "retry": "Reintentar",
+      "showingCount": "Mostrando {shown} de {total}",
+      "loadMore": "Cargar más",
+      "filterSheetTitle": "Ordenar y filtrar",
+      "filterSheetDescription": "Ordena el listado o filtra por plan.",
+      "sortTitle": "Ordenar por",
+      "sortOptions": {
+        "newest": "Más recientes",
+        "oldest": "Más antiguas",
+        "name": "Nombre (A–Z)",
+        "vacancies": "Más vacantes activas"
+      },
+      "planTitle": "Plan",
+      "allPlans": "Todos los planes",
+      "activeSummary": "{sort} · {plan}",
+      "resetFilters": "Limpiar",
+      "resetAllFilters": "Limpiar filtros"
     }
   }
 }

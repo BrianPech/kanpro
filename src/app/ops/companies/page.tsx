@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { createClient } from "@/lib/supabase/server";
+import { listOpsCompanies } from "@/modules/ops/services/ops-companies.service";
+import { OpsCompaniesView } from "@/modules/ops/components/companies/ops-companies-view";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("ops.pages.companies");
+  const t = await getTranslations("ops.companies");
   return { title: t("title") };
 }
 
 export default async function OpsCompaniesPage() {
-  const t = await getTranslations("ops.pages.companies");
+  const supabase = await createClient();
+  const { items, hasError } = await listOpsCompanies(supabase);
 
-  return (
-    <main className="mx-auto flex w-full flex-1 max-w-5xl flex-col items-center justify-center px-6 text-center">
-      <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{t("description")}</p>
-    </main>
-  );
+  return <OpsCompaniesView initialCompanies={items} hasError={hasError} />;
 }

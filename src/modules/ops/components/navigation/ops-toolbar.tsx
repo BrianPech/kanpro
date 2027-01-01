@@ -174,7 +174,7 @@ export function OpsToolbar({
         if (!entry) return;
         setIsLargeTitleHidden(!entry.isIntersecting);
       },
-      { threshold: 0 }
+      { rootMargin: "-16px 0px 0px 0px", threshold: 0 }
     );
 
     observer.observe(target);
@@ -200,9 +200,13 @@ export function OpsToolbar({
       ) : null}
 
       {config.rightAction === "filter" ? (
-        // shortcut: sin drawer de filtros aún; conectar cuando existan listados reales
         <button
           type="button"
+          onClick={() => {
+            if (pathname === "/ops/companies") {
+              window.dispatchEvent(new CustomEvent("ops:companies-open-filter"));
+            }
+          }}
           aria-label={t("filter", { section: title.toLowerCase() })}
           className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
