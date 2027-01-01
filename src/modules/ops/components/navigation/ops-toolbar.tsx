@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -156,6 +157,29 @@ export function OpsToolbar({
   const t = useTranslations("ops.toolbar");
   const config = resolveOpsToolbarConfig(pathname);
   const title = t(config.titleKey);
+  const isRoot = config.variant === "root";
+
+  const largeTitleRef = React.useRef<HTMLDivElement | null>(null);
+  const [isLargeTitleHidden, setIsLargeTitleHidden] = React.useState(false);
+
+  React.useEffect(() => {
+    const target = largeTitleRef.current;
+    if (!isRoot || !target || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setIsLargeTitleHidden(!entry.isIntersecting);
+      },
+      { threshold: 0 }
+    );
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [isRoot, pathname]);
 
   const handleBack = () => {
     if (typeof window !== "undefined" && window.history.length > 1) {
@@ -165,96 +189,133 @@ export function OpsToolbar({
     router.push(config.backHref ?? "/ops");
   };
 
-  return (
-    <header className="sticky top-0 z-30 w-full shrink-0 bg-background pt-[env(safe-area-inset-top,0px)] select-none">
-      <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-1">
-          {config.variant === "detail" ? (
-            <button
-              type="button"
-              onClick={handleBack}
-              aria-label={t("back")}
-              className="-ml-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-            >
-              <HugeiconsIcon
-                icon={ArrowLeft01Icon}
-                size={22}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-          ) : null}
+  const rightActionNode = (
+    <>
+      {config.rightAction === "avatar" ? (
+        <OpsUserAvatar
+          name={userName}
+          email={userEmail}
+          avatarUrl={userAvatarUrl}
+        />
+      ) : null}
 
-          <span
-            className={cn(
-              "truncate text-foreground",
-              config.variant === "root"
-                ? "text-2xl font-bold leading-8 tracking-tight"
-                : "text-[17px] font-semibold leading-6 tracking-tight"
-            )}
-          >
+      {config.rightAction === "filter" ? (
+        // shortcut: sin drawer de filtros aún; conectar cuando existan listados reales
+        <button
+          type="button"
+          aria-label={t("filter", { section: title.toLowerCase() })}
+          className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+        >
+          <HugeiconsIcon
+            icon={FilterHorizontalIcon}
+            size={20}
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </button>
+      ) : null}
+
+      {config.rightAction === "menu" ? (
+        // shortcut: sin acciones de detalle aún; conectar con menú contextual por entidad
+        <button
+          type="button"
+          aria-label={t("moreOptions")}
+          className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+        >
+          <HugeiconsIcon
+            icon={MoreHorizontalIcon}
+            size={20}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        </button>
+      ) : null}
+
+      {config.rightAction === "add" ? (
+        <button
+          type="button"
+          onClick={() =>
+            window.dispatchEvent(new CustomEvent("ops:categories-open-create"))
+          }
+          aria-label={t("addCategory")}
+          className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+        >
+          <HugeiconsIcon
+            icon={Add01Icon}
+            size={22}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        </button>
+      ) : null}
+    </>
+  );
+
+  if (isRoot) {
+    return (
+      <>
+        {/* Fila superior con título grande alineado a la izquierda y acción derecha (se desplaza con el contenido) */}
+        <div
+          ref={largeTitleRef}
+          className="mx-auto flex h-16 w-full max-w-5xl shrink-0 items-center justify-between gap-3 px-4 sm:px-6 pt-[env(safe-area-inset-top,0px)] select-none"
+        >
+          <p className="truncate text-[32px] font-bold leading-9 tracking-tight text-foreground">
             {title}
-          </span>
+          </p>
+          <div className="flex shrink-0 items-center -mr-1.5">
+            {rightActionNode}
+          </div>
         </div>
 
-        <div className="flex shrink-0 items-center -mr-1.5">
-          {config.rightAction === "avatar" ? (
-            <OpsUserAvatar
-              name={userName}
-              email={userEmail}
-              avatarUrl={userAvatarUrl}
+        {/* Barra compacta fija que aparece al hacer scroll hacia abajo */}
+        <header
+          aria-hidden={!isLargeTitleHidden}
+          className={cn(
+            "fixed top-0 inset-x-0 z-30 w-full bg-background border-b border-border/70 pt-[env(safe-area-inset-top,0px)] select-none transition-all duration-150",
+            isLargeTitleHidden
+              ? "opacity-100 translate-y-0 pointer-events-auto"
+              : "opacity-0 -translate-y-2 pointer-events-none"
+          )}
+        >
+          <div className="mx-auto grid h-14 w-full max-w-5xl grid-cols-[48px_1fr_48px] items-center gap-2 px-4 sm:px-6">
+            <div />
+            <span className="truncate text-center text-[17px] font-semibold leading-6 tracking-tight text-foreground">
+              {title}
+            </span>
+            <div className="flex items-center justify-end -mr-1.5">
+              {rightActionNode}
+            </div>
+          </div>
+        </header>
+      </>
+    );
+  }
+
+  return (
+    <header className="sticky top-0 z-30 w-full shrink-0 bg-background pt-[env(safe-area-inset-top,0px)] select-none">
+      <div className="mx-auto grid h-14 w-full max-w-5xl grid-cols-[48px_1fr_48px] items-center gap-2 px-4 sm:px-6">
+        <div className="flex items-center justify-start">
+          <button
+            type="button"
+            onClick={handleBack}
+            aria-label={t("back")}
+            className="-ml-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          >
+            <HugeiconsIcon
+              icon={ArrowLeft01Icon}
+              size={22}
+              strokeWidth={1.75}
+              aria-hidden="true"
             />
-          ) : null}
+          </button>
+        </div>
 
-          {config.rightAction === "filter" ? (
-            // shortcut: sin drawer de filtros aún; conectar cuando existan listados reales
-            <button
-              type="button"
-              aria-label={t("filter", { section: title.toLowerCase() })}
-              className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-            >
-              <HugeiconsIcon
-                icon={FilterHorizontalIcon}
-                size={20}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-          ) : null}
+        <span className="truncate text-center text-[17px] font-semibold leading-6 tracking-tight text-foreground">
+          {title}
+        </span>
 
-          {config.rightAction === "menu" ? (
-            // shortcut: sin acciones de detalle aún; conectar con menú contextual por entidad
-            <button
-              type="button"
-              aria-label={t("moreOptions")}
-              className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-            >
-              <HugeiconsIcon
-                icon={MoreHorizontalIcon}
-                size={20}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            </button>
-          ) : null}
-
-          {config.rightAction === "add" ? (
-            <button
-              type="button"
-              onClick={() =>
-                window.dispatchEvent(new CustomEvent("ops:categories-open-create"))
-              }
-              aria-label={t("addCategory")}
-              className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-            >
-              <HugeiconsIcon
-                icon={Add01Icon}
-                size={22}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            </button>
-          ) : null}
+        <div className="flex items-center justify-end -mr-1.5">
+          {rightActionNode}
         </div>
       </div>
     </header>
