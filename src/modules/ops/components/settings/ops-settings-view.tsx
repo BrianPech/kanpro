@@ -354,6 +354,7 @@ export function OpsSettingsView({ platformSummary }: OpsSettingsViewProps) {
       id: "vacancy-categories",
       label: t("platform.vacancyCategories"),
       icon: Tag01Icon,
+      href: "/ops/settings/categories",
     },
   ];
 

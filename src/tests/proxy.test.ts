@@ -228,4 +228,32 @@ describe('updateSession proxy protection', () => {
     expect(res.status).toBe(307)
     expect(res.headers.get('location')).toBe('http://localhost:3000/login?redirectTo=%2Fops')
   })
+
+  test('Returns 503 JSON for non-admin API calls during maintenance', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-cand' } } })
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'system_settings') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: () =>
+                Promise.resolve({ data: { value: { enabled: true } } }),
+            }),
+          }),
+        }
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: () => Promise.resolve({ data: { role: 'candidate' } }),
+          }),
+        }),
+      }
+    })
+
+    const req = new NextRequest('http://localhost:3000/api/vacancies')
+    const res = await updateSession(req)
+
+    expect(res.status).toBe(503)
+  })
 })

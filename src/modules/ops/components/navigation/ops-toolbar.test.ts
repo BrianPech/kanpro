@@ -93,5 +93,12 @@ describe("resolveOpsToolbarConfig", () => {
       rightAction: "none",
       backHref: "/ops/settings",
     });
+
+    expect(resolveOpsToolbarConfig("/ops/settings/categories")).toEqual({
+      variant: "detail",
+      titleKey: "categories",
+      rightAction: "add",
+      backHref: "/ops/settings",
+    });
   });
 });

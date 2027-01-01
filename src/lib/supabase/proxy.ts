@@ -31,10 +31,10 @@ function isMaintenanceExemptPath(pathname: string): boolean {
     pathname === '/login' ||
     pathname.startsWith('/login/') ||
     pathname.startsWith('/auth/') ||
+    pathname.startsWith('/api/auth/') ||
     pathname.startsWith('/verify-email') ||
     pathname.startsWith('/reset-password') ||
-    pathname.startsWith('/forgot-password') ||
-    pathname.startsWith('/api/')
+    pathname.startsWith('/forgot-password')
   )
 }
 
@@ -119,6 +119,12 @@ export async function updateSession(request: NextRequest) {
 
   if (isPublicMarketingOrSeoPath(pathname) && !hasSupabaseSessionCookie) {
     if (maintenanceActive) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { error: 'Plataforma en mantenimiento.' },
+          { status: 503 }
+        )
+      }
       const url = request.nextUrl.clone()
       url.pathname = '/maintenance'
       url.search = ''
@@ -186,6 +192,12 @@ export async function updateSession(request: NextRequest) {
     }
 
     if (maintenanceActive) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { error: 'Plataforma en mantenimiento.' },
+          { status: 503 }
+        )
+      }
       const url = request.nextUrl.clone()
       url.pathname = '/maintenance'
       url.search = ''
@@ -231,6 +243,12 @@ export async function updateSession(request: NextRequest) {
 
   // Maintenance gate: admins always bypass so they can manage and disable maintenance
   if (maintenanceActive && role !== 'admin') {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json(
+        { error: 'Plataforma en mantenimiento.' },
+        { status: 503 }
+      )
+    }
     const url = request.nextUrl.clone()
     url.pathname = '/maintenance'
     url.search = ''

@@ -13,6 +13,7 @@ import {
   type UpdateOwnerNameInput,
 } from "../schemas/tenant.schema";
 import { companyTenantService } from "../services/company-tenant.service";
+import { getOpsCompanyRegistrationConfig } from "@/modules/ops/services/ops-platform-settings.service";
 
 export type ActionResult<T = unknown> =
   | { success: true; data: T }
@@ -42,6 +43,19 @@ export async function createCompanyAction(
 
     if (authError || !user) {
       return { success: false, error: "Debes iniciar sesión para dar de alta una empresa." };
+    }
+
+    // 2b. Verificar si el registro de nuevas empresas está abierto (admins exentos)
+    const [registrationConfig, profileRes] = await Promise.all([
+      getOpsCompanyRegistrationConfig(supabase),
+      supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+    ]);
+
+    if (!registrationConfig.open && profileRes.data?.role !== "admin") {
+      return {
+        success: false,
+        error: registrationConfig.closedMessage,
+      };
     }
 
     // 3. Invocar lógica en capa Service

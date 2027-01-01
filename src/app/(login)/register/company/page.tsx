@@ -1,11 +1,16 @@
 import React from "react";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft02Icon, Building03Icon } from "@hugeicons/core-free-icons";
+import { createClient } from "@/lib/supabase/server";
+import { getOpsCompanyRegistrationConfig } from "@/modules/ops/services/ops-platform-settings.service";
 import { AuthShell } from "@/modules/auth/components/auth-shell";
 import { CompanyRegisterForm } from "@/modules/auth/components/company-register-form";
 
-export default function CompanyRegisterPage() {
+export default async function CompanyRegisterPage() {
+  const supabase = await createClient();
+  const registrationConfig = await getOpsCompanyRegistrationConfig(supabase);
+
   return (
     <AuthShell
       hideHeaderLogo
@@ -35,7 +40,26 @@ export default function CompanyRegisterPage() {
         </Link>
       }
     >
-      <CompanyRegisterForm />
+      {registrationConfig.open ? (
+        <CompanyRegisterForm />
+      ) : (
+        <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-sm">
+          <span className="mx-auto inline-flex size-12 items-center justify-center rounded-full bg-muted text-foreground">
+            <HugeiconsIcon
+              icon={Building03Icon}
+              size={22}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </span>
+          <h1 className="mt-4 text-lg font-semibold tracking-tight text-foreground">
+            Registro de empresas cerrado
+          </h1>
+          <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">
+            {registrationConfig.closedMessage}
+          </p>
+        </div>
+      )}
     </AuthShell>
   );
 }

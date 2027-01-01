@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  Add01Icon,
   ArrowLeft01Icon,
   FilterHorizontalIcon,
   MoreHorizontalIcon,
@@ -22,6 +23,7 @@ export type OpsToolbarTitleKey =
   | "sessions"
   | "maintenance"
   | "companyRegistration"
+  | "categories"
   | "companyDetail"
   | "userDetail"
   | "moderationDetail"
@@ -30,7 +32,7 @@ export type OpsToolbarTitleKey =
 export interface OpsToolbarConfig {
   variant: "root" | "detail";
   titleKey: OpsToolbarTitleKey;
-  rightAction: "avatar" | "filter" | "menu" | "none";
+  rightAction: "avatar" | "filter" | "menu" | "add" | "none";
   backHref?: string;
 }
 
@@ -89,6 +91,12 @@ const ROOT_ROUTES: Record<string, OpsToolbarConfig> = {
     variant: "detail",
     titleKey: "companyRegistration",
     rightAction: "none",
+    backHref: "/ops/settings",
+  },
+  "/ops/settings/categories": {
+    variant: "detail",
+    titleKey: "categories",
+    rightAction: "add",
     backHref: "/ops/settings",
   },
 };
@@ -224,6 +232,24 @@ export function OpsToolbar({
               <HugeiconsIcon
                 icon={MoreHorizontalIcon}
                 size={20}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </button>
+          ) : null}
+
+          {config.rightAction === "add" ? (
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("ops:categories-open-create"))
+              }
+              aria-label={t("addCategory")}
+              className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <HugeiconsIcon
+                icon={Add01Icon}
+                size={22}
                 strokeWidth={2}
                 aria-hidden="true"
               />

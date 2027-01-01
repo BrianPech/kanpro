@@ -18,13 +18,15 @@
       "sessions": "Sessions",
       "maintenance": "Maintenance",
       "companyRegistration": "Registration",
+      "categories": "Categories",
       "companyDetail": "Company",
       "userDetail": "User",
       "moderationDetail": "Case",
       "detail": "Detail",
       "back": "Back",
       "filter": "Filter {section}",
-      "moreOptions": "More options"
+      "moreOptions": "More options",
+      "addCategory": "New category"
     },
     "pages": {
       "home": {
@@ -240,6 +242,41 @@
       "closedSuccess": "Company registration closed.",
       "savedSuccess": "Registration settings saved.",
       "saveError": "Could not save registration settings."
+    },
+    "categories": {
+      "title": "Categories",
+      "searchPlaceholder": "Search category...",
+      "clearSearch": "Clear search",
+      "empty": "No categories found.",
+      "inactiveBadge": "Inactive",
+      "vacancyCount": "{count, plural, =1 {1 job} other {# jobs}}",
+      "createSheetTitle": "New category",
+      "createSheetDescription": "Create a new job category.",
+      "editSheetTitle": "Edit category",
+      "editSheetDescription": "Rename or deactivate the selected category.",
+      "nameLabel": "Name",
+      "namePlaceholder": "e.g. Construction",
+      "createButton": "Create",
+      "creating": "Creating...",
+      "renameButton": "Save name",
+      "saving": "Saving...",
+      "deactivateButton": "Deactivate category",
+      "activateButton": "Reactivate category",
+      "deleteButton": "Delete category",
+      "deactivateHint": "It will no longer appear for new job postings while keeping existing ones.",
+      "hasVacanciesHint": "It has {count, plural, =1 {1 linked job} other {# linked jobs}}. Deactivate it instead of deleting to preserve history.",
+      "createdSuccess": "Category created.",
+      "renamedSuccess": "Category renamed.",
+      "deactivatedSuccess": "Category deactivated.",
+      "activatedSuccess": "Category reactivated.",
+      "deletedSuccess": "Category deleted.",
+      "errors": {
+        "duplicate": "A category with this name already exists.",
+        "createFailed": "Could not create category.",
+        "renameFailed": "Could not rename category.",
+        "updateFailed": "Could not update category.",
+        "deleteFailed": "Could not delete category."
+      }
     }
   }
 }
