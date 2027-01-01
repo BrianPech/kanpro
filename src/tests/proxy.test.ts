@@ -108,7 +108,35 @@ describe('updateSession proxy protection', () => {
     expect(res.status).toBe(200)
   })
 
-  test('Redirects logged in user on /dashboard to /dashboard/${role}', async () => {
+  test('Redirects unauthenticated user from /ops to /login?redirectTo=%2Fops', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null } })
+    const req = new NextRequest('http://localhost:3000/ops')
+
+    const res = await updateSession(req)
+
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe('http://localhost:3000/login?redirectTo=%2Fops')
+  })
+
+  test('Enforces role-based access for candidate attempting /ops', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-cand' } } })
+    mockFrom.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          single: () => Promise.resolve({ data: { role: 'candidate' } }),
+          maybeSingle: () => Promise.resolve({ data: { role: 'candidate' } }),
+        }),
+      }),
+    })
+
+    const req = new NextRequest('http://localhost:3000/ops')
+    const res = await updateSession(req)
+
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe('http://localhost:3000/dashboard/candidate')
+  })
+
+  test('Redirects logged in admin on /dashboard to /ops', async () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: 'user-admin' } } })
     mockFrom.mockReturnValue({
       select: () => ({
@@ -123,6 +151,6 @@ describe('updateSession proxy protection', () => {
     const res = await updateSession(req)
 
     expect(res.status).toBe(307)
-    expect(res.headers.get('location')).toBe('http://localhost:3000/dashboard/admin')
+    expect(res.headers.get('location')).toBe('http://localhost:3000/ops')
   })
 })

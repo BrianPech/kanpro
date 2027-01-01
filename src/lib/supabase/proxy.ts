@@ -108,6 +108,8 @@ export async function updateSession(request: NextRequest) {
 
   // 1. Unauthenticated users trying to access protected or candidate/company routes
   const isProtectedRoute =
+    pathname === '/ops' ||
+    pathname.startsWith('/ops/') ||
     pathname === '/dashboard' ||
     pathname.startsWith('/dashboard/') ||
     pathname === '/account' ||
@@ -152,7 +154,7 @@ export async function updateSession(request: NextRequest) {
 
   const roleDashboard =
     role === 'admin'
-      ? '/dashboard/admin'
+      ? '/ops'
       : role === 'company'
       ? '/dashboard/company'
       : '/dashboard/candidate'
@@ -196,7 +198,12 @@ export async function updateSession(request: NextRequest) {
     return redirectWithCookies(url)
   }
 
-  if (pathname.startsWith('/dashboard/admin') && role !== 'admin') {
+  if (
+    (pathname === '/ops' ||
+      pathname.startsWith('/ops/') ||
+      pathname.startsWith('/dashboard/admin')) &&
+    role !== 'admin'
+  ) {
     const url = request.nextUrl.clone()
     url.pathname = roleDashboard
     return redirectWithCookies(url)

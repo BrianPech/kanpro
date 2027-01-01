@@ -90,7 +90,7 @@ export function useUserSession(): UserSessionState {
 
   const dashboardUrl =
     role === "admin"
-      ? "/dashboard/admin"
+      ? "/ops"
       : role === "company"
       ? "/dashboard/company"
       : "/dashboard/candidate";

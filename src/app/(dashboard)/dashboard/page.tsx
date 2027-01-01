@@ -18,7 +18,7 @@ export default async function DashboardRootPage() {
   const role = profile?.role || "candidate";
 
   if (role === "admin") {
-    redirect("/dashboard/admin");
+    redirect("/ops");
   } else if (role === "company") {
     redirect("/dashboard/company");
   } else {

@@ -956,7 +956,7 @@ describe("Adversarial Challenge 4: Auth Callback Role Tampering", () => {
     const res = await GET(req);
 
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/dashboard/admin");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops");
   });
 });
 

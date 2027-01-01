@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { OpsBottomNav } from "@/modules/ops/components/navigation/ops-bottom-nav";
+import { OpsToolbar } from "@/modules/ops/components/navigation/ops-toolbar";
+
+export const metadata: Metadata = {
+  title: {
+    default: "Operaciones",
+    template: "%s | K'anPro Ops",
+  },
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
+
+export default async function OpsLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  const { user, profile } = await requireAdmin();
+
+  const userName =
+    profile.full_name?.trim() ||
+    (typeof user.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name.trim()
+      : "") ||
+    user.email?.split("@")[0] ||
+    "Admin";
+  const userEmail = profile.email ?? user.email ?? null;
+  const userAvatarUrl =
+    profile.avatar_url ??
+    (typeof user.user_metadata?.avatar_url === "string"
+      ? user.user_metadata.avatar_url
+      : null);
+
+  return (
+    <div className="flex min-h-dvh w-full flex-col bg-background text-foreground pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
+      <OpsToolbar
+        userName={userName}
+        userEmail={userEmail}
+        userAvatarUrl={userAvatarUrl}
+      />
+      {children}
+      <OpsBottomNav />
+    </div>
+  );
+}

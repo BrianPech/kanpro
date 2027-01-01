@@ -13,21 +13,27 @@ export function createClient() {
 
   let url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  let authCookieName: string | undefined
 
   if (typeof window !== 'undefined' && url) {
     try {
       const parsedUrl = new URL(url)
-      // When developing locally and browsing from a mobile phone or another device on the LAN:
-      // If the configured Supabase URL points to loopback (127.0.0.1 or localhost)
-      // and the browser is browsing via a local LAN IP (e.g. 192.168.1.91),
-      // dynamically point to the host machine's IP so client-side API requests succeed.
+      // When developing locally and browsing from a mobile phone or another device:
+      // - Over an HTTPS dev tunnel (e.g. ngrok / trycloudflare), proxy through /_supabase
+      //   so browser calls stay HTTPS (no mixed content) while preserving the server cookie name.
+      // - Over HTTP LAN IP (e.g. 192.168.1.x), swap the loopback host to the LAN IP.
       if (
         (parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost') &&
         window.location.hostname !== 'localhost' &&
         window.location.hostname !== '127.0.0.1'
       ) {
-        parsedUrl.hostname = window.location.hostname
-        url = parsedUrl.origin
+        if (window.location.protocol === 'https:') {
+          authCookieName = `sb-${parsedUrl.hostname.split('.')[0]}-auth-token`
+          url = `${window.location.origin}/_supabase`
+        } else {
+          parsedUrl.hostname = window.location.hostname
+          url = parsedUrl.origin
+        }
       }
     } catch {
       // ignore
@@ -49,5 +55,9 @@ export function createClient() {
     return createMock()
   }
 
-  return createBrowserClient<Database>(url, anonKey)
+  return createBrowserClient<Database>(
+    url,
+    anonKey,
+    authCookieName ? { cookieOptions: { name: authCookieName } } : undefined,
+  )
 }

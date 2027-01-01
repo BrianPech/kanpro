@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
     "192.168.1.137:3000",
     "*.local",
     "*.trycloudflare.com",
+    "*.ngrok-free.dev",
+    "*.ngrok-free.app",
   ],
   onDemandEntries: {
     maxInactiveAge: 20 * 1000,
@@ -47,6 +49,14 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
+        hostname: "*.ngrok-free.dev",
+      },
+      {
+        protocol: "https",
+        hostname: "*.ngrok-free.app",
+      },
+      {
+        protocol: "https",
         hostname: "lh3.googleusercontent.com",
       },
       {
@@ -74,6 +84,17 @@ const nextConfig: NextConfig = {
         hostname: "192.168.1.137",
       },
     ],
+  },
+  async rewrites() {
+    if (process.env.NODE_ENV !== "development") return [];
+    const localSupabase =
+      process.env.LOCAL_SUPABASE_UPSTREAM || "http://127.0.0.1:55321";
+    return [
+      {
+        source: "/_supabase/:path*",
+        destination: `${localSupabase}/:path*`,
+      },
+    ];
   },
   async headers() {
     return [

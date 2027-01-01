@@ -69,7 +69,7 @@ export function useLoginForm() {
       if (validRedirect) {
         router.push(validRedirect);
       } else if (role === "admin") {
-        router.push("/dashboard/admin");
+        router.push("/ops");
       } else if (role === "company") {
         router.push("/dashboard/company");
       } else {

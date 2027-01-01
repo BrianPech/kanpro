@@ -48,7 +48,11 @@ export function WhatsAppSupportWidget() {
   const [isOpen, setIsOpen] = React.useState(false);
   const [customMessage, setCustomMessage] = React.useState("");
 
-  if (pathname?.startsWith("/dashboard/admin")) {
+  if (
+    pathname?.startsWith("/dashboard/admin") ||
+    pathname === "/ops" ||
+    pathname?.startsWith("/ops/")
+  ) {
     return null;
   }
 

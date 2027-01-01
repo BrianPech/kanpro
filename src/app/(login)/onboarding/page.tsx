@@ -41,7 +41,7 @@ export default async function OnboardingPage() {
   }
 
   if (role === "admin") {
-    redirect("/dashboard/admin");
+    redirect("/ops");
   }
 
   const userCompanies = await companyTenantService.getUserCompanies(

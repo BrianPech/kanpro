@@ -128,7 +128,10 @@ export async function GET(request: NextRequest) {
       }
 
       return NextResponse.redirect(
-        new URL(`/dashboard/${targetRole}`, requestUrl.origin)
+        new URL(
+          targetRole === "admin" ? "/ops" : `/dashboard/${targetRole}`,
+          requestUrl.origin
+        )
       );
     }
   }
