@@ -63,5 +63,26 @@ describe("resolveOpsToolbarConfig", () => {
       rightAction: "none",
       backHref: "/ops/settings",
     });
+
+    expect(resolveOpsToolbarConfig("/ops/settings/two-factor")).toEqual({
+      variant: "detail",
+      titleKey: "twoFactor",
+      rightAction: "none",
+      backHref: "/ops/settings",
+    });
+
+    expect(resolveOpsToolbarConfig("/ops/settings/sessions")).toEqual({
+      variant: "detail",
+      titleKey: "sessions",
+      rightAction: "none",
+      backHref: "/ops/settings",
+    });
+
+    expect(resolveOpsToolbarConfig("/ops/settings/maintenance")).toEqual({
+      variant: "detail",
+      titleKey: "maintenance",
+      rightAction: "none",
+      backHref: "/ops/settings",
+    });
   });
 });

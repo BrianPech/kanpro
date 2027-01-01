@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/sheet";
 import { setOpsLocaleAction } from "@/modules/ops/actions/set-ops-locale";
 import type { OpsLocale } from "@/i18n/config";
+import type { OpsPlatformSummary } from "@/modules/ops/services/ops-platform-settings.service";
 
 type ThemeOption = "system" | "light" | "dark";
 type NotificationKey =
@@ -217,7 +218,11 @@ function OptionPickerSheet<T extends string>({
 
 const emptySubscribe = () => () => {};
 
-export function OpsSettingsView() {
+export interface OpsSettingsViewProps {
+  platformSummary: OpsPlatformSummary;
+}
+
+export function OpsSettingsView({ platformSummary }: OpsSettingsViewProps) {
   const t = useTranslations("ops.settings");
   const tAccount = useTranslations("ops.account");
   const locale = useLocale() as OpsLocale;
@@ -283,8 +288,18 @@ export function OpsSettingsView() {
       icon: LockPasswordIcon,
       href: "/ops/settings/password",
     },
-    { id: "two-factor", label: t("security.twoFactor"), icon: ShieldKeyIcon },
-    { id: "sessions", label: t("security.sessions"), icon: SmartPhone01Icon },
+    {
+      id: "two-factor",
+      label: t("security.twoFactor"),
+      icon: ShieldKeyIcon,
+      href: "/ops/settings/two-factor",
+    },
+    {
+      id: "sessions",
+      label: t("security.sessions"),
+      icon: SmartPhone01Icon,
+      href: "/ops/settings/sessions",
+    },
   ];
 
   const notificationItems: ReadonlyArray<{
@@ -310,24 +325,36 @@ export function OpsSettingsView() {
     },
   ];
 
-  const platformItems = [
+  const platformItems: ReadonlyArray<{
+    id: string;
+    label: string;
+    icon: IconSvgElement;
+    value?: string;
+    href?: string;
+  }> = [
     {
       id: "maintenance",
       label: t("platform.maintenance"),
       icon: Wrench01Icon,
+      value: platformSummary.maintenanceEnabled
+        ? t("platform.statusActive")
+        : t("platform.statusInactive"),
+      href: "/ops/settings/maintenance",
     },
     {
       id: "company-registration",
       label: t("platform.companyRegistration"),
-      description: t("platform.companyRegistrationDescription"),
       icon: UserAdd01Icon,
+      value: platformSummary.companyRegistrationOpen
+        ? t("platform.statusOpen")
+        : t("platform.statusClosed"),
     },
     {
       id: "vacancy-categories",
       label: t("platform.vacancyCategories"),
       icon: Tag01Icon,
     },
-  ] as const;
+  ];
 
   return (
     <main className="mx-auto w-full flex-1 max-w-2xl px-4 sm:px-6 py-4 space-y-6">
@@ -452,17 +479,26 @@ export function OpsSettingsView() {
           {t("groups.platform")}
         </h2>
         <div className="overflow-hidden rounded-2xl border border-border bg-card divide-y divide-border">
-          {platformItems.map((item) => (
-            // shortcut: sin subpantallas de plataforma todavía; conectar conforme se implementen
-            <button key={item.id} type="button" className={rowButtonClass}>
-              <SettingsRowVisual
-                icon={item.icon}
-                label={item.label}
-                description={"description" in item ? item.description : undefined}
-                trailing={<ChevronTrailing />}
-              />
-            </button>
-          ))}
+          {platformItems.map((item) =>
+            item.href ? (
+              <Link key={item.id} href={item.href} className={rowButtonClass}>
+                <SettingsRowVisual
+                  icon={item.icon}
+                  label={item.label}
+                  trailing={<ChevronTrailing value={item.value} />}
+                />
+              </Link>
+            ) : (
+              // shortcut: sin subpantallas de plataforma todavía; conectar conforme se implementen
+              <button key={item.id} type="button" className={rowButtonClass}>
+                <SettingsRowVisual
+                  icon={item.icon}
+                  label={item.label}
+                  trailing={<ChevronTrailing value={item.value} />}
+                />
+              </button>
+            )
+          )}
         </div>
       </section>
 

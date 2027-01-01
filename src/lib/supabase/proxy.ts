@@ -2,16 +2,19 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import type { UserRole } from '@/modules/auth/types/auth.types'
 
-const PUBLIC_PASSTHROUGH_EXACT = new Set([
-  '/',
-  '/contact',
-  '/privacy',
-  '/terms',
+const STATIC_SEO_PATHS = new Set([
   '/robots.txt',
   '/sitemap.xml',
   '/manifest.webmanifest',
   '/opengraph-image',
   '/twitter-image',
+])
+
+const PUBLIC_PASSTHROUGH_EXACT = new Set([
+  '/',
+  '/contact',
+  '/privacy',
+  '/terms',
 ])
 
 function isPublicMarketingOrSeoPath(pathname: string): boolean {
@@ -22,18 +25,49 @@ function isPublicMarketingOrSeoPath(pathname: string): boolean {
   )
 }
 
+function isMaintenanceExemptPath(pathname: string): boolean {
+  return (
+    pathname === '/maintenance' ||
+    pathname === '/login' ||
+    pathname.startsWith('/login/') ||
+    pathname.startsWith('/auth/') ||
+    pathname.startsWith('/verify-email') ||
+    pathname.startsWith('/reset-password') ||
+    pathname.startsWith('/forgot-password') ||
+    pathname.startsWith('/api/')
+  )
+}
+
+async function isMaintenanceModeEnabled(
+  supabase: ReturnType<typeof createServerClient>
+): Promise<boolean> {
+  try {
+    const query = supabase
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'maintenance')
+    const result =
+      typeof query?.maybeSingle === 'function'
+        ? await query.maybeSingle()
+        : undefined
+    const value = result?.data?.value
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return false
+    }
+    return (value as Record<string, unknown>).enabled === true
+  } catch {
+    return false
+  }
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   })
 
-  // Skip Supabase Auth round-trip for anonymous visitors and crawlers on public SEO/marketing routes
   const pathname = request.nextUrl.pathname
-  const hasSupabaseSessionCookie = request.cookies
-    .getAll()
-    .some((cookie) => cookie.name.startsWith('sb-'))
 
-  if (isPublicMarketingOrSeoPath(pathname) && !hasSupabaseSessionCookie) {
+  if (STATIC_SEO_PATHS.has(pathname)) {
     return supabaseResponse
   }
 
@@ -71,6 +105,26 @@ export async function updateSession(request: NextRequest) {
       redirectResponse.cookies.set(cookie.name, cookie.value, cookie)
     })
     return redirectResponse
+  }
+
+  const maintenanceExempt = isMaintenanceExemptPath(pathname)
+  const maintenanceActive = maintenanceExempt
+    ? false
+    : await isMaintenanceModeEnabled(supabase)
+
+  // Skip Supabase Auth round-trip for anonymous visitors and crawlers on public SEO/marketing routes
+  const hasSupabaseSessionCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith('sb-'))
+
+  if (isPublicMarketingOrSeoPath(pathname) && !hasSupabaseSessionCookie) {
+    if (maintenanceActive) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/maintenance'
+      url.search = ''
+      return redirectWithCookies(url)
+    }
+    return supabaseResponse
   }
 
   // E2E mock mode for automated UI consistency / styling tests
@@ -122,6 +176,22 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/onboarding/')
 
   if (!user) {
+    const isOpsRoute = pathname === '/ops' || pathname.startsWith('/ops/')
+    if (isOpsRoute) {
+      const redirectTarget = pathname + request.nextUrl.search
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      url.searchParams.set('redirectTo', redirectTarget)
+      return redirectWithCookies(url)
+    }
+
+    if (maintenanceActive) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/maintenance'
+      url.search = ''
+      return redirectWithCookies(url)
+    }
+
     if (isProtectedRoute) {
       const redirectTarget = pathname + request.nextUrl.search
       const url = request.nextUrl.clone()
@@ -158,6 +228,14 @@ export async function updateSession(request: NextRequest) {
       : role === 'company'
       ? '/dashboard/company'
       : '/dashboard/candidate'
+
+  // Maintenance gate: admins always bypass so they can manage and disable maintenance
+  if (maintenanceActive && role !== 'admin') {
+    const url = request.nextUrl.clone()
+    url.pathname = '/maintenance'
+    url.search = ''
+    return redirectWithCookies(url)
+  }
 
   // 3. Authenticated users trying to access public auth pages
   const isCandidateOnboardingStep =

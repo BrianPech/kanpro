@@ -18,6 +18,9 @@ export type OpsToolbarTitleKey =
   | "moderation"
   | "settings"
   | "password"
+  | "twoFactor"
+  | "sessions"
+  | "maintenance"
   | "companyDetail"
   | "userDetail"
   | "moderationDetail"
@@ -60,6 +63,24 @@ const ROOT_ROUTES: Record<string, OpsToolbarConfig> = {
   "/ops/settings/password": {
     variant: "detail",
     titleKey: "password",
+    rightAction: "none",
+    backHref: "/ops/settings",
+  },
+  "/ops/settings/two-factor": {
+    variant: "detail",
+    titleKey: "twoFactor",
+    rightAction: "none",
+    backHref: "/ops/settings",
+  },
+  "/ops/settings/sessions": {
+    variant: "detail",
+    titleKey: "sessions",
+    rightAction: "none",
+    backHref: "/ops/settings",
+  },
+  "/ops/settings/maintenance": {
+    variant: "detail",
+    titleKey: "maintenance",
     rightAction: "none",
     backHref: "/ops/settings",
   },

@@ -14,6 +14,9 @@
       "moderation": "Moderación",
       "settings": "Configuración",
       "password": "Contraseña",
+      "twoFactor": "Dos pasos",
+      "sessions": "Sesiones",
+      "maintenance": "Mantenimiento",
       "companyDetail": "Empresa",
       "userDetail": "Usuario",
       "moderationDetail": "Caso",
@@ -94,8 +97,11 @@
       "platform": {
         "maintenance": "Modo mantenimiento",
         "companyRegistration": "Registro de empresas",
-        "companyRegistrationDescription": "Abierto o cerrado",
-        "vacancyCategories": "Categorías de vacantes"
+        "vacancyCategories": "Categorías de vacantes",
+        "statusActive": "Activo",
+        "statusInactive": "Inactivo",
+        "statusOpen": "Abierto",
+        "statusClosed": "Cerrado"
       },
       "about": {
         "terms": "Términos",
@@ -132,6 +138,88 @@
         "samePassword": "La nueva contraseña debe ser diferente a la actual.",
         "updateFailed": "No se pudo actualizar la contraseña. Intenta de nuevo."
       }
+    },
+    "twoFactor": {
+      "title": "Dos pasos",
+      "primaryAppName": "App autenticadora",
+      "backupAppName": "App de respaldo",
+      "cancel": "Cancelar",
+      "secretCopied": "Clave copiada al portapapeles.",
+      "activatedSuccess": "Verificación en dos pasos activada.",
+      "removedSuccess": "App autenticadora eliminada.",
+      "disabledSuccess": "Verificación en dos pasos desactivada.",
+      "disabled": {
+        "heading": "Protege tu cuenta administrativa",
+        "description": "Añade una capa extra de seguridad solicitando un código de 6 dígitos desde tu app autenticadora al iniciar sesión.",
+        "activateButton": "Activar",
+        "activating": "Preparando..."
+      },
+      "enroll": {
+        "scanHint": "Escanea el código QR con tu app autenticadora o copia la clave si estás en el mismo celular.",
+        "qrAlt": "Código QR para configurar la app autenticadora",
+        "manualKeyLabel": "Clave para copiar",
+        "copyKey": "Copiar clave secreta",
+        "copy": "Copiar",
+        "copied": "Copiada",
+        "codeLabel": "Ingresa el código de 6 dígitos",
+        "verifyButton": "Verificar y activar",
+        "verifying": "Verificando..."
+      },
+      "enabled": {
+        "statusTitle": "Verificación en dos pasos activa",
+        "statusDescription": "Tu cuenta solicita un código de 6 dígitos al iniciar sesión.",
+        "registeredOn": "Registrada el {date}",
+        "addBackup": "Agregar otra de respaldo",
+        "removeApp": "Eliminar app autenticadora",
+        "disableButton": "Desactivar",
+        "confirmDisableTitle": "¿Desactivar verificación en dos pasos?",
+        "confirmDisableDescription": "Se eliminarán las apps autenticadoras registradas y tu cuenta quedará protegida solo con contraseña."
+      },
+      "errors": {
+        "enrollFailed": "No se pudo iniciar la configuración. Intenta de nuevo.",
+        "invalidCode": "Código incorrecto o expirado. Intenta de nuevo.",
+        "copyFailed": "No se pudo copiar la clave.",
+        "removeFailed": "No se pudo eliminar la app autenticadora.",
+        "disableFailed": "No se pudo desactivar la verificación en dos pasos."
+      }
+    },
+    "sessions": {
+      "title": "Sesiones",
+      "thisDevice": "Este dispositivo",
+      "activeNow": "Activa ahora",
+      "currentSession": "Sesión actual",
+      "lastSignIn": "Última actividad · {date}",
+      "revokeOthersButton": "Cerrar las demás sesiones",
+      "revoking": "Cerrando sesiones...",
+      "revokeOthersHint": "Mantendrás iniciada la sesión en este dispositivo y se cerrará en todos los demás.",
+      "confirmTitle": "¿Cerrar las demás sesiones?",
+      "confirmDescription": "Se cerrará tu sesión en cualquier otro navegador o dispositivo donde esté abierta.",
+      "confirmAction": "Cerrar sesiones",
+      "cancel": "Cancelar",
+      "revokeSuccess": "Se cerraron las demás sesiones.",
+      "revokeFailed": "No se pudieron cerrar las demás sesiones. Intenta de nuevo."
+    },
+    "maintenance": {
+      "title": "Mantenimiento",
+      "toggleLabel": "Activar mantenimiento",
+      "adminBypassNote": "Tu cuenta de administrador seguirá pudiendo entrar para desactivarlo.",
+      "messageLabel": "Mensaje para usuarios",
+      "messagePlaceholder": "Estamos realizando mejoras en K'anPro. Volveremos muy pronto.",
+      "estimatedEndLabel": "Fin estimado (opcional)",
+      "clearDate": "Quitar",
+      "previewTitle": "Vista previa",
+      "previewHeading": "Estamos en mantenimiento",
+      "previewEstimatedEnd": "Regreso estimado: {date}",
+      "saveButton": "Guardar cambios",
+      "saving": "Guardando...",
+      "confirmEnableTitle": "¿Activar modo mantenimiento?",
+      "confirmEnableDescription": "Los usuarios no podrán usar la plataforma. Tu cuenta de administrador seguirá teniendo acceso.",
+      "confirmEnableAction": "Activar mantenimiento",
+      "cancel": "Cancelar",
+      "enabledSuccess": "Modo mantenimiento activado.",
+      "disabledSuccess": "Modo mantenimiento desactivado.",
+      "savedSuccess": "Cambios de mantenimiento guardados.",
+      "saveError": "No se pudo guardar la configuración de mantenimiento."
     }
   }
 }

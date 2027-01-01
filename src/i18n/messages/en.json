@@ -14,6 +14,9 @@
       "moderation": "Moderation",
       "settings": "Settings",
       "password": "Password",
+      "twoFactor": "Two-step",
+      "sessions": "Sessions",
+      "maintenance": "Maintenance",
       "companyDetail": "Company",
       "userDetail": "User",
       "moderationDetail": "Case",
@@ -94,8 +97,11 @@
       "platform": {
         "maintenance": "Maintenance mode",
         "companyRegistration": "Company registration",
-        "companyRegistrationDescription": "Open or closed",
-        "vacancyCategories": "Job categories"
+        "vacancyCategories": "Job categories",
+        "statusActive": "Active",
+        "statusInactive": "Inactive",
+        "statusOpen": "Open",
+        "statusClosed": "Closed"
       },
       "about": {
         "terms": "Terms",
@@ -132,6 +138,88 @@
         "samePassword": "New password must be different from your current password.",
         "updateFailed": "Could not update password. Please try again."
       }
+    },
+    "twoFactor": {
+      "title": "Two-step",
+      "primaryAppName": "Authenticator app",
+      "backupAppName": "Backup app",
+      "cancel": "Cancel",
+      "secretCopied": "Key copied to clipboard.",
+      "activatedSuccess": "Two-step verification enabled.",
+      "removedSuccess": "Authenticator app removed.",
+      "disabledSuccess": "Two-step verification disabled.",
+      "disabled": {
+        "heading": "Protect your admin account",
+        "description": "Add an extra layer of security by requiring a 6-digit code from your authenticator app when signing in.",
+        "activateButton": "Enable",
+        "activating": "Setting up..."
+      },
+      "enroll": {
+        "scanHint": "Scan the QR code with your authenticator app, or copy the key if you are on the same phone.",
+        "qrAlt": "QR code to set up authenticator app",
+        "manualKeyLabel": "Key to copy",
+        "copyKey": "Copy secret key",
+        "copy": "Copy",
+        "copied": "Copied",
+        "codeLabel": "Enter the 6-digit code",
+        "verifyButton": "Verify and enable",
+        "verifying": "Verifying..."
+      },
+      "enabled": {
+        "statusTitle": "Two-step verification is on",
+        "statusDescription": "Your account requires a 6-digit code when signing in.",
+        "registeredOn": "Added on {date}",
+        "addBackup": "Add backup authenticator",
+        "removeApp": "Remove authenticator app",
+        "disableButton": "Disable",
+        "confirmDisableTitle": "Disable two-step verification?",
+        "confirmDisableDescription": "All registered authenticator apps will be removed and your account will only be protected by your password."
+      },
+      "errors": {
+        "enrollFailed": "Could not start setup. Please try again.",
+        "invalidCode": "Invalid or expired code. Please try again.",
+        "copyFailed": "Could not copy key.",
+        "removeFailed": "Could not remove authenticator app.",
+        "disableFailed": "Could not disable two-step verification."
+      }
+    },
+    "sessions": {
+      "title": "Sessions",
+      "thisDevice": "This device",
+      "activeNow": "Active now",
+      "currentSession": "Current session",
+      "lastSignIn": "Last activity · {date}",
+      "revokeOthersButton": "Sign out of other sessions",
+      "revoking": "Signing out...",
+      "revokeOthersHint": "You will stay signed in on this device while all other sessions are signed out.",
+      "confirmTitle": "Sign out of other sessions?",
+      "confirmDescription": "Your session will be closed on every other browser or device where it is currently open.",
+      "confirmAction": "Sign out",
+      "cancel": "Cancel",
+      "revokeSuccess": "Other sessions have been signed out.",
+      "revokeFailed": "Could not sign out of other sessions. Please try again."
+    },
+    "maintenance": {
+      "title": "Maintenance",
+      "toggleLabel": "Enable maintenance mode",
+      "adminBypassNote": "Your admin account will still be able to sign in and turn it off.",
+      "messageLabel": "Message for users",
+      "messagePlaceholder": "We are improving K'anPro. We will be back very soon.",
+      "estimatedEndLabel": "Estimated end (optional)",
+      "clearDate": "Clear",
+      "previewTitle": "Preview",
+      "previewHeading": "We are under maintenance",
+      "previewEstimatedEnd": "Estimated return: {date}",
+      "saveButton": "Save changes",
+      "saving": "Saving...",
+      "confirmEnableTitle": "Enable maintenance mode?",
+      "confirmEnableDescription": "Users will not be able to use the platform. Your admin account will still have access.",
+      "confirmEnableAction": "Enable maintenance",
+      "cancel": "Cancel",
+      "enabledSuccess": "Maintenance mode enabled.",
+      "disabledSuccess": "Maintenance mode disabled.",
+      "savedSuccess": "Maintenance settings saved.",
+      "saveError": "Could not save maintenance settings."
     }
   }
 }

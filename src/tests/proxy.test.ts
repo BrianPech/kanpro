@@ -153,4 +153,79 @@ describe('updateSession proxy protection', () => {
     expect(res.status).toBe(307)
     expect(res.headers.get('location')).toBe('http://localhost:3000/ops')
   })
+
+  test('Redirects non-admin users to /maintenance when maintenance mode is active', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-cand' } } })
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'system_settings') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: () =>
+                Promise.resolve({ data: { value: { enabled: true } } }),
+            }),
+          }),
+        }
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: () => Promise.resolve({ data: { role: 'candidate' } }),
+          }),
+        }),
+      }
+    })
+
+    const req = new NextRequest('http://localhost:3000/dashboard/candidate')
+    const res = await updateSession(req)
+
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe('http://localhost:3000/maintenance')
+  })
+
+  test('Allows admin users to bypass maintenance mode and access /ops', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-admin' } } })
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'system_settings') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: () =>
+                Promise.resolve({ data: { value: { enabled: true } } }),
+            }),
+          }),
+        }
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: () => Promise.resolve({ data: { role: 'admin' } }),
+          }),
+        }),
+      }
+    })
+
+    const req = new NextRequest('http://localhost:3000/ops/settings/maintenance')
+    const res = await updateSession(req)
+
+    expect(res.status).toBe(200)
+  })
+
+  test('Still allows unauthenticated admin to reach /login when visiting /ops during maintenance', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null } })
+    mockFrom.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () =>
+            Promise.resolve({ data: { value: { enabled: true } } }),
+        }),
+      }),
+    })
+
+    const req = new NextRequest('http://localhost:3000/ops')
+    const res = await updateSession(req)
+
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe('http://localhost:3000/login?redirectTo=%2Fops')
+  })
 })
