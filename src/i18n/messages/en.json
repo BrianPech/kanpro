@@ -318,6 +318,229 @@
       "activeSummary": "{sort} · {plan}",
       "resetFilters": "Reset",
       "resetAllFilters": "Clear filters"
+    },
+    "companyDetail": {
+      "cancel": "Cancel",
+      "menuDescription": "Available actions for this company.",
+      "planSheetTitle": "Change plan",
+      "planSheetDescription": "Select the subscription plan for this company.",
+      "noVacancies": "This company has no job postings yet.",
+      "metrics": {
+        "activeVacancies": "Active",
+        "totalVacancies": "Jobs",
+        "members": "Members"
+      },
+      "sections": {
+        "info": "Information",
+        "subscription": "Subscription",
+        "recentVacancies": "Recent jobs"
+      },
+      "fields": {
+        "rfc": "Tax ID",
+        "industry": "Industry",
+        "entityType": "Entity type",
+        "fiscalAddress": "Fiscal address",
+        "email": "Email",
+        "phone": "Phone",
+        "website": "Website",
+        "owner": "Owner",
+        "registeredAt": "Registered",
+        "plan": "Plan"
+      },
+      "entityTypes": {
+        "personaMoral": "Legal entity",
+        "personaFisica": "Individual"
+      },
+      "actions": {
+        "approve": "Approve company",
+        "reject": "Reject",
+        "suspend": "Suspend company",
+        "reactivate": "Reactivate company",
+        "changePlan": "Change plan"
+      },
+      "confirm": {
+        "rejectTitle": "Reject company registration?",
+        "rejectDescription": "The company will not be able to publish jobs until approved.",
+        "suspendTitle": "Suspend company?",
+        "suspendDescription": "The company will be blocked and moved to Suspended."
+      },
+      "feedback": {
+        "approve": "Company approved.",
+        "reject": "Company registration rejected.",
+        "suspend": "Company suspended.",
+        "reactivate": "Company reactivated.",
+        "planUpdated": "Plan updated."
+      },
+      "errors": {
+        "statusUpdateFailed": "Could not update company status.",
+        "planUpdateFailed": "Could not update company plan."
+      }
+    },
+    "users": {
+      "title": "Users",
+      "searchPlaceholder": "Search by name or email...",
+      "clearSearch": "Clear search",
+      "filterAria": "Filter users by role or status",
+      "segments": {
+        "all": "All",
+        "candidate": "Candidates",
+        "company": "Companies",
+        "blocked": "Blocked"
+      },
+      "roles": {
+        "candidate": "Candidate",
+        "company": "Company",
+        "admin": "Administrator"
+      },
+      "blockedBadge": "Blocked",
+      "emptyTitle": "No users",
+      "emptyDescription": "No users match your current search.",
+      "errorTitle": "Could not load users",
+      "errorDescription": "Something went wrong while fetching users. Please try again.",
+      "retry": "Retry",
+      "resetFilters": "Clear filters",
+      "showingCount": "Showing {shown} of {total}",
+      "loadMore": "Load more",
+      "loadingMore": "Loading..."
+    },
+    "userDetail": {
+      "cancel": "Cancel",
+      "neverSignedIn": "No sign-in recorded",
+      "noCompanies": "Not a member of any company.",
+      "status": {
+        "active": "Active",
+        "blocked": "Blocked"
+      },
+      "emailVerified": {
+        "yes": "Verified",
+        "no": "Unverified"
+      },
+      "sections": {
+        "info": "Information",
+        "companies": "Companies",
+        "actions": "Actions"
+      },
+      "fields": {
+        "registeredAt": "Registered",
+        "lastSignIn": "Last sign-in",
+        "emailVerification": "Email"
+      },
+      "actions": {
+        "sendResetLink": "Send password reset link",
+        "revokeSessions": "Sign out all sessions",
+        "block": "Block user",
+        "unblock": "Unblock user"
+      },
+      "blockSheet": {
+        "title": "Block user",
+        "description": "Enter the reason for blocking and confirm.",
+        "warning": "The user will lose access immediately, all active sessions will be closed, and this action will be recorded in the audit log.",
+        "reasonLabel": "Reason for blocking",
+        "reasonPlaceholder": "e.g. Suspicious activity or policy violation...",
+        "confirm": "Confirm block",
+        "blocking": "Blocking..."
+      },
+      "confirmRevoke": {
+        "title": "Sign out all sessions?",
+        "description": "The user will need to sign in again on all devices."
+      },
+      "confirmUnblock": {
+        "title": "Unblock user?",
+        "description": "The user will be able to sign in again."
+      },
+      "feedback": {
+        "resetSent": "Password reset link sent.",
+        "sessionsRevoked": "User sessions closed.",
+        "blocked": "User blocked and logged in audit trail.",
+        "unblocked": "User unblocked."
+      },
+      "errors": {
+        "resetFailed": "Could not send password reset link.",
+        "revokeFailed": "Could not close user sessions.",
+        "blockFailed": "Could not block user.",
+        "unblockFailed": "Could not unblock user.",
+        "cannotBlockSelf": "You cannot block your own account.",
+        "cannotBlockLastAdmin": "You cannot block the last active administrator."
+      }
+    },
+    "moderation": {
+      "title": "Moderation",
+      "searchPlaceholder": "Search by name or reason...",
+      "clearSearch": "Clear search",
+      "filterAria": "Filter reports by status",
+      "segments": {
+        "pending": "Pending",
+        "in_review": "In review",
+        "resolved": "Resolved"
+      },
+      "reasons": {
+        "illegal": "Illegal content",
+        "fraud": "Fraud or scam",
+        "harassment": "Harassment or abuse",
+        "spam": "Spam or duplicate",
+        "inaccurate": "Misleading information",
+        "other": "Other reason"
+      },
+      "emptyTitle": "All clear",
+      "emptyByStatus": {
+        "pending": "There are no pending reports to review.",
+        "in_review": "There are no cases currently in review.",
+        "resolved": "No resolved cases yet."
+      },
+      "errorTitle": "Could not load queue",
+      "errorDescription": "Something went wrong while fetching reports. Please try again.",
+      "retry": "Retry"
+    },
+    "moderationDetail": {
+      "cancel": "Cancel",
+      "noActiveReports": "No active reports remain for this case.",
+      "noHistory": "No prior reports or sanctions.",
+      "privacyNote": "The reported party will never see who submitted the report.",
+      "sections": {
+        "preview": "Reported content",
+        "reports": "Reports ({count})",
+        "history": "History",
+        "actions": "Resolve case"
+      },
+      "actions": {
+        "markInReview": "Mark in review",
+        "dismiss": "Dismiss",
+        "hide": "Hide content",
+        "warn": "Warn",
+        "suspend": "Suspend"
+      },
+      "resolutions": {
+        "dismissed": "Dismissed",
+        "hidden": "Content hidden",
+        "warned": "Warning sent",
+        "suspended": "Suspended"
+      },
+      "sanctionSheet": {
+        "description": "Enter the reason for this sanction and confirm.",
+        "reasonLabel": "Reason",
+        "reasonPlaceholder": "Briefly explain why this action is being taken...",
+        "confirm": "Confirm action",
+        "submitting": "Applying...",
+        "hint": {
+          "hide": "The content will be hidden reversibly instead of deleted.",
+          "warn": "A moderation warning will be sent without revealing the reporter.",
+          "suspend": "The account or company will be suspended and logged in the audit trail."
+        }
+      },
+      "confirmDismiss": {
+        "title": "Dismiss reports?",
+        "description": "This case will be marked resolved with no sanction."
+      },
+      "feedback": {
+        "inReview": "Case marked in review.",
+        "dismiss": "Reports dismissed.",
+        "hide": "Content hidden and case resolved.",
+        "warn": "Warning sent and case resolved.",
+        "suspend": "Suspension applied and logged in audit trail."
+      },
+      "errors": {
+        "updateFailed": "Could not update case."
+      }
     }
   }
 }

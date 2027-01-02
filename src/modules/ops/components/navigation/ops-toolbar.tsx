@@ -51,12 +51,12 @@ const ROOT_ROUTES: Record<string, OpsToolbarConfig> = {
   "/ops/users": {
     variant: "root",
     titleKey: "users",
-    rightAction: "filter",
+    rightAction: "none",
   },
   "/ops/moderation": {
     variant: "root",
     titleKey: "moderation",
-    rightAction: "filter",
+    rightAction: "none",
   },
   "/ops/settings": {
     variant: "detail",
@@ -133,10 +133,12 @@ export function resolveOpsToolbarConfig(pathname: string): OpsToolbarConfig {
     normalized.startsWith(section.prefix)
   );
 
+  const isModerationDetail = normalized.startsWith("/ops/moderation/");
+
   return {
     variant: "detail",
     titleKey: detailMatch?.titleKey ?? "detail",
-    rightAction: "menu",
+    rightAction: isModerationDetail ? "none" : "menu",
     backHref: detailMatch?.backHref ?? "/ops",
   };
 }
@@ -159,12 +161,12 @@ export function OpsToolbar({
   const title = t(config.titleKey);
   const isRoot = config.variant === "root";
 
-  const largeTitleRef = React.useRef<HTMLDivElement | null>(null);
-  const [isLargeTitleHidden, setIsLargeTitleHidden] = React.useState(false);
+  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const [isScrolled, setIsScrolled] = React.useState(false);
 
   React.useEffect(() => {
-    const target = largeTitleRef.current;
-    if (!isRoot || !target || typeof IntersectionObserver === "undefined") {
+    const sentinel = sentinelRef.current;
+    if (!isRoot || !sentinel || typeof IntersectionObserver === "undefined") {
       return;
     }
 
@@ -172,12 +174,12 @@ export function OpsToolbar({
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
-        setIsLargeTitleHidden(!entry.isIntersecting);
+        setIsScrolled(!entry.isIntersecting);
       },
-      { rootMargin: "-16px 0px 0px 0px", threshold: 0 }
+      { rootMargin: "-50px 0px 0px 0px", threshold: 0 }
     );
 
-    observer.observe(target);
+    observer.observe(sentinel);
     return () => observer.disconnect();
   }, [isRoot, pathname]);
 
@@ -220,9 +222,15 @@ export function OpsToolbar({
       ) : null}
 
       {config.rightAction === "menu" ? (
-        // shortcut: sin acciones de detalle aún; conectar con menú contextual por entidad
         <button
           type="button"
+          onClick={() => {
+            if (pathname.startsWith("/ops/companies/")) {
+              window.dispatchEvent(
+                new CustomEvent("ops:company-detail-open-menu")
+              );
+            }
+          }}
           aria-label={t("moreOptions")}
           className="inline-flex size-12 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
@@ -258,39 +266,27 @@ export function OpsToolbar({
   if (isRoot) {
     return (
       <>
-        {/* Fila superior con título grande alineado a la izquierda y acción derecha (se desplaza con el contenido) */}
-        <div
-          ref={largeTitleRef}
-          className="mx-auto flex h-16 w-full max-w-5xl shrink-0 items-center justify-between gap-3 px-4 sm:px-6 pt-[env(safe-area-inset-top,0px)] select-none"
-        >
-          <p className="truncate text-[32px] font-bold leading-9 tracking-tight text-foreground">
-            {title}
-          </p>
-          <div className="flex shrink-0 items-center -mr-1.5">
-            {rightActionNode}
-          </div>
-        </div>
-
-        {/* Barra compacta fija que aparece al hacer scroll hacia abajo */}
-        <header
-          aria-hidden={!isLargeTitleHidden}
-          className={cn(
-            "fixed top-0 inset-x-0 z-30 w-full bg-background border-b border-border/70 pt-[env(safe-area-inset-top,0px)] select-none transition-all duration-150",
-            isLargeTitleHidden
-              ? "opacity-100 translate-y-0 pointer-events-auto"
-              : "opacity-0 -translate-y-2 pointer-events-none"
-          )}
-        >
-          <div className="mx-auto grid h-14 w-full max-w-5xl grid-cols-[48px_1fr_48px] items-center gap-2 px-4 sm:px-6">
-            <div />
-            <span className="truncate text-center text-[17px] font-semibold leading-6 tracking-tight text-foreground">
+        <header className="sticky top-0 z-30 w-full shrink-0 bg-background pt-[env(safe-area-inset-top,0px)] select-none">
+          <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
+            {/* Título a la izquierda: grande arriba y pequeño al contraerse con el scroll */}
+            <p
+              className={cn(
+                "truncate tracking-tight text-foreground transition-all duration-200 origin-left",
+                isScrolled
+                  ? "text-[18px] font-semibold leading-6"
+                  : "text-[28px] font-bold leading-8"
+              )}
+            >
               {title}
-            </span>
-            <div className="flex items-center justify-end -mr-1.5">
+            </p>
+
+            {/* Acción derecha siempre fija y alineada */}
+            <div className="flex shrink-0 items-center -mr-1.5">
               {rightActionNode}
             </div>
           </div>
         </header>
+        <div ref={sentinelRef} aria-hidden="true" className="h-px w-full shrink-0" />
       </>
     );
   }

@@ -192,7 +192,7 @@ export function OpsCompaniesView({
       <h1 className="sr-only">{t("title")}</h1>
 
       {/* Buscador y filtros fijos debajo de la barra superior */}
-      <div className="sticky top-14 z-20 -mx-4 sm:-mx-6 bg-background px-4 sm:px-6 pt-1 pb-3 space-y-3">
+      <div className="sticky top-14 z-20 -mx-4 sm:-mx-6 border-b border-border/60 bg-background px-4 sm:px-6 pt-1 pb-3 space-y-3">
         {/* Buscador */}
         <div className="relative flex items-center">
           <HugeiconsIcon

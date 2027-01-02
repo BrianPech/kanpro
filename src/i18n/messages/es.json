@@ -318,6 +318,229 @@
       "activeSummary": "{sort} · {plan}",
       "resetFilters": "Limpiar",
       "resetAllFilters": "Limpiar filtros"
+    },
+    "companyDetail": {
+      "cancel": "Cancelar",
+      "menuDescription": "Acciones disponibles para esta empresa.",
+      "planSheetTitle": "Cambiar plan",
+      "planSheetDescription": "Selecciona el plan de suscripción para la empresa.",
+      "noVacancies": "Esta empresa aún no tiene vacantes registradas.",
+      "metrics": {
+        "activeVacancies": "Activas",
+        "totalVacancies": "Vacantes",
+        "members": "Miembros"
+      },
+      "sections": {
+        "info": "Información",
+        "subscription": "Suscripción",
+        "recentVacancies": "Vacantes recientes"
+      },
+      "fields": {
+        "rfc": "RFC",
+        "industry": "Giro",
+        "entityType": "Tipo",
+        "fiscalAddress": "Dirección fiscal",
+        "email": "Correo",
+        "phone": "Teléfono",
+        "website": "Sitio web",
+        "owner": "Titular",
+        "registeredAt": "Registro",
+        "plan": "Plan"
+      },
+      "entityTypes": {
+        "personaMoral": "Persona moral",
+        "personaFisica": "Persona física"
+      },
+      "actions": {
+        "approve": "Aprobar empresa",
+        "reject": "Rechazar",
+        "suspend": "Suspender empresa",
+        "reactivate": "Reactivar empresa",
+        "changePlan": "Cambiar plan"
+      },
+      "confirm": {
+        "rejectTitle": "¿Rechazar registro de empresa?",
+        "rejectDescription": "La empresa no podrá publicar vacantes hasta que sea aprobada.",
+        "suspendTitle": "¿Suspender empresa?",
+        "suspendDescription": "La empresa quedará bloqueada temporalmente y aparecerá en Suspendidas."
+      },
+      "feedback": {
+        "approve": "Empresa aprobada.",
+        "reject": "Registro de empresa rechazado.",
+        "suspend": "Empresa suspendida.",
+        "reactivate": "Empresa reactivada.",
+        "planUpdated": "Plan actualizado."
+      },
+      "errors": {
+        "statusUpdateFailed": "No se pudo actualizar el estado de la empresa.",
+        "planUpdateFailed": "No se pudo actualizar el plan de la empresa."
+      }
+    },
+    "users": {
+      "title": "Usuarios",
+      "searchPlaceholder": "Buscar por nombre o correo...",
+      "clearSearch": "Limpiar búsqueda",
+      "filterAria": "Filtrar usuarios por rol o estado",
+      "segments": {
+        "all": "Todos",
+        "candidate": "Candidatos",
+        "company": "Empresas",
+        "blocked": "Bloqueados"
+      },
+      "roles": {
+        "candidate": "Candidato",
+        "company": "Empresa",
+        "admin": "Administrador"
+      },
+      "blockedBadge": "Bloqueado",
+      "emptyTitle": "Sin usuarios",
+      "emptyDescription": "No hay usuarios que coincidan con tu búsqueda.",
+      "errorTitle": "No se pudieron cargar los usuarios",
+      "errorDescription": "Ocurrió un problema al consultar el listado. Intenta de nuevo.",
+      "retry": "Reintentar",
+      "resetFilters": "Limpiar filtros",
+      "showingCount": "Mostrando {shown} de {total}",
+      "loadMore": "Cargar más",
+      "loadingMore": "Cargando..."
+    },
+    "userDetail": {
+      "cancel": "Cancelar",
+      "neverSignedIn": "Sin acceso registrado",
+      "noCompanies": "No pertenece a ninguna empresa.",
+      "status": {
+        "active": "Activo",
+        "blocked": "Bloqueado"
+      },
+      "emailVerified": {
+        "yes": "Verificado",
+        "no": "Sin verificar"
+      },
+      "sections": {
+        "info": "Información",
+        "companies": "Empresas",
+        "actions": "Acciones"
+      },
+      "fields": {
+        "registeredAt": "Registro",
+        "lastSignIn": "Último acceso",
+        "emailVerification": "Correo"
+      },
+      "actions": {
+        "sendResetLink": "Enviar enlace de restablecimiento",
+        "revokeSessions": "Cerrar sus sesiones",
+        "block": "Bloquear usuario",
+        "unblock": "Desbloquear usuario"
+      },
+      "blockSheet": {
+        "title": "Bloquear usuario",
+        "description": "Indica el motivo del bloqueo y confirma la acción.",
+        "warning": "El usuario perderá el acceso de inmediato, se cerrarán sus sesiones y la acción quedará registrada en el log de auditoría.",
+        "reasonLabel": "Motivo del bloqueo",
+        "reasonPlaceholder": "Ej. Actividad sospechosa o incumplimiento de términos...",
+        "confirm": "Confirmar bloqueo",
+        "blocking": "Bloqueando..."
+      },
+      "confirmRevoke": {
+        "title": "¿Cerrar todas sus sesiones?",
+        "description": "El usuario tendrá que volver a iniciar sesión en todos sus dispositivos."
+      },
+      "confirmUnblock": {
+        "title": "¿Desbloquear usuario?",
+        "description": "El usuario podrá volver a iniciar sesión normalmente."
+      },
+      "feedback": {
+        "resetSent": "Enlace de restablecimiento enviado.",
+        "sessionsRevoked": "Sesiones del usuario cerradas.",
+        "blocked": "Usuario bloqueado y registrado en auditoría.",
+        "unblocked": "Usuario desbloqueado."
+      },
+      "errors": {
+        "resetFailed": "No se pudo enviar el enlace de restablecimiento.",
+        "revokeFailed": "No se pudieron cerrar las sesiones del usuario.",
+        "blockFailed": "No se pudo bloquear al usuario.",
+        "unblockFailed": "No se pudo desbloquear al usuario.",
+        "cannotBlockSelf": "No puedes bloquear tu propia cuenta.",
+        "cannotBlockLastAdmin": "No puedes bloquear al último administrador activo."
+      }
+    },
+    "moderation": {
+      "title": "Moderación",
+      "searchPlaceholder": "Buscar por nombre o motivo...",
+      "clearSearch": "Limpiar búsqueda",
+      "filterAria": "Filtrar reportes por estado",
+      "segments": {
+        "pending": "Pendientes",
+        "in_review": "En revisión",
+        "resolved": "Resueltos"
+      },
+      "reasons": {
+        "illegal": "Contenido ilegal",
+        "fraud": "Fraude o estafa",
+        "harassment": "Acoso o abuso",
+        "spam": "Spam o duplicado",
+        "inaccurate": "Información engañosa",
+        "other": "Otro motivo"
+      },
+      "emptyTitle": "Cola limpia",
+      "emptyByStatus": {
+        "pending": "No hay reportes pendientes por revisar.",
+        "in_review": "No hay casos en revisión actualmente.",
+        "resolved": "Aún no hay casos resueltos."
+      },
+      "errorTitle": "No se pudo cargar la cola",
+      "errorDescription": "Ocurrió un problema al consultar los reportes. Intenta de nuevo.",
+      "retry": "Reintentar"
+    },
+    "moderationDetail": {
+      "cancel": "Cancelar",
+      "noActiveReports": "No quedan reportes activos en este caso.",
+      "noHistory": "Sin reportes ni sanciones anteriores.",
+      "privacyNote": "La parte reportada nunca verá quién realizó la denuncia.",
+      "sections": {
+        "preview": "Contenido reportado",
+        "reports": "Reportes ({count})",
+        "history": "Historial",
+        "actions": "Resolver caso"
+      },
+      "actions": {
+        "markInReview": "Marcar en revisión",
+        "dismiss": "Descartar",
+        "hide": "Ocultar contenido",
+        "warn": "Advertir",
+        "suspend": "Suspender"
+      },
+      "resolutions": {
+        "dismissed": "Descartado",
+        "hidden": "Contenido ocultado",
+        "warned": "Advertencia enviada",
+        "suspended": "Suspendido"
+      },
+      "sanctionSheet": {
+        "description": "Indica el motivo de la sanción y confirma la resolución.",
+        "reasonLabel": "Motivo de la sanción",
+        "reasonPlaceholder": "Describe brevemente por qué se aplica esta acción...",
+        "confirm": "Confirmar acción",
+        "submitting": "Aplicando...",
+        "hint": {
+          "hide": "El contenido se ocultará de forma reversible en lugar de eliminarse.",
+          "warn": "Se enviará un aviso de moderación sin revelar quién reportó.",
+          "suspend": "Se suspenderá el acceso de la cuenta o empresa y quedará en auditoría."
+        }
+      },
+      "confirmDismiss": {
+        "title": "¿Descartar reportes?",
+        "description": "El caso se marcará como resuelto sin aplicar sanciones."
+      },
+      "feedback": {
+        "inReview": "Caso marcado en revisión.",
+        "dismiss": "Reportes descartados.",
+        "hide": "Contenido ocultado y caso resuelto.",
+        "warn": "Advertencia enviada y caso resuelto.",
+        "suspend": "Suspensión aplicada y registrada en auditoría."
+      },
+      "errors": {
+        "updateFailed": "No se pudo actualizar el caso."
+      }
     }
   }
 }

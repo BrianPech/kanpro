@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { listOpsUsers } from "@/modules/ops/services/ops-users.service";
+import { OpsUsersView } from "@/modules/ops/components/users/ops-users-view";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("ops.pages.users");
+  const t = await getTranslations("ops.users");
   return { title: t("title") };
 }
 
 export default async function OpsUsersPage() {
-  const t = await getTranslations("ops.pages.users");
+  const adminClient = createAdminClient();
+  const initialPage = await listOpsUsers(adminClient, {
+    query: "",
+    filter: "all",
+    page: 1,
+  });
 
-  return (
-    <main className="mx-auto flex w-full flex-1 max-w-5xl flex-col items-center justify-center px-6 text-center">
-      <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{t("description")}</p>
-    </main>
-  );
+  return <OpsUsersView initialPage={initialPage} />;
 }

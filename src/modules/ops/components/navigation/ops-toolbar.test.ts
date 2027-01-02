@@ -18,13 +18,13 @@ describe("resolveOpsToolbarConfig", () => {
     expect(resolveOpsToolbarConfig("/ops/users")).toEqual({
       variant: "root",
       titleKey: "users",
-      rightAction: "filter",
+      rightAction: "none",
     });
 
     expect(resolveOpsToolbarConfig("/ops/moderation")).toEqual({
       variant: "root",
       titleKey: "moderation",
-      rightAction: "filter",
+      rightAction: "none",
     });
   });
 
@@ -46,7 +46,7 @@ describe("resolveOpsToolbarConfig", () => {
     expect(resolveOpsToolbarConfig("/ops/moderation/case-9")).toEqual({
       variant: "detail",
       titleKey: "moderationDetail",
-      rightAction: "menu",
+      rightAction: "none",
       backHref: "/ops/moderation",
     });
 

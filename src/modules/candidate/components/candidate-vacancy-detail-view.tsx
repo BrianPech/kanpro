@@ -33,6 +33,7 @@ import { cleanCityName, formatPaymentFrequencyLabel } from "@/lib/formatters";
 import { applyToVacancyAction } from "@/modules/candidate/actions/applications";
 import { toggleSavedVacancyAction } from "@/modules/candidate/actions/saved-vacancies";
 import { CompanyPublicProfile } from "@/modules/company/components/company-public-profile";
+import { ReportButton } from "@/components/shared/report-button";
 import { buildWhatsAppUrl } from "@/hooks/use-connection";
 
 export interface CompanyDetails {
@@ -894,6 +895,10 @@ export function CandidateVacancyDetailView({
               </div>
             </section>
           )}
+
+          <div className="pt-2 border-t border-border/60 flex items-center justify-end">
+            <ReportButton targetType="vacancy" targetId={vacancy.id} />
+          </div>
         </article>
         </div>
         </ScrollArea>
@@ -937,6 +942,14 @@ export function CandidateVacancyDetailView({
             website={company?.website_url}
             isPreview={false}
           />
+          {company?.id || vacancy.company_id ? (
+            <div className="mt-4 pt-3 border-t border-border/60 flex justify-end">
+              <ReportButton
+                targetType="company"
+                targetId={company?.id ?? vacancy.company_id ?? ""}
+              />
+            </div>
+          ) : null}
         </SheetContent>
       </Sheet>
 

@@ -43,7 +43,13 @@ const OPS_NAV_ITEMS = [
   },
 ] as const;
 
-export function OpsBottomNav() {
+export interface OpsBottomNavProps {
+  pendingModerationCount?: number;
+}
+
+export function OpsBottomNav({
+  pendingModerationCount = 0,
+}: OpsBottomNavProps) {
   const pathname = usePathname();
   const t = useTranslations("ops.nav");
 
@@ -57,6 +63,10 @@ export function OpsBottomNav() {
           const isActive = item.exact
             ? pathname === item.href
             : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const showBadge =
+            item.id === "moderation" && pendingModerationCount > 0;
+          const badgeLabel =
+            pendingModerationCount > 99 ? "99+" : String(pendingModerationCount);
 
           return (
             <Link
@@ -67,7 +77,7 @@ export function OpsBottomNav() {
             >
               <span
                 className={cn(
-                  "w-12 h-7 rounded-full flex items-center justify-center transition-colors",
+                  "relative w-12 h-7 rounded-full flex items-center justify-center transition-colors",
                   isActive
                     ? "bg-primary/15 text-primary"
                     : "bg-transparent text-muted-foreground"
@@ -79,6 +89,14 @@ export function OpsBottomNav() {
                   strokeWidth={isActive ? 2 : 1.75}
                   aria-hidden="true"
                 />
+                {showBadge ? (
+                  <span
+                    aria-label={`${badgeLabel} pendientes`}
+                    className="absolute -top-1 right-1 inline-flex min-w-4 h-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground"
+                  >
+                    {badgeLabel}
+                  </span>
+                ) : null}
               </span>
               <span
                 className={cn(

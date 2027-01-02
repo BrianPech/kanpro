@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { countPendingModerationCases } from "@/modules/ops/services/ops-moderation.service";
 import { OpsBottomNav } from "@/modules/ops/components/navigation/ops-bottom-nav";
 import { OpsToolbar } from "@/modules/ops/components/navigation/ops-toolbar";
 
@@ -21,11 +23,13 @@ export default async function OpsLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [{ user, profile }, locale, messages] = await Promise.all([
-    requireAdmin(),
-    getLocale(),
-    getMessages(),
-  ]);
+  const [{ user, profile }, locale, messages, pendingModerationCount] =
+    await Promise.all([
+      requireAdmin(),
+      getLocale(),
+      getMessages(),
+      countPendingModerationCases(createAdminClient()).catch(() => 0),
+    ]);
 
   const userName =
     profile.full_name?.trim() ||
@@ -50,7 +54,7 @@ export default async function OpsLayout({
           userAvatarUrl={userAvatarUrl}
         />
         {children}
-        <OpsBottomNav />
+        <OpsBottomNav pendingModerationCount={pendingModerationCount} />
       </div>
     </NextIntlClientProvider>
   );

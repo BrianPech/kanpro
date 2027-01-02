@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import type { Applicant } from "../hooks/use-applications-inbox";
 import { getCandidateCvDocument } from "../actions/document-access";
+import { ReportButton } from "@/components/shared/report-button";
 import { buildWhatsAppUrl } from "@/hooks/use-connection";
 
 interface CandidateCvViewerProps {
@@ -214,6 +215,12 @@ export function CandidateCvViewer({ applicant }: CandidateCvViewerProps) {
           <strong>Nota sobre Documentación Oficial:</strong> La documentación legal del trabajador (INE, RFC, CURP, NSS y comprobante de domicilio) se solicita e integra formalmente al expediente laboral una vez concretada la contratación (Etapa 4), protegiendo la privacidad del candidato durante la evaluación.
         </p>
       </div>
+
+      {applicant?.candidateId ? (
+        <div className="flex justify-end">
+          <ReportButton targetType="profile" targetId={applicant.candidateId} />
+        </div>
+      ) : null}
     </div>
   );
 }
