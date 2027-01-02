@@ -38,6 +38,7 @@ const PAGE_SIZE = 20;
 
 export interface OpsCompaniesViewProps {
   initialCompanies: OpsCompanyListItem[];
+  initialStatus?: OpsCompanyStatusFilter;
   hasError?: boolean;
 }
 
@@ -83,6 +84,7 @@ function getStatusBadgeClass(status: OpsCompanyStatus): string {
 
 export function OpsCompaniesView({
   initialCompanies,
+  initialStatus = "all",
   hasError = false,
 }: OpsCompaniesViewProps) {
   const t = useTranslations("ops.companies");
@@ -90,7 +92,8 @@ export function OpsCompaniesView({
   const router = useRouter();
 
   const [query, setQuery] = React.useState("");
-  const [status, setStatus] = React.useState<OpsCompanyStatusFilter>("all");
+  const [status, setStatus] =
+    React.useState<OpsCompanyStatusFilter>(initialStatus);
   const [plan, setPlan] = React.useState("all");
   const [sort, setSort] = React.useState<OpsCompanySort>("newest");
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);

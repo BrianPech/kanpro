@@ -12,6 +12,7 @@
       "companies": "Empresas",
       "users": "Usuarios",
       "moderation": "Moderación",
+      "errors": "Errores críticos",
       "settings": "Configuración",
       "password": "Contraseña",
       "twoFactor": "Dos pasos",
@@ -541,6 +542,57 @@
       "errors": {
         "updateFailed": "No se pudo actualizar el caso."
       }
+    },
+    "home": {
+      "sections": {
+        "attention": "Requiere atención",
+        "summary": "Resumen",
+        "recentActivity": "Actividad reciente"
+      },
+      "allClearTitle": "Todo al día",
+      "allClearDescription": "No hay empresas por verificar ni reportes pendientes.",
+      "attention": {
+        "pendingCompanies": "Empresas por verificar",
+        "pendingReports": "Reportes pendientes",
+        "criticalErrors": "Errores críticos"
+      },
+      "kpis": {
+        "companies": "Empresas",
+        "users": "Usuarios",
+        "vacancies": "Vacantes activas",
+        "applications": "Postulaciones",
+        "deltaVsPrev": "{delta} vs 30 días anteriores"
+      },
+      "noActivity": "Aún no hay eventos registrados en auditoría.",
+      "systemActor": "Sistema",
+      "activity": {
+        "systemSettingsUpdate": "Ajuste de plataforma actualizado",
+        "categoryCreated": "Categoría creada",
+        "categoryUpdated": "Categoría actualizada",
+        "categoryDeleted": "Categoría eliminada",
+        "userBlocked": "Usuario bloqueado",
+        "userUnblocked": "Usuario desbloqueado",
+        "userSessionsRevoked": "Sesiones de usuario cerradas",
+        "userPasswordReset": "Enlace de restablecimiento enviado",
+        "moderationDismissed": "Reporte descartado",
+        "moderationHidden": "Contenido ocultado por moderación",
+        "moderationWarned": "Advertencia de moderación enviada",
+        "moderationSuspended": "Cuenta suspendida por moderación",
+        "errorResolved": "Error crítico resuelto"
+      }
+    },
+    "errors": {
+      "title": "Errores críticos",
+      "filterAria": "Filtrar errores por estado",
+      "segments": {
+        "open": "Abiertos",
+        "resolved": "Resueltos"
+      },
+      "emptyOpen": "Sin errores críticos abiertos.",
+      "emptyResolved": "No hay errores resueltos aún.",
+      "markResolved": "Marcar resuelto",
+      "resolveSuccess": "Error marcado como resuelto.",
+      "resolveFailed": "No se pudo resolver el error."
     }
   }
 }

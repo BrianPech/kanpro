@@ -12,6 +12,7 @@
       "companies": "Companies",
       "users": "Users",
       "moderation": "Moderation",
+      "errors": "Critical errors",
       "settings": "Settings",
       "password": "Password",
       "twoFactor": "Two-step",
@@ -541,6 +542,57 @@
       "errors": {
         "updateFailed": "Could not update case."
       }
+    },
+    "home": {
+      "sections": {
+        "attention": "Needs attention",
+        "summary": "Overview",
+        "recentActivity": "Recent activity"
+      },
+      "allClearTitle": "All caught up",
+      "allClearDescription": "No companies pending verification or open reports.",
+      "attention": {
+        "pendingCompanies": "Companies to verify",
+        "pendingReports": "Pending reports",
+        "criticalErrors": "Critical errors"
+      },
+      "kpis": {
+        "companies": "Companies",
+        "users": "Users",
+        "vacancies": "Active jobs",
+        "applications": "Applications",
+        "deltaVsPrev": "{delta} vs prior 30 days"
+      },
+      "noActivity": "No audit events recorded yet.",
+      "systemActor": "System",
+      "activity": {
+        "systemSettingsUpdate": "Platform setting updated",
+        "categoryCreated": "Category created",
+        "categoryUpdated": "Category updated",
+        "categoryDeleted": "Category deleted",
+        "userBlocked": "User blocked",
+        "userUnblocked": "User unblocked",
+        "userSessionsRevoked": "User sessions closed",
+        "userPasswordReset": "Password reset link sent",
+        "moderationDismissed": "Report dismissed",
+        "moderationHidden": "Content hidden by moderation",
+        "moderationWarned": "Moderation warning sent",
+        "moderationSuspended": "Account suspended by moderation",
+        "errorResolved": "Critical error resolved"
+      }
+    },
+    "errors": {
+      "title": "Critical errors",
+      "filterAria": "Filter errors by status",
+      "segments": {
+        "open": "Open",
+        "resolved": "Resolved"
+      },
+      "emptyOpen": "No open critical errors.",
+      "emptyResolved": "No resolved errors yet.",
+      "markResolved": "Mark resolved",
+      "resolveSuccess": "Error marked as resolved.",
+      "resolveFailed": "Could not resolve error."
     }
   }
 }

@@ -18,6 +18,7 @@ export type OpsToolbarTitleKey =
   | "companies"
   | "users"
   | "moderation"
+  | "errors"
   | "settings"
   | "password"
   | "twoFactor"
@@ -57,6 +58,12 @@ const ROOT_ROUTES: Record<string, OpsToolbarConfig> = {
     variant: "root",
     titleKey: "moderation",
     rightAction: "none",
+  },
+  "/ops/errors": {
+    variant: "detail",
+    titleKey: "errors",
+    rightAction: "none",
+    backHref: "/ops",
   },
   "/ops/settings": {
     variant: "detail",
