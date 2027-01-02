@@ -103,6 +103,54 @@ export async function resolveOpsErrorEvent(
   return { ok: true };
 }
 
+export interface NormalizedRequestErrorPayload {
+  severity: OpsErrorSeverity;
+  source: string;
+  message: string;
+  context: Record<string, Json>;
+}
+
+const IGNORED_DIGEST_PREFIXES = ["NEXT_REDIRECT", "NEXT_NOT_FOUND"];
+
+export function buildRequestErrorPayload(
+  error: unknown,
+  request: { path: string; method: string },
+  context: {
+    routePath?: string;
+    routeType?: string;
+    routerKind?: string;
+  }
+): NormalizedRequestErrorPayload | null {
+  const errObj =
+    error instanceof Error
+      ? (error as Error & { digest?: string })
+      : { message: String(error ?? "Unknown error"), digest: undefined };
+
+  const digest = typeof errObj.digest === "string" ? errObj.digest : "";
+  if (IGNORED_DIGEST_PREFIXES.some((prefix) => digest.startsWith(prefix))) {
+    return null;
+  }
+
+  const routeType = context.routeType || "server";
+  const routePath = context.routePath || request.path || "unknown";
+  const source = `${routeType}:${routePath}`.slice(0, 120);
+  const message = (errObj.message || "Unhandled server error").slice(0, 1000);
+
+  return {
+    severity: "critical",
+    source,
+    message,
+    context: {
+      path: request.path.slice(0, 300),
+      method: request.method.slice(0, 16),
+      routePath: routePath.slice(0, 200),
+      routeType: routeType.slice(0, 40),
+      routerKind: (context.routerKind ?? "App Router").slice(0, 40),
+      digest: digest ? digest.slice(0, 120) : null,
+    },
+  };
+}
+
 export async function recordOpsErrorEvent(
   adminClient: SupabaseClient<Database>,
   params: {
